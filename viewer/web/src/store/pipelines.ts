@@ -6,6 +6,7 @@ import {startPipelines, type StartOutcome} from '../lib/startPipelines';
 
 export interface PipelineDefinition {
   id: string; number: number; name: string; configuration: RunRequest;
+  configuration_error?: string | null;
   running: RunningRun | null;
   latest: (RunningRun & { exit_code?: number }) | null;
   loop_totals?: {attempted:number;completed:number;blocked:number;unknown_executions:number};
@@ -30,7 +31,7 @@ async function request(body: object) {
   return data;
 }
 export const usePipelines = create<{
-  creationOpen: boolean; closeCreation: () => void; create: (name: string, configuration: RunRequest) => Promise<boolean>;
+  creationOpen: boolean; closeCreation: () => void; create: (name: string, configuration: RunRequest, start?: boolean) => Promise<boolean>;
   focusRevision: number; focus: (id:string)=>void;
   resultsScope: "all" | "selected"; viewRun: (tag:string|null)=>void;
   items: PipelineDefinition[]; selected: string | null; loaded: boolean; busy: boolean; error: string | null;
@@ -98,7 +99,7 @@ export const usePipelines = create<{
     if(get().busy || get().items.length>=3) return;
     set({creationOpen:true,error:null});
   },
-  create:async(name,configuration)=>{
+  create:async(name,configuration,start=false)=>{
     if(get().busy || get().items.length>=3) return false;
     set({busy:true,error:null});
     try {
@@ -106,6 +107,7 @@ export const usePipelines = create<{
         hypothesis_agents:1,interpret_agents:1,trials:1}});
       set({items:[...get().items,{...item,running:null,latest:null,progress:{}}],creationOpen:false});
       get().select(item.id);
+      if(start) {set({busy:false}); return await get().play(item.id);}
       return true;
     }catch(e){set({error:String(e)});return false;}finally{set({busy:false});}
   },

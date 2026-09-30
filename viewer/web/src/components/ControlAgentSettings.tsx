@@ -20,7 +20,7 @@ export default function ControlAgentSettings({ form }: { form: RunRequest }) {
   const stages = [
     { id: "hypothesis", label: "Hypothesis", description: "Discover candidate explanations", icon: Lightbulb, color: "text-stage-hypothesis", count: displayed.hypothesis_agents, maximum: independent ? 1 : MAX_HYPOTHESIS_AGENTS },
     { id: "ml", label: "Machine learning", description: "Evaluate predictive evidence", icon: ChartNoAxesCombined, color: "text-stage-ml", count: 1, maximum: 1 },
-    { id: "interpreter", label: "Interpreter", description: "Explain findings and limitations", icon: ScanText, color: "text-stage-interpreter", count: displayed.interpret_agents, maximum: independent ? 1 : 4 },
+    { id: "interpreter", label: "Interpreter", description: "Explain findings and limitations", icon: ScanText, color: "text-stage-interpreter", count: 1, maximum: 1 },
     { id: "report", label: "Explanation", description: "Compare and recommend hypotheses", icon: FileText, color: "text-stage-report", count: 1, maximum: 1 },
   ] as const;
   return <section aria-label="Agent settings" className="overflow-hidden rounded-xl border border-paper-line bg-paper-panel">
@@ -56,8 +56,8 @@ export default function ControlAgentSettings({ form }: { form: RunRequest }) {
                 onClick={() => { setRemoving(null); open(stage.id, slot); }}
                 className="group min-w-0 flex-1 p-2.5 text-left transition-colors hover:bg-paper-panel focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed">
                 <span className="flex items-center gap-2 text-xs font-semibold text-ink-soft">{name}</span>
-                <span className="mt-1 block break-words text-sm font-medium leading-snug text-ink">{skill?.title || book || "Default instructions"}</span>
-                <span className="mt-2 flex items-center gap-1 text-xs text-ink-faint group-hover:text-ink"><Settings2 size={12} aria-hidden="true" />{stage.id === "ml" ? "Skill & model settings" : "Choose or upload skill"}</span>
+                <span className="mt-1 block break-words text-sm font-medium leading-snug text-ink">{stage.id === "ml" ? "Fixed code · no LLM" : skill?.title || book || "Default instructions"}</span>
+                <span className="mt-2 flex items-center gap-1 text-xs text-ink-faint group-hover:text-ink"><Settings2 size={12} aria-hidden="true" />{stage.id === "ml" ? "Model & evaluation settings" : "Choose or upload skill"}</span>
               </button>
               {stage.maximum > 1 && <button type="button" disabled={locked || stage.count <= 1}
                 aria-label={`Remove ${name.toLowerCase()}`} title={stage.count <= 1 ? `Keep at least one ${stage.label.toLowerCase()} agent` : `Remove ${name.toLowerCase()}`}

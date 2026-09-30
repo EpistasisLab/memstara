@@ -15,7 +15,7 @@ import { useViewer } from "../store/viewer";
 const ReportBody = lazy(() => import("../components/ReportBody"));
 
 function recommendationLead(text: string): string | null {
-  const section = text.match(/##\s+Executive recommendation\s*([\s\S]*?)(?=\n##\s|$)/i)?.[1] ?? "";
+  const section = text.match(/##\s+(?:Bottom Line|Overall Clinical Interpretation|Executive recommendation)\s*([\s\S]*?)(?=\n##\s|$)/i)?.[1] ?? "";
   const first = section.split(/\n\s*\n/).map(s => s.replace(/^[-*]\s+/, "").trim()).find(Boolean);
   return first ? first.replace(/[#*_`]/g, "").trim() : null;
 }
@@ -78,8 +78,8 @@ export default function ReportPanel() {
           </div>
 
           <LoopUsage execution={execution} updatedAt={usage.data?.updated_at} error={usage.error}/>
-          <section className="mb-5 rounded-xl border border-[#b8d4c0] bg-stage-hypothesis/5 p-4" aria-label="Recommendation summary">
-            <div className="text-[12px] font-bold uppercase tracking-[.16em] text-stage-hypothesis">Research recommendation</div><ContentOrigin kind="llm"/>
+          <section className="mb-5 rounded-xl border border-[#b8d4c0] bg-stage-hypothesis/5 p-4" aria-label="Report summary">
+            <div className="text-[12px] font-bold uppercase tracking-[.16em] text-stage-hypothesis">Report summary</div><ContentOrigin kind="llm"/>
             <p className="mt-1 text-sm font-medium leading-relaxed text-ink">
               {lead ?? "The explanation agent will identify and rank the most promising hypotheses here after a completed report is available."}
             </p>

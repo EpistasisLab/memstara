@@ -13,7 +13,7 @@ export default function PipelineRowActions({pipeline:p,onSettings,compact=false}
   const paused=!!p.running&&(p.running.pause_requested||p.running.execution_state==='paused');
   const combinations=!!p.configuration.combination_skills&&Object.keys(p.configuration.combination_skills).length>0;
   const recoverable=!p.running&&!!p.latest?.recoverable;
-  const action=paused?'Resume':p.running?'Pause':recoverable?'Resume from checkpoint':p.latest?(combinations?'Run combinations again':'Additional analysis'):'Run';
+  const action=paused?'Resume':p.running?'Pause':recoverable?'Resume from checkpoint':p.latest?(combinations?'Run specialties again':'Additional analysis'):'Run';
   const executionConfig=(p.running??p.latest)?.configuration??(!p.latest?p.configuration:undefined);
   const finished=!p.running&&!!p.latest;
   const infrastructure=(p.running??p.latest)?.infrastructure_status;

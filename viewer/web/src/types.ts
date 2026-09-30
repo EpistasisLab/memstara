@@ -184,7 +184,11 @@ export interface Result {
     data_quality?: { preprocessing?: string; missing_predictor_cells?: number; warnings?: string[] };
     evaluation?: { plan?: Record<string, unknown>; duration_seconds?: number;
       score_scope?: string; validation_reserve?: {status?: string};
-      replicates?: {seed: number; auc: number; split_id: string; cv_folds?: number}[];
+      replicates?: {seed: number; auc: number; split_id: string; cv_folds?: number;
+        pr_auc?:number|null; average_precision?:number|null; brier?:number|null; f1_at_0_5?:number|null;
+        confusion_matrix?: {matrix:number[][]; n:number; probability_cutoff:number;
+          metrics:Record<string,number|null>; formulas:Record<string,string>; unavailable:Record<string,string>}
+      }[];
       reproducibility?: {status: string; method?: string; scope?: string; bundle_path?: string;
         replicates?: {replicate: number; status: string}[] } };
     explanation?: { method?: string; scope?: string;

@@ -2,7 +2,7 @@ import {createPortal} from "react-dom";
 import {useEffect,useState,useRef,lazy,Suspense,type CSSProperties} from 'react';
 import {Sparkles,Database,BrainCircuit,ScanEye,FileText,ArrowRight,ChevronLeft,ChevronRight,Layers3,Network,History,Play,Check,Clock3,AlertCircle,Search,ExternalLink} from 'lucide-react';
 const SkillMarkdown=lazy(()=>import('./SkillMarkdown'));
-import {useControl,PLAYBOOK_STAGES,type PlaybookStage} from '../store/control';
+import {useControl,SKILL_STAGES as PLAYBOOK_STAGES,type PlaybookStage} from '../store/control';
 import {usePipelines,type PipelineDefinition} from '../store/pipelines';
 import {STAGE_COLOR} from '../lib/stage';
 import CombinationFloor from './CombinationFloor';
@@ -33,6 +33,7 @@ export default function CombinationDesign({pipeline:p,headerHost}:{pipeline:Pipe
  const choices=p.configuration.combination_skills??{};
  const lists=PLAYBOOK_STAGES.map(stage=>(choices[stage]??[]).filter((id,i,ids)=>ids.findIndex(other=>(catalog.find(s=>s.id===other)?.hash??other)===(catalog.find(s=>s.id===id)?.hash??id))===i));
  const count=lists.reduce((n,ids)=>n*ids.length,1),repetitions=p.configuration.combination_repetitions??1,total=p.configuration.combination_max_loops??count*repetitions;
+ const fixedDownstream=lists.slice(1).every(ids=>ids.length===1);
  const following=view==='floor'&&!preview&&!!(p.running||p.latest);
  const requestedLoop=following?Math.max(1,p.progress.iteration??1):loop;
  const runTag=p.running?.run_tag??p.latest?.run_tag;
@@ -60,28 +61,30 @@ export default function CombinationDesign({pipeline:p,headerHost}:{pipeline:Pipe
  const selectedContent=detail?skillFor(detail.id):undefined;
  const sameVersion=!!selectedContent&&(!!detail?.hash&&detail.hash===selectedContent.hash);
  const header=(
-  <header className="cs-unified-header" aria-label="Combination workspace controls">
+  <header className="cs-unified-header" aria-label="Specialty workspace controls">
    <div className="cs-heading-row">
-    <div className="cs-compact-identity"><h3 title={p.name}>{p.name}</h3><span>All Combinations</span></div>
+    <div className="cs-compact-identity"><h3 title={p.name}>{p.name}</h3><span>Hypothesis specialties</span></div>
     <div className="cs-heading-actions">
-     {view==='floor'&&(p.running||p.latest)&&<span className="cs-loop-status" data-live={following&&!!p.running&&p.running.execution_state!=='paused'} title="Updates every 3 seconds · recorded skills and call status">{following?`Loop ${requestedLoop} / ${historyTotal} · ${p.running?(p.running.execution_state==='paused'?'Paused':'Live'):'Latest execution'}`:'Combination preview'}</span>}
-     {!p.latest&&!p.running&&<button className="cs-run" data-help="Run combinations" data-help-description="Start this pipeline using one skill from each agent role per Loop, up to its configured maximum Loops." disabled={busy||!count} onClick={()=>void usePipelines.getState().play(p.id)}><Play size={16}/>Run combinations</button>}
-     <button className="cs-info-button" aria-label="Combination schedule and map guide" data-help="Pipeline details" data-help-description="Review the combination count, maximum Loops, start policy and the meaning of connections in the diagram." onClick={()=>setShowGuide(true)}>Details</button>
+     {view==='floor'&&(p.running||p.latest)&&<span className="cs-loop-status" data-live={following&&!!p.running&&p.running.execution_state!=='paused'} title="Updates every 3 seconds · recorded skills and call status">{following?`Loop ${requestedLoop} / ${historyTotal} · ${p.running?(p.running.execution_state==='paused'?'Paused':'Live'):'Latest execution'}`:'Specialty preview'}</span>}
+     {!p.latest&&!p.running&&<button className="cs-run" data-help="Run specialties" data-help-description="Start this pipeline using one skill from each agent role per Loop, up to its configured maximum Loops." disabled={busy||!count||!fixedDownstream||!!p.configuration_error} onClick={()=>void usePipelines.getState().play(p.id)}><Play size={16}/>Run specialties</button>}
+     <button className="cs-info-button" aria-label="Specialty schedule and map guide" data-help="Pipeline details" data-help-description="Review the combination count, maximum Loops, start policy and the meaning of connections in the diagram." onClick={()=>setShowGuide(true)}>Details</button>
     </div>
    </div>
-  <div className="cs-control-row"><nav className="cs-tabs" aria-label="Combination views">
-   <button data-help="Floor plan" data-help-description="See the selected skills and recorded stage status for the current Loop. Preview mode explores possible combinations without changing execution." aria-pressed={view==='floor'} onClick={()=>setView('floor')}><Layers3 size={16}/>Floor plan</button>
+  <div className="cs-control-row"><nav className="cs-tabs" aria-label="Specialty views">
+   <button data-help="Floor plan" data-help-description="See the selected skills and recorded stage status for the current Loop. Preview mode explores hypothesis specialties without changing execution." aria-pressed={view==='floor'} onClick={()=>setView('floor')}><Layers3 size={16}/>Floor plan</button>
    <button data-help="Skill architecture" data-help-description="Browse all configured skills by agent role. Search and read their instructions; this is the configuration, not the execution history." aria-pressed={view==='design'} onClick={()=>setView('design')}><Network size={16}/>Skill architecture</button>
    <button data-help="Loop explorer" data-help-description="Select a Loop to compare its planned skills with the actual recorded agent calls, sequence and status." aria-pressed={view==='loop'} onClick={()=>setView('loop')}><History size={16}/>Loop explorer</button>
-  </nav>{view==='floor'&&(p.running||p.latest)&&<button className="cs-preview-toggle" data-help={preview?"Follow execution":"Preview combinations"} data-help-description={preview?"Return to the latest recorded Loop and refresh its agent activity every 3 seconds. This does not start or resume the pipeline.":"Explore possible skill combinations without running agents or changing pipeline settings."} aria-pressed={preview} onClick={()=>setPreview(v=>!v)}>{preview?'Follow execution':'Preview combinations'}</button>}</div>{view==="design"&&<div className="cs-filters" role="search" aria-label="Filter configured skills">
-    <label className="cs-search"><Search size={16} aria-hidden="true"/><input type="search" aria-label="Find a combination skill" data-help="Find a skill" data-help-description="Filter the configured skills by name or matching text. This only changes what is shown, not the pipeline configuration." value={search} onChange={e=>setSearch(e.target.value)} placeholder="Find a skill…"/></label>
-    <label className="cs-role-filter">Role<select aria-label="Filter agent role" data-help="Filter agent role" data-help-description="Show skills for one agent role, or choose All five roles to see the complete skill architecture." value={role} onChange={e=>setRole(e.target.value as PlaybookStage|'all')}><option value="all">All five roles</option>{PLAYBOOK_STAGES.map(s=><option key={s} value={s}>{roles[s].name}</option>)}</select></label>
+  </nav>{view==='floor'&&(p.running||p.latest)&&<button className="cs-preview-toggle" data-help={preview?"Follow execution":"Preview specialties"} data-help-description={preview?"Return to the latest recorded Loop and refresh its agent activity every 3 seconds. This does not start or resume the pipeline.":"Explore hypothesis specialties without running agents or changing pipeline settings."} aria-pressed={preview} onClick={()=>setPreview(v=>!v)}>{preview?'Follow execution':'Preview specialties'}</button>}</div>{view==="design"&&<div className="cs-filters" role="search" aria-label="Filter configured skills">
+    <label className="cs-search"><Search size={16} aria-hidden="true"/><input type="search" aria-label="Find a specialty skill" data-help="Find a skill" data-help-description="Filter the configured skills by name or matching text. This only changes what is shown, not the pipeline configuration." value={search} onChange={e=>setSearch(e.target.value)} placeholder="Find a skill…"/></label>
+    <label className="cs-role-filter">Role<select aria-label="Filter agent role" data-help="Filter agent role" data-help-description="Show skills for one agent role, or choose All three LLM roles to see the complete skill architecture." value={role} onChange={e=>setRole(e.target.value as PlaybookStage|'all')}><option value="all">All three LLM roles</option>{PLAYBOOK_STAGES.map(s=><option key={s} value={s}>{roles[s].name}</option>)}</select></label>
    </div>}
   </header>
  );
- return <section className={`combination-studio ${view==='floor'?'cs-floor-view':''}`} aria-label="Combination design">
+ return <section className={`combination-studio ${view==='floor'?'cs-floor-view':''}`} aria-label="Specialty design">
   {headerHost?createPortal(header,headerHost):header}
-  {showGuide&&<FloorDetailDialog title="Combination schedule & map guide" close={()=>setShowGuide(false)}><dl className="cs-schedule-details"><dt>Possible combinations</dt><dd>{count.toLocaleString()}</dd><dt>Start policy</dt><dd>{p.configuration.combination_random_start?'Random Start':'Ordered start'} · then fixed-order cycles</dd><dt>Maximum Loops</dt><dd>{total.toLocaleString()}</dd><dt>Refresh interval</dt><dd>Every 3 seconds while viewing execution records.</dd></dl><p>One skill per role forms one complete path per Loop. Previewing does not change the execution plan.</p><p>Solid links indicate calls recorded at both stages. Dashed links indicate planned connections, not confirmed execution.</p></FloorDetailDialog>}
+  <p className="cs-empty" role="note">Different hypotheses and predictors produce descriptive results, not evidence of agent-combination effects. Controlled configuration comparisons belong in ASAREE.</p>
+  {showGuide&&<FloorDetailDialog title="Specialty schedule & map guide" close={()=>setShowGuide(false)}><dl className="cs-schedule-details"><dt>Hypothesis specialists</dt><dd>{count.toLocaleString()}</dd><dt>Start policy</dt><dd>{p.configuration.combination_random_start?'Random Start':'Ordered start'} · then fixed-order cycles</dd><dt>Maximum Loops</dt><dd>{total.toLocaleString()}</dd><dt>Refresh interval</dt><dd>Every 3 seconds while viewing execution records.</dd></dl><p>One hypothesis specialty runs per Loop with the same downstream skills. Previewing does not change the execution plan.</p><p>Solid links indicate calls recorded at both stages. Dashed links indicate planned connections, not confirmed execution.</p></FloorDetailDialog>}
+  {!fixedDownstream&&<p className="cs-empty" role="note">This saved design has multiple downstream skills. Create a specialty pipeline with one shared skill per downstream role. Archived executions remain available.</p>}
   {view==='floor'?<>
 
    {following&&error&&<div className="cs-error" role="alert"><AlertCircle size={16}/><span>{error} {trace?'Last available records; activity may have changed.':'Waiting for this Loop’s records.'}</span><button onClick={()=>setRetry(n=>n+1)}>Retry</button></div>}
@@ -94,7 +97,7 @@ export default function CombinationDesign({pipeline:p,headerHost}:{pipeline:Pipe
    <div ref={board} className="cs-board-scroll" tabIndex={0} role="region" aria-label="Agent skill architecture. Scroll horizontally to see all roles.">
     <div className={`cs-board ${role!=='all'?'cs-single-role':''}`}>
     {visibleRoles.map(stage=>{
-     const index=PLAYBOOK_STAGES.indexOf(stage),Icon=roles[stage].icon;
+     const index=(PLAYBOOK_STAGES as readonly PlaybookStage[]).indexOf(stage),Icon=roles[stage].icon;
      const ids=lists[index].filter(id=>`${skillFor(id)?.title??id} ${skillFor(id)?.description??''}`.toLowerCase().includes(search.toLowerCase()));
      return <section className="cs-column" key={stage} style={{'--role-color':STAGE_COLOR[stage]} as CSSProperties} aria-label={roles[stage].name+' skills'}>
       <header><span className="cs-role-icon"><Icon size={21}/></span><span className="cs-step">Stage {index+1}</span><h4>{roles[stage].name}</h4><p>{roles[stage].description}</p><span className="cs-variant-count">{lists[index].length} skill {lists[index].length===1?'variant':'variants'}</span></header>
@@ -109,11 +112,11 @@ export default function CombinationDesign({pipeline:p,headerHost}:{pipeline:Pipe
    <p className="cs-note">Configured skills are shown here. Open Loop explorer to see the planned selection and actual recorded calls for a specific Loop.</p>
   </>:<>
    <div className="cs-loop-toolbar"><div><h4>Follow one execution path</h4><p>{trace?.run_tag?'Recorded execution · frozen skill versions':'Select a Loop to inspect its execution records'}</p></div>
-    <div className="cs-loop-picker"><button aria-label="Previous combination Loop" disabled={loop<=1} onClick={()=>setLoop(n=>n-1)}><ChevronLeft size={18}/></button><label>Loop<input aria-label="Combination Loop" type="number" min={1} max={Math.max(1,historyTotal)} value={loop} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&n>=1&&n<=historyTotal)setLoop(n);}}/></label><span>of {historyTotal.toLocaleString()}</span><button aria-label="Next combination Loop" disabled={loop>=historyTotal} onClick={()=>setLoop(n=>n+1)}><ChevronRight size={18}/></button></div>
+    <div className="cs-loop-picker"><button aria-label="Previous specialty Loop" disabled={loop<=1} onClick={()=>setLoop(n=>n-1)}><ChevronLeft size={18}/></button><label>Loop<input aria-label="Specialty Loop" type="number" min={1} max={Math.max(1,historyTotal)} value={loop} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&n>=1&&n<=historyTotal)setLoop(n);}}/></label><span>of {historyTotal.toLocaleString()}</span><button aria-label="Next specialty Loop" disabled={loop>=historyTotal} onClick={()=>setLoop(n=>n+1)}><ChevronRight size={18}/></button></div>
    </div>
    {error&&<div className="cs-error" role="alert"><AlertCircle size={17}/><span>{error} {trace?'Showing the last records for this Loop.':'This does not mean the Loop is empty.'}</span><button onClick={()=>setRetry(n=>n+1)}>Retry</button></div>}
    {!trace&&!error?<p className="cs-empty" role="status">Loading this Loop’s execution path…</p>:trace&&<>
-    <div className="cs-path-caption"><span>{trace.planned?`Combination ${trace.planned.combination} · cycle ${trace.planned.repetition}${trace.planned.start_combination ? ` · ${trace.planned.selection_policy==='random_start_then_cycle_v1'?'Random':'Ordered'} start: ${trace.planned.start_combination}` : ''}`:trace.preparing?'Preparing execution…':'No execution plan recorded'}</span><span>{trace.calls.length} recorded calls · refreshes every 3 seconds</span></div>
+    <div className="cs-path-caption"><span>{trace.planned?`Specialty ${trace.planned.combination} · cycle ${trace.planned.repetition}${trace.planned.start_combination ? ` · ${trace.planned.selection_policy==='random_start_then_cycle_v1'?'Random':'Ordered'} start: ${trace.planned.start_combination}` : ''}`:trace.preparing?'Preparing execution…':'No execution plan recorded'}</span><span>{trace.calls.length} recorded calls · refreshes every 3 seconds</span></div>
     <CombinationFloor recorded skills={PLAYBOOK_STAGES.map(stage=>{const flavor=trace.calls.filter(c=>callRole(c)===stage).at(-1)?.skill??trace.planned?.agents.find(a=>a.stage===stage);return flavor?[flavor]:[];})} calls={trace.calls} inspect={setDetail}/>
     <details className="cs-stage-details"><summary>Stage details and skill versions</summary><div className="cs-path">{PLAYBOOK_STAGES.map((stage,i)=>{
      const planned=trace.planned?.agents.find(a=>a.stage===stage),calls=trace.calls.filter(c=>callRole(c)===stage),last=calls.at(-1),actual=last?.skill,Icon=roles[stage].icon;

@@ -3,7 +3,7 @@ import {chromium,expect} from '@playwright/test';
 console.log("Launching browser");
 const b=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
 console.log('Browser ready');
-try{for(const mode of ['Selected Pipelines','All Combinations']){
+try{for(const mode of ['Selected Pipelines','Hypothesis specialties']){
 const p=await b.newPage({viewport:{width:1280,height:900}});p.setDefaultTimeout(15000);let saves=[],calls=[],failure=true,n=0,transient=false;
 const roles=['hypothesis','data','ml','interpreter','report'];let catalog=roles.map(stage=>({id:stage,stage,title:stage,content:'# Base',hash:stage,source:'Default'}));
 p.on('pageerror',e=>console.log('PAGE ERROR',e.message));
@@ -17,8 +17,8 @@ if(path.startsWith('/control/skill-drafts/')&&n===3&&!transient){transient=true;
 if(path.startsWith('/control/skill-drafts/'))return r.fulfill({json:failure?{status:'failed',error:'Test failure'}:{status:'ready',content:'# Draft '+n,model:'chosen-model',provider:'openai'}});
 if(path==='/control/playbooks'){if(r.request().method()==='GET')return r.fulfill({json:{catalog,playbooks:catalog.map(s=>s.id),stages:roles,references:[]}});const q=r.request().postDataJSON();saves.push(q);const s={...q,id:'saved-'+saves.length,title:q.name,hash:String(saves.length),source:'User'};catalog.push(s);return r.fulfill({json:s});}
 if(r.request().method()==='POST')throw Error('Unexpected write '+path);return r.fulfill({json:{}});});
-await p.goto(process.env.MEMSTARA_TEST_URL||'http://127.0.0.1:4175');await p.getByRole('button',{name:/Add pipeline/i}).click();await p.getByRole('button',{name:new RegExp(mode)}).click();
-const d=p.getByRole('dialog',{name:mode==='Selected Pipelines'?'Create a pipeline':'All Combinations',exact:true});
+await p.goto(process.env.MEMSTARA_TEST_URL||'http://127.0.0.1:4175');await p.getByRole('button',{name:/Add pipeline/i}).click();await p.getByRole('button',{name:'Advanced',exact:true}).click();await p.getByRole('button',{name:new RegExp(mode)}).click();
+const d=p.getByRole('dialog',{name:mode==='Selected Pipelines'?'Create a pipeline':'Hypothesis specialties',exact:true});
 if(mode==='Selected Pipelines'){await d.getByRole('checkbox',{name:/Use .* for this pipeline/}).check();await d.getByRole('button',{name:'Next',exact:true}).click();}else {await d.getByRole('button',{name:'Choose skills'}).click();await d.getByRole('button',{name:/^Create with AI/}).click();}
 await d.getByRole('button',{name:'Create a skill with AI'}).click();
 for(const label of ['What is your clinical domain','What patient population','What clinical features','Are there any variables'])await d.getByLabel(new RegExp('^'+label)).fill('General clinical research');
@@ -37,7 +37,7 @@ const geometry=await d.evaluate(el=>{const body=el.querySelector('.comb-step-con
 if(geometry.content<geometry.viewport*.4||geometry.bottom>viewport.height||!geometry.stable||geometry.overflow)throw Error('Dialog layout failed '+JSON.stringify({viewport,geometry}));
 }}
 await p.setViewportSize({width:390,height:844});if(await d.evaluate(e=>e.scrollWidth>e.clientWidth+2))throw Error('Overflow');
-if(mode==='All Combinations'){await d.getByRole('navigation',{name:'Agent roles'}).getByRole('button').nth(1).click();await d.getByRole('button',{name:/^Create with AI/}).click();await expect(d.getByRole('button',{name:'Create a skill with AI'})).toBeVisible();}
+if(mode==='Hypothesis specialties'){await d.getByRole('navigation',{name:'Agent roles'}).getByRole('button').nth(1).click();await d.getByRole('button',{name:/^Create with AI/}).click();await expect(d.getByRole('button',{name:'Create a skill with AI'})).toBeVisible();}
 await p.screenshot({path:'/tmp/memstara-skill-'+(mode==='Selected Pipelines'?'selected':'combinations')+'.png'});
 console.log(mode+': failure recovery, selected model, review/edit/save, correct skill selection, narrow layout passed.');await p.unrouteAll({behavior:'ignoreErrors'});await p.close();
 }}finally{await b.close();}

@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { precisionExplanation, splitEvidence } from '../lib/metricEvidence';
+import MeasurementEvidence from './MeasurementEvidence';
 import ValidationStatus from './ValidationStatus';
 const ReportBody = lazy(() => import("./ReportBody"));
 
@@ -14,6 +15,7 @@ export default function ExplanationEvidence({ result }: { result: Result }) {
   const reproducibility = recorded?.reproducibility;
   const splits = splitEvidence(result);
   const reproducibilityNote = <div className="my-3 rounded-xl border border-paper-line bg-paper-panel p-4 text-sm">
+    <MeasurementEvidence result={result}/>
     <h3 className="font-bold">ML reproducibility: {reproducibility?.status === "verified" ? "Verified refit" : reproducibility ? "Not verified" : "Not recorded"}</h3>
     <p className="mt-2 text-ink-soft">{reproducibility?.status === "verified"
       ? "Independent training with the same input, split and model settings produced exactly the same hold-out predictions in the recorded environment."

@@ -57,6 +57,7 @@ export interface RunningRun {
  *  do. The form renders that answer, so marking a third prompt grows this form with no
  *  edit to this file. */
 export const PLAYBOOK_STAGES = ["hypothesis", "data", "ml", "interpreter", "report"] as const;
+export const SKILL_STAGES = ["hypothesis", "interpreter", "report"] as const;
 export type PlaybookStage = (typeof PLAYBOOK_STAGES)[number];
 
 /** The twelve fields a run takes. The same names the service's allow-list uses, so a typo
@@ -64,6 +65,7 @@ export type PlaybookStage = (typeof PLAYBOOK_STAGES)[number];
 export type EvaluationPlan = { engine: string; seed: number; test_size: number; folds: number; replicates: number; search_trials: number };
 export type SkillInfo = { evaluation?: Partial<EvaluationPlan>; id: string; title: string; stage: PlaybookStage; description: string; content: string; hash: string; source: string };
 export type RunRequest = {
+  pipeline_replicates?: number | null;
   combination_skills?: Partial<Record<PlaybookStage,string[]>>;
   combination_repetitions?: number;
   combination_random_start?: boolean;
@@ -104,7 +106,7 @@ export const DEFAULT_REQUEST: RunRequest = {
   question: "",
   evaluation: { engine: "xgboost", seed: 42, test_size: .25, folds: 0, replicates: 1, search_trials: 1 },
   skill: "",
-  trials: 3,
+  trials: 1,
   waves: 1,
   continuous: false,
   hypothesis_agents: 1,
@@ -114,7 +116,7 @@ export const DEFAULT_REQUEST: RunRequest = {
   model: "",
   playbook_hypothesis: "treatment-toxicity",
   playbook_data: "",
-  playbook_ml: "ml_governance",
+  playbook_ml: "",
   playbook_interpreter: "interpreter_factual_observations",
   playbook_explanation: "report_clinical_explanations",
 };

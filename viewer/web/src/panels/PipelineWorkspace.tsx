@@ -45,7 +45,7 @@ function Station(props: NodeProps<Node<StationData>>) {
     description:"Evidence used by this pipeline's hypothesis agent.",
     onChange:(skill:string)=>usePipelines.getState().save(pipeline.id,{...pipeline.configuration,skill})
   }}/>;
-  const book=stage==='data'?'':pipeline.configuration[`playbook_${stage === "report" ? "explanation" : stage}`];
+  const book=(stage==='data'||stage==='ml')?'':pipeline.configuration[`playbook_${stage === "report" ? "explanation" : stage}`];
   const agent: SceneAgent={
     id:`${pipeline.id}-${stage}`,stage,label:labels[stage],slot:0,
     name:`${pipeline.name} · ${labels[stage]}`,worker:null,playbook:book,
@@ -54,7 +54,7 @@ function Station(props: NodeProps<Node<StationData>>) {
   };
   return <AgentNode {...props} data={{
     agent,step:stages.indexOf(stage),selected:props.data.selected,inspect:props.data.inspect,guided,
-    roleSummary:stage==='hypothesis'?'Propose & map features':stage==='data'?'Extract selected features':stage==='ml'?'Train & evaluate models':undefined,
+    roleSummary:stage==='hypothesis'?'Propose & map features':stage==='data'?'Fixed extraction · no LLM':stage==='ml'?'Fixed evaluation · no LLM':undefined,
   }}/>;
 
 }
@@ -263,7 +263,7 @@ export default function PipelineWorkspace(){
       const ownNodes=nodes.filter(n=>n.id.startsWith(p.id+"-"));
       const ids=new Set(ownNodes.map(n=>n.id));const ownEdges=edges.filter(e=>ids.has(e.source)&&ids.has(e.target));
       return <section className="floor-comparison-pane" key={p.id} aria-label={`Comparison · ${p.name}`}>
-       <header className="floor-comparison-pane-heading"><strong>{p.name}</strong><span>{isCombination?'All Combinations':'Selected pipeline'} · Loop {p.progress.iteration??'—'} · {p.running?(p.running.execution_state==='paused'?'Paused':labels[p.progress.stage as keyof typeof labels]??'Running'):'Not running'}</span></header>
+       <header className="floor-comparison-pane-heading"><strong>{p.name}</strong><span>{isCombination?'Hypothesis specialties':'Selected pipeline'} · Loop {p.progress.iteration??'—'} · {p.running?(p.running.execution_state==='paused'?'Paused':labels[p.progress.stage as keyof typeof labels]??'Running'):'Not running'}</span></header>
        {isCombination?<CombinationDesign pipeline={p}/>:<div className="floor-comparison-standard"><ReactFlow nodes={ownNodes} edges={ownEdges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView fitViewOptions={{padding:.12}} minZoom={.15} maxZoom={1.6} nodesDraggable={false} nodesConnectable={false} panOnScroll zoomOnScroll={false} onNodeClick={(_,node)=>{if(node.type==='station')configureStation(p.id,String(node.data.stage));}}><Background variant={BackgroundVariant.Lines} gap={32} color="rgb(var(--ink) / .05)"/><Controls showInteractive={false}/></ReactFlow></div>}
       </section>;
     })}</div>}
@@ -282,7 +282,7 @@ export default function PipelineWorkspace(){
       <div className="floor-inspector-icon"><Sparkles size={18}/></div>
       <div className="floor-inspector-copy">
         <strong>{focused&&inspected?`${focused.name} · ${labels[inspected.stage as keyof typeof labels]}`:'One view. Independent research paths.'}</strong>
-        <p>{focused&&inspected?(inspected.stage==='data'?'Extract the columns already selected for this hypothesis. Concept-to-column matching is a tool available to the hypothesis agent; it is not a separate input dataset.':`${inspected.stage==='hypothesis'?'Propose a testable hypothesis and map clinical concepts to available columns. ':inspected.stage==='ml'?'Train and evaluate models using the configured model tools. ':''}Skill: ${focused.configuration[`playbook_${inspected.stage === "report" ? "explanation" : inspected.stage}` as keyof typeof focused.configuration]??'Choose knowledge on the source card'}`):items.length?'Select an agent to inspect its skill and configure this pipeline.':'Your resources are ready. Add a pipeline to build your first research path.'}</p>
+        <p>{focused&&inspected?(inspected.stage==='ml'?'Train and evaluate with fixed code and frozen model, seed and split settings. No LLM or skill is used.':inspected.stage==='data'?'Fixed code extracts the columns already selected for this hypothesis. Concept-to-column matching is a tool available to the hypothesis agent; it is not a separate input dataset.':`${inspected.stage==='hypothesis'?'Propose a testable hypothesis and map clinical concepts to available columns. ':inspected.stage==='ml'?'Train and evaluate models using the configured model tools. ':''}Skill: ${focused.configuration[`playbook_${inspected.stage === "report" ? "explanation" : inspected.stage}` as keyof typeof focused.configuration]??'Choose knowledge on the source card'}`):items.length?'Select an agent to inspect its skill and configure this pipeline.':'Your resources are ready. Add a pipeline to build your first research path.'}</p>
         <p>Tool activity shows recent tool-call categories for the selected execution, not exact SQL reads or writes.</p>
       </div>
       {focused&&inspected&&['hypothesis','ml','interpreter','report'].includes(inspected.stage)&&

@@ -8,7 +8,7 @@ try{
  progress:{stage:'report',exploration:{outcome:'completed',completed:10,blocked:0}}}));
  await p.route('**/control/**',r=>r.fulfill({json:new URL(r.request().url()).pathname==='/control/pipelines'?{pipelines:items}:{}}));
  await p.route('**/api/**',r=>r.fulfill({status:503,json:{error:'Layout fixture'}}));
- items[0].configuration.combination_skills={hypothesis:['h'],data:['d'],ml:['m'],interpreter:['i'],report:['r']};
+ items[0].configuration.combination_skills={hypothesis:['h'],interpreter:['i'],report:['r']};
  await p.goto(process.env.MEMSTARA_TEST_URL||'http://127.0.0.1:4175');
  for(const width of [1440,390]){
  await p.setViewportSize({width,height:1000});
@@ -24,7 +24,7 @@ try{
  const grid=p.locator('.floor-comparison-grid');assert(await grid.isVisible());
  assert(await grid.evaluate(e=>e.scrollWidth<=e.clientWidth+2));
  await p.getByRole('button',{name:'Exit comparison (2 selected)',exact:true}).click();
- await p.getByRole('region',{name:'Combination design',exact:true}).waitFor();
+ await p.getByRole('region',{name:'Specialty design',exact:true}).waitFor();
  console.log(JSON.stringify({width,mixedComparison:'passed',bothRowsVisible:'passed',exit:'passed'}));
  }
  assert.deepEqual(errors,[]);

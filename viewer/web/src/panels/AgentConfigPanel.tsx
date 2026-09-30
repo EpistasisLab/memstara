@@ -1,3 +1,6 @@
+import EvaluationSettings from "../components/EvaluationSettings";
+import FloorDetailDialog from "../components/FloorDetailDialog";
+import {evaluationPlanError} from "../lib/evaluationPlan";
 import CreateCustomSkill from '../components/CreateCustomSkill';
 import { agentStageLabel } from "../lib/stage";
 import AgentReferenceKnowledge from '../components/AgentReferenceKnowledge';
@@ -10,7 +13,7 @@ import { X, ArrowDown, Upload, FileText } from "lucide-react";
 import { STAGE_ICON } from "../lib/icons";
 import { STAGE_COLOR } from "../lib/stage";
 import { useControl, type EvaluationPlan } from "../store/control";
-import { asSlots, fromSlots, withPlaybookAt, withoutSlot, withoutInterpreterSlot } from "../lib/planned";
+import { asSlots, fromSlots, withPlaybookAt, withoutSlot } from "../lib/planned";
 
 const descriptions: Record<string, string> = {
   hypothesis: "Generate a knowledge-grounded hypothesis and choose features for the fixed target. Each hypothesis uses a different skill.",
@@ -24,6 +27,7 @@ export default function AgentConfigPanel() {
   const editor = useControl(s => s.editor);
   const close = useControl(s => s.closeEditor);
   if (!editor) return null;
+  if (editor.stage === "data" || editor.stage === "ml") return <ComputationEditor stage={editor.stage} close={close}/>;
   return <Editor key={`${editor.stage}-${editor.slot}-${editor.add}`} close={close} />;
 }
 
@@ -54,9 +58,9 @@ function Editor({ close }: { close: () => void }) {
   if (!editor) return null;
   const { stage, slot, add } = editor;
   const StageIcon=STAGE_ICON[stage];
-  const multiple = stage === "hypothesis" || stage === "interpreter";
+  const multiple = stage === "hypothesis";
   const count = stage === "interpreter" ? form.interpret_agents : form.hypothesis_agents;
-  const maximum = usePipelines.getState().selected ? 1 : 4;
+  const maximum = stage !== "hypothesis" || usePipelines.getState().selected ? 1 : 4;
   const selected = catalog.find(x => x.id === choice && x.stage === stage);
   const used = asSlots(form[`playbook_${stage === "report" ? "explanation" : stage}`], count)
     .filter((_, i) => add || i !== slot).map(id => catalog.find(x => x.id === id)?.hash).filter(Boolean);
@@ -176,7 +180,7 @@ function Editor({ close }: { close: () => void }) {
         {" Missing target labels and infinite values are always rejected before a run starts."}</p>
       <div className="grid grid-cols-2 gap-2">{([
         ["seed", "Seed", 0, 2147483647, 1], ["test_size", "Hold-out fraction", .1, .5, .05],
-        ["folds", "CV folds (0 = off)", 0, 10, 1], ["replicates", "Replicates", 1, 10, 1],
+        ["folds", "CV folds (0 = off)", 0, 10, 1], ["replicates", "ML split evaluations", 1, 10, 1],
         ["search_trials", "HP candidates", 1, 10, 1],
       ] as const).map(([key, label, min, max, step]) => <label key={key} className="text-xs">{label} <Help topic={label} />
         <input className={field} type="number" min={min} max={max} step={step} value={plan[key]}
@@ -191,7 +195,7 @@ function Editor({ close }: { close: () => void }) {
       {!add && multiple && count > 1 && <button className="mr-auto rounded border border-red-200 px-3 py-2 text-sm text-red-700 disabled:opacity-40"
         disabled={saving || !!running || busy} onClick={() => {
           if (running || busy || saving) return;
-          setForm(f => stage === "interpreter" ? withoutInterpreterSlot(f, slot) : withoutSlot(f, slot));
+          setForm(f => withoutSlot(f, slot));
           close();
         }}>Remove agent</button>}
       <button className="rounded border border-paper-line px-3 py-2 text-sm" onClick={close}>Cancel</button>
@@ -202,4 +206,16 @@ function Editor({ close }: { close: () => void }) {
       </div>
     </div>
   </dialog>;
+}
+
+function ComputationEditor({stage,close}:{stage:'data'|'ml';close:()=>void}) {
+  const form=useRunForm();
+  const {setForm,running,busy}=useControl();
+  const [plan,setPlan]=useState({...form.evaluation});
+  const [baseline,setBaseline]=useState(form.baseline_columns??[]);
+  return <FloorDetailDialog title={stage==='ml'?'Model & evaluation settings':'Data extraction'} close={close}>
+    <p>Data and ML run as fixed code without LLM calls or skills. Evaluation settings are frozen before each execution.</p>
+    {stage==='ml'&&<><EvaluationSettings value={plan} disabled={!!running||busy} onChange={setPlan}/><BaselineSettings value={baseline} onChange={setBaseline}/>
+      <button disabled={!!running||busy||!!evaluationPlanError(plan)} onClick={()=>{setForm(f=>({...f,evaluation:plan,baseline_columns:baseline,playbook_ml:'',playbook_data:''}));close();}}>Save settings</button></>}
+  </FloorDetailDialog>;
 }

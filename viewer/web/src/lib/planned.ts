@@ -17,8 +17,8 @@ import type { SceneAgent } from "../types";
  *  figures need the same split: the standard shown on a planned card has to be the one the
  *  select in that slot is showing, and two functions splitting one string the same way is
  *  how the two stop agreeing. */
-export function asSlots(value: string, agents: number): string[] {
-  const chosen = value.split(",");
+export function asSlots(value: string | undefined, agents: number): string[] {
+  const chosen = (value ?? "").split(",");
   return Array.from({ length: agents }, (_, i) => chosen[i]?.trim() ?? "");
 }
 
