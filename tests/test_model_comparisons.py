@@ -136,3 +136,45 @@ def test_control_transports_baseline_and_blocks_target(monkeypatch):
     assert json.loads(args[args.index('--baseline-columns') + 1]) == ['age']
     with pytest.raises(ValueError, match='target'):
         build_argv({'baseline_columns': ['Y'], 'y_column': 'Y'}, [])
+
+
+def test_random_control_is_count_matched_paired_and_reproducible(experiment, tmp_path, monkeypatch):
+    from memstara.random_control import freeze_policy
+    path, plan, snapshot, _ = experiment
+    frame = pd.read_csv(path)
+    frame['extra_noise'] = np.random.default_rng(101).normal(size=len(frame))
+    source = tmp_path / 'source.csv'
+    frame.to_csv(source, index=False)
+    policy = tmp_path / 'random-policy.json'
+    policy.write_text(json.dumps({'eligible_columns': ['signal', 'noise', 'extra_noise'],
+                                  'seed': 23, 'repetitions': 2}))
+    monkeypatch.setenv('MEMSTARA_RANDOM_CONTROL_POLICY_PATH', str(policy))
+    snapshot['random_control_policy'] = freeze_policy(source, 'Y')
+    first = c.score_comparisons(path, 'Y', plan, snapshot)
+    second = c.score_comparisons(path, 'Y', plan, snapshot)
+    randoms = first['comparison']['variants'][-2:]
+    assert [v['features'] for v in randoms] == [v['features'] for v in second['comparison']['variants'][-2:]]
+    for variant in randoms:
+        assert variant['status'] == 'completed'
+        assert len(variant['features']) == 3 and 'age' in variant['features'] and 'Y' not in variant['features']
+        for measured, reference in zip(variant['replicates'], first['evaluation']['replicates'], strict=True):
+            assert measured['split_id'] == reference['split_id']
+            assert measured['train_split_id'] == reference['train_split_id']
+            assert measured['parameters'] == reference['parameters']
+            assert measured['confusion_matrix']['n'] == measured['n_test']
+            assert 'brier' in measured and 'pr_auc' in measured and 'f1_at_0_5' in measured
+    source.write_text('changed')
+    failed = c.score_comparisons(path, 'Y', plan, snapshot)
+    assert failed['comparison']['variants'][-1]['status'] == 'failed'
+    assert failed['auc'] == first['auc']
+
+
+def test_random_policy_rejects_target_and_duplicates(experiment, tmp_path, monkeypatch):
+    from memstara.random_control import freeze_policy
+    path, _, _, _ = experiment
+    policy = tmp_path / 'policy.json'
+    monkeypatch.setenv('MEMSTARA_RANDOM_CONTROL_POLICY_PATH', str(policy))
+    for columns in [['Y'], ['signal', 'signal']]:
+        policy.write_text(json.dumps({'eligible_columns': columns}))
+        with pytest.raises(ValueError, match='distinct and exclude'):
+            freeze_policy(path, 'Y')

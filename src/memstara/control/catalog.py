@@ -11,7 +11,7 @@ from memstara.paths import DEFAULT_OUTPUT_DIR
 from memstara.agent_labels import agent_label
 from memstara.pipeline import prompts
 
-ROLES = ('hypothesis', 'data', 'ml', 'interpreter', 'report')
+ROLES = ('hypothesis', 'interpreter', 'report')
 
 # Optional external documents are configured by the deployment.
 def shared_dir() -> Path | None:
@@ -44,7 +44,7 @@ def user_dir() -> Path:
     return Path(os.environ.get('MEMSTARA_OUTPUT_DIR') or DEFAULT_OUTPUT_DIR) / 'skills'
 
 
-def catalog() -> list[dict]:
+def catalog(*, include_retired=False) -> list[dict]:
     items = []
     path = document_path('MEMSTARA_RESULTS_SKILL_PATH', 'ml-results.md')
     if path is not None and path.is_file():
@@ -59,7 +59,7 @@ def catalog() -> list[dict]:
         item = json.loads(path.read_text(encoding='utf-8'))
         item['stage_label'] = agent_label(item['stage'])
         items.append(item)
-    return items
+    return [item for item in items if include_retired or item["stage"] in ROLES]
 
 
 def reference_knowledge() -> list[dict]:
@@ -90,13 +90,13 @@ def _entry(name: str, content: str, stage: str, source: str) -> dict:
 
 def resolve(name: str) -> dict:
     name = canonical_name(name)
-    return next((x for x in catalog() if x['id'] == name), {})
+    return next((x for x in catalog(include_retired=True) if x['id'] == name), {})
 
 
 def register(body: dict) -> dict:
     stage, name, content = body.get('stage'), body.get('name', ''), body.get('content', '')
     if stage not in ROLES:
-        raise ValueError('Choose a Hypothesis, ML, Interpreter or Explanation agent skill')
+        raise ValueError('Choose a Hypothesis, Interpretation or Explanation agent skill')
     if not isinstance(name, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,60}', name):
         raise ValueError('Use a name of 1–60 letters, numbers, hyphens or underscores')
     if not isinstance(content, str) or not content.strip() or len(content.encode()) > 48_000:
@@ -129,12 +129,16 @@ def register(body: dict) -> dict:
 def validate_selection(body: dict) -> None:
     from memstara.control.request import normalize_agent_configuration, playbook_field
     body = normalize_agent_configuration(body)
+    if body.get("interpret_agents", 1) != 1:
+        raise ValueError("Interpretation uses exactly one shared agent")
     selected = []
     interpreters = []
     if body.get('trials', 3) < body.get('hypothesis_agents', 1):
         raise ValueError('Give every hypothesis at least one trial')
     for stage in ROLES:
         names = body.get(playbook_field(stage), '').split(',')
+        if stage != "hypothesis" and len([n for n in names if n.strip()]) > 1:
+            raise ValueError(f"{stage}: select exactly one shared skill")
         for name in names:
             if not name:
                 continue

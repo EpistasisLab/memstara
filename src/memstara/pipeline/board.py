@@ -189,11 +189,6 @@ def _redacted_dsn() -> str:
 # call.** By then one seeding had already been spent and a row was left on the board.
 # Stopping before anything starts is better — the board stays clean, and what has to be
 # filled in is known right there.
-_PROVIDER_KEYS = {
-    "azure_foundry": ("ANTHROPIC_FOUNDRY_API_KEY", "ANTHROPIC_FOUNDRY_RESOURCE"),
-    "anthropic": ("ANTHROPIC_API_KEY",),
-    "openai": ("OPENAI_API_KEY",),
-}
 
 
 async def check_environment(provider: str = "", y_column: str = "", *, use_okf: bool = True) -> list[str]:
@@ -237,12 +232,8 @@ async def check_environment(provider: str = "", y_column: str = "", *, use_okf: 
     #
     # These values live in `motoro/.env`. main() reads that file, so if they are
     # still empty by the time execution gets here, they really are not in it.
-    for name in _PROVIDER_KEYS.get(provider, ()):
-        if not os.environ.get(name, "").strip():
-            problems.append(
-                f"{name} is not set — needed for --provider {provider}. "
-                "Check motoro/.env."
-            )
+    from memstara.env import provider_problems
+    problems.extend(provider_problems(provider))
 
     # Reachability, not just presence. An unreachable board fails later as an opaque
     # tool error inside an agent, which reads like a prompt problem — and then the wrong
@@ -387,6 +378,73 @@ async def call_agent(*args, **kwargs):
     return await _EXECUTION_GATE.call(_call_agent_uncontrolled, *args, **kwargs)
 
 
+async def call_computation(stage, slot, *, registry, run_tag):
+    async def execute():
+        from memstara.evaluation import active_plan
+        from memstara.pipeline.deterministic import call_tool, run_worker
+        if not (active_plan() or {}).get("computation_policy"):
+            raise ValueError("Data and ML require a frozen deterministic run configuration")
+        require_ownership()
+        from memstara.pipeline.reliability import check_run
+        if _TRACE_DIR:
+            check_run(_TRACE_DIR.parent)
+        entry = {"seq": len(_CALLS), "loop": _CURRENT_LOOP.get(),
+                 "stage": f"{stage}#{slot}", "run_id": None,
+                 "execution_kind": "deterministic", "status": "started",
+                 "started_at": time.time(), "traced": True, "llm_requests": 0,
+                 "actual_tools": [], "tool_calls": []}
+        _CALLS.append(entry)
+        write_execution_manifest()
+        from memstara.pipeline.io_audit import emit, error_info
+        audit_root = _TRACE_DIR.parent if _TRACE_DIR else None
+        identity = {k: entry.get(k) for k in ('seq', 'loop', 'stage', 'run_id')}
+        operation = str(uuid.uuid4())
+        if audit_root:
+            emit(audit_root, 'stage_input', operation, identity=identity,
+                 payload={'run_tag': run_tag, 'worker': f'{stage}#{slot}'})
+        async def invoke(server, tool, arguments):
+            entry["actual_tools"].append(tool)
+            tool_entry = {"server": server, "tool": tool, "arguments": arguments, "status": "started"}
+            entry["tool_calls"].append(tool_entry)
+            write_execution_manifest()
+            tool_operation = str(uuid.uuid4())
+            if audit_root:
+                emit(audit_root, 'tool_input', tool_operation, identity=identity, payload=tool_entry)
+            try:
+                response = await call_tool(registry, server, tool, arguments)
+                tool_entry.update(status='completed', response=response)
+                if audit_root:
+                    emit(audit_root, 'tool_output', tool_operation, identity=identity, payload=response)
+                return response
+            except BaseException as exc:
+                tool_entry.update(status='failed', error=error_info(exc))
+                if audit_root:
+                    emit(audit_root, 'tool_error', tool_operation, identity=identity, payload=error_info(exc))
+                raise
+            finally:
+                write_execution_manifest()
+        try:
+            result = await run_worker(stage, run_tag, f"{stage}#{slot}",
+                                      invoke=invoke, check_ownership=require_ownership)
+            entry.update(status="failed" if result.get("status") == "failed" else "completed",
+                         task_id=result.get("task_id"), result=result)
+            if audit_root:
+                emit(audit_root, 'stage_output', operation, identity=identity, payload=result)
+            return json.dumps(result), entry
+        except (Exception, asyncio.CancelledError) as exc:
+            entry.update(status="cancelled" if isinstance(exc, asyncio.CancelledError) else "failed",
+                         error=type(exc).__name__)
+            if audit_root:
+                emit(audit_root, 'stage_error', operation, identity=identity, payload=error_info(exc))
+            raise
+        finally:
+            entry["duration_seconds"] = time.time() - entry["started_at"]
+            write_execution_manifest()
+    if _EXECUTION_GATE is None:
+        return await execute()
+    return await _EXECUTION_GATE.call(execute)
+
+
 async def _call_agent_uncontrolled(
     agent_id,
     prompt: str,
@@ -415,11 +473,25 @@ async def _call_agent_uncontrolled(
         flight — with two, the other one's append moves it. Returning it removes the
         assumption instead of documenting it.
     """
+    if stage.split("#", 1)[0] in ("data", "ml"):
+        raise ValueError("Data and ML use deterministic workers, not LLM agents")
     from memstara.pipeline.scientific_policy import check_primary_tools
     require_ownership()
+    from memstara.pipeline.reliability import check_run
+    if _TRACE_DIR:
+        check_run(_TRACE_DIR.parent)
     from memstara.evaluation import active_plan
     from memstara.pipeline.ablation import enabled, filter_tools, INSTRUCTIONS
     plan = active_plan()
+    if (plan or {}).get('run_tag') and (stage == 'report' or stage.startswith('interpret')):
+        from memstara.pipeline.report_evidence import instructions as measured_instructions
+        reporting = stage == 'report'
+        measured = await call_board_tool(registry, 'read_results' if reporting else 'read_board',
+                                         {'run_tag': plan['run_tag']})
+        key = 'results' if reporting else 'tasks'
+        if not isinstance(measured, dict) or measured.get('error') or key not in measured:
+            raise RuntimeError('Measured evidence is unavailable; refusing an ungrounded report')
+        prompt += measured_instructions(measured[key])
     tools = filter_tools(tools, plan)
     if enabled(plan):
         prompt += '\n' + INSTRUCTIONS
@@ -430,6 +502,10 @@ async def _call_agent_uncontrolled(
 
     if stage == "report":
         overrides = {**(overrides or {}), "max_tokens": 8192}
+    provider_tokens = (plan or {}).get('provider_request_policy', {}).get('max_tokens')
+    if provider_tokens:
+        overrides = {**(overrides or {}),
+                     'max_tokens': max((overrides or {}).get('max_tokens', 0), provider_tokens)}
 
     # core creates a "run" first and executes it afterwards. Being split in two is what
     # leaves the record in the DB, so it can be retraced later with src/memstara/trace/run.py.
@@ -460,6 +536,14 @@ async def _call_agent_uncontrolled(
     _CALLS.append(entry)
     write_execution_manifest()
 
+    from memstara.pipeline.io_audit import emit, error_info
+    audit_root = _TRACE_DIR.parent if _TRACE_DIR else None
+    identity = {k: entry.get(k) for k in ('seq', 'loop', 'stage', 'run_id', 'skill')}
+    operation = str(uuid.uuid4())
+    if audit_root:
+        emit(audit_root, 'stage_input', operation, identity=identity,
+             payload={'prompt': prompt, 'available_tools': tools, 'model_overrides': overrides})
+
     # ── this is where the LLM runs ─────────────────────────────────────────
     # `execute_run` is a function of motoro. Inside, it repeats reason -> act
     # (calling a tool) -> observe. **We do not go inside it** — `justMyCode: true` in
@@ -469,11 +553,29 @@ async def _call_agent_uncontrolled(
     from memstara.pipeline.diagnostics import call_context
     context_token = call_context.set((str(_TRACE_DIR.parent), str(run.id), stage)) if _TRACE_DIR else None
     try:
-        async with asyncio.timeout(600):
-            result = await execute_run(run_id=run.id, registry=registry, available_tools=tools)
+        async with asyncio.timeout((plan or {}).get('runtime_timeouts', {}).get('agent_timeout_seconds', 600)):
+            from memstara.pipeline.llm import PipelineLLMService
+            result = await execute_run(run_id=run.id, registry=registry, available_tools=tools,
+                                       llm_service=PipelineLLMService(principal_id=run.owner_id))
+        if audit_root:
+            from motoro.runner import get_run_steps
+            from memstara.pipeline.io_audit import step_records
+            steps = await get_run_steps(run.id)
+            emit(audit_root, 'stage_output', operation, identity=identity,
+                 payload={'status': getattr(result.status, 'value', str(result.status)),
+                          'output': result.output, 'steps': step_records(steps)})
     except BaseException as exc:
         entry["status"] = "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed"
         entry["error"] = type(exc).__name__
+        if audit_root:
+            from motoro.runner import get_run_steps
+            from memstara.pipeline.io_audit import step_records
+            failure = error_info(exc)
+            try:
+                failure['steps'] = step_records(await get_run_steps(run.id))
+            except Exception as trace_error:
+                failure['steps_unavailable'] = type(trace_error).__name__
+            emit(audit_root, 'stage_error', operation, identity=identity, payload=failure)
         write_execution_manifest()
         raise
     finally:
@@ -484,6 +586,9 @@ async def _call_agent_uncontrolled(
     if result.error:
         entry["error"] = str(result.error)
     write_execution_manifest()
+
+    if audit_root:
+        check_run(audit_root)
 
     # The trace file for **this one call** is written the moment the run finishes.
     #
@@ -522,7 +627,7 @@ def write_execution_manifest() -> None:
     temporary = root / "execution.json.tmp"
     temporary.write_text(json.dumps({"calls": [
         {k: c.get(k) for k in ("stage", "run_id", "status", "started_at", "duration_seconds", "error",
-                              "loop", "seq", "skill", "combination", "repetition")}
+                              "loop", "seq", "skill", "combination", "repetition", "execution_kind", "task_id")}
         for c in _CALLS
     ]}), encoding="utf-8")
     temporary.replace(root / "execution.json")
@@ -560,7 +665,8 @@ async def settle_finished_workers(registry: MCPServerRegistry, run_tag: str,
                         continue
                     if saved.get("error"):
                         raise RuntimeError("Returned interpretation could not be committed safely")
-                recovered = await call_board_tool(registry, "recover_interpretation", {
+                from memstara.pilot_runtime import policy as pilot_policy
+                recovered = {} if pilot_policy() else await call_board_tool(registry, "recover_interpretation", {
                     "task_id": task["task_id"], "worker": task.get("claimed_by", "")})
                 if recovered.get("error"):
                     raise RuntimeError("Could not safely recover the unfinished interpretation")
@@ -589,17 +695,33 @@ async def settle_finished_workers(registry: MCPServerRegistry, run_tag: str,
 
 
 async def call_report(*args, **kwargs) -> tuple[str, dict[str, Any]]:
-    """Retry the read-only reporting stage once; never replay data/ML writes."""
-    for attempt in range(2):
+    """Recover empty/truncated reports without replaying analysis or lowering reasoning."""
+    from memstara.pipeline.report_recovery import output_budget, truncated, record
+    from memstara.pipeline.question_repair import check_generation
+    stage = kwargs.get("stage", "report")
+    for attempt, budget in enumerate((32768, 65536, 65536), 1):
+        check_generation()
+        label = stage if attempt == 1 else f"{stage}-retry{attempt - 1}"
+        token = output_budget.set(budget)
+        record(attempt, label, budget, "started")
         try:
-            text, entry = await call_agent(*args, **kwargs)
-        except Exception as exc:
-            text, entry = "", {"status": "failed", "error": type(exc).__name__}
-        if entry.get("status") == "completed" and text.strip():
+            text, entry = await call_agent(*args, **{**kwargs, "stage": label})
+        except BaseException:
+            record(attempt, label, budget, "error")
+            raise  # Never regenerate after an uncertain provider or infrastructure failure.
+        finally:
+            output_budget.reset(token)
+        check_generation()
+        if entry.get("status") != "completed":
+            record(attempt, label, budget, "failed")
             return text, entry
-        if attempt == 0:
-            note("Report did not complete; retrying the read-only report once using saved results.")
-    return text, entry
+        cut_off = truncated(label, budget)
+        if text.strip() and not cut_off:
+            record(attempt, label, budget, "completed")
+            return text, entry
+        record(attempt, label, budget, "truncated" if cut_off else "empty")
+        note("Explanation is empty or truncated; regenerating from saved results with more output space.")
+    return "", {**entry, "status": "failed", "error": "No complete report after output-budget recovery"}
 
 
 def save_report(run_dir: Path, text: str, entry: dict[str, Any]) -> bool:
@@ -844,7 +966,7 @@ async def write_traces(run_dir: Path) -> int:
                         "completed": sum(c.get("status") == "completed" for c in actual)})
     (run_dir / "factors.json").write_text(json.dumps({"agents": factors, "calls": _CALLS}, indent=2))
     print("Execution factors: " + json.dumps(factors))
-    return len(_CALLS)
+    return sum(c.get("execution_kind") != "deterministic" for c in _CALLS)
 
 
 async def board_state(registry: MCPServerRegistry, run_tag: str) -> dict:
@@ -1044,8 +1166,8 @@ async def questions_for_wave(
 
     Returns:
         ``(rows, recycled)``. `rows` is bank entries, newest first, at most `want`; an
-        empty list means no experiment can be started. `recycled` is True after
-        bounded attempts produced no executable question. Unused questions from
+        empty list is returned only when no questions were requested. Content
+        generation repeats until a persisted executable question is available. Unused questions from
         this exact run and wave can be recovered; older waves are never reassigned.
         It is returned rather than only printed because the run is otherwise unable to
         tell "investigated something new" from "investigated the same thing again".
@@ -1105,6 +1227,8 @@ async def questions_for_wave(
         # Writers execute concurrently; a budget smaller than the roster activates
         # only the first `want` workers. This avoids multiplying question volume.
         writers = [(k, agent) for k, agent in agents.items() if k.startswith("hypothesis")]
+        if not writers:
+            raise RuntimeError("No hypothesis writer configured")
         async def write_one(slot, key, agent):
             allocation = want // len(writers) + (slot < want % len(writers))
             if not allocation:
@@ -1113,11 +1237,19 @@ async def questions_for_wave(
             repair = (retry_instructions(snapshot or {}, wave, key)
                       + prior_failure_instructions(snapshot or {}, wave, key))
             await call_agent(
-                agent, ask + repair + f" Your writer identity is '{key}'. Pass writer='{key}' to propose_questions. "
+                agent, ask + recovery + repair + f" Your writer identity is '{key}'. "
+                f"Pass writer='{key}' to propose_questions. "
                 f"Propose exactly up to {allocation} grounded questions; this replaces the total requested above.",
-                tools=by_stage["question"], registry=registry, stage=f"question{wave}-{slot + 1}",
+                tools=by_stage["question"], registry=registry,
+                stage=f"question{wave}-{slot + 1}" + (f"-retry{attempt}" if attempt else ""),
             )
-        for attempt in range(2):
+        from memstara.pipeline.question_repair import record_generation, check_generation
+        attempt = 0
+        recovery = ""
+        while True:
+            await asyncio.sleep(0)  # Always preserve cooperative cancellation.
+            check_generation()
+
             # Recover a saved but not yet executed question from THIS wave only.
             # Never reassign an older question to a different feedback context.
             current = await call_board_tool(registry, "read_questions", {"status": "open", "limit": 200})
@@ -1126,29 +1258,23 @@ async def questions_for_wave(
             fresh = [q for q in current["questions"] if q.get("origin_run") == run_tag
                      and q.get("origin_wave") == wave and not q.get("times_used", 0)]
             if fresh:
+                record_generation(wave, attempt, "accepted", question_ids=[q["question_id"] for q in fresh[:want]])
                 return fresh[:want], False
             if attempt:
-                ask += (" Recovery attempt: no valid question was persisted. Check tool rejection reasons. "
+                record_generation(wave, attempt, "no_executable_question")
+                recovery = (" Recovery attempt: no valid question was persisted. Check tool rejection reasons. "
                         "Use concrete clinical entities from Instances, source_ids from okf_read, "
                         "an array of okf_tags, and "
                         "parent_task_ids plus learning_goal when prior evidence is supplied. "
                         "Do not repeat an already banked question from an earlier wave.")
+            record_generation(wave, attempt + 1, "started")
             outcomes = await asyncio.gather(*(write_one(i, k, a) for i, (k, a) in enumerate(writers)),
                                             return_exceptions=True)
             for outcome in outcomes:
-                if isinstance(outcome, asyncio.CancelledError):
-                    raise outcome
                 if isinstance(outcome, BaseException):
-                    note(f"question writer failed: {type(outcome).__name__}")
-        after = await call_board_tool(registry, "read_questions", {"status": "open", "limit": 200})
-        if not isinstance(after, dict) or after.get("error") or "questions" not in after:
-            raise RuntimeError("Question bank unavailable after generation")
-        fresh = [q for q in after["questions"] if q.get("origin_run") == run_tag
-                 and q.get("origin_wave") == wave and not q.get("times_used", 0)]
-        if fresh:
-            return fresh[:want], False
-        note("No executable question after two attempts; no fallback or completed iteration is claimed.")
-        return [], True
+                    record_generation(wave, attempt + 1, "error", error_type=type(outcome).__name__)
+                    raise outcome  # Infrastructure/unknown failures are never content retries.
+            attempt += 1
     except Exception as exc:
         # Do not hide infrastructure failures as a depleted corpus or restart a
         # mutation when the read-back itself is unavailable.
@@ -1229,7 +1355,7 @@ def report_skill_note(skill: str) -> str:
 #: although it happens to hold the same five names: this list answers *which prompts may
 #: be given a behavioural standard*, and a stage could be added to the pipeline without
 #: being one. Written out so that adding a stage does not silently add a flag.
-PLAYBOOK_STAGES = ("hypothesis", "data", "ml", "interpreter", "report")
+PLAYBOOK_STAGES = ("hypothesis", "interpreter", "report")
 
 
 def chosen_playbooks(args: argparse.Namespace) -> dict[str, list[str]]:
@@ -1241,7 +1367,11 @@ def chosen_playbooks(args: argparse.Namespace) -> dict[str, list[str]]:
         names = [b.strip() for b in selected.split(",") if b.strip()]
         if names:
             out[stage] = names
-    return out
+    plan = json.loads(getattr(args, "combination_plan", "") or "null")
+    if plan:
+        out = {stage: [entries[0]["id"]] for stage, entries in plan["skills"].items()}
+    from memstara.pipeline.specialties import assigned_books
+    return assigned_books(out, hypotheses=args.hypothesis_agents, interpreters=args.interpret_agents)
 
 
 async def run(args: argparse.Namespace, run_dir: Path) -> int:
@@ -1267,6 +1397,10 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             raise ValueError("Maximum Loops per pipeline must be between 1 and 10")
         args.continuous = False
     runtime_settings = Settings()
+    from memstara.pipeline.llm import runtime_timeouts
+    args.runtime_timeouts = runtime_timeouts(args.model)
+    runtime_settings = runtime_settings.model_copy(update={
+        key: value for key, value in args.runtime_timeouts.items() if key != 'agent_timeout_seconds'})
     configure(runtime_settings)   # Set up the runtime before provisioning or opening tools.
     from memstara.pipeline.diagnostics import install
     install()
@@ -1314,10 +1448,10 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
     # The worker roster reflects the selected hypothesis and interpretation standards.
     # `workers` is the roster —
     # provisioning builds the agents from it and `prompts.json` below is written from it.
-    workers = board_workers(playbooks, args.run_tag if args.pipeline_id else "")
+    workers = board_workers(playbooks, args.run_tag if args.pipeline_id or combination_plan else "")
     agents = await provision_board_agents(
         provider=args.provider, model=args.model, playbooks=playbooks,
-        namespace=args.run_tag if args.pipeline_id else ""
+        namespace=args.run_tag if args.pipeline_id or combination_plan else ""
     )
     done("(1)", f"{len(agents)} ready — {' · '.join(agents)}")
 
@@ -1401,10 +1535,13 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         by_stage["question"] = tools_for(
             registry, QUESTION_SERVERS, only=QUESTION_TOOLS,
         )
+        missing_stages = [stage for stage, tools in by_stage.items() if not tools]
+        if missing_stages:
+            raise RuntimeError("No MCP tools available for stages: " + ", ".join(missing_stages))
         # Print who got what. Later it can be confirmed from the log alone.
         step("(3)", "decide who gets which button", "cut them off from other people's work")
-        _ROLE = {"hypothesis": "hypothesis agent (answering)", "data": "data agent",
-                 "ml": "ml agent", "interpreter": "interpreter agent",
+        _ROLE = {"hypothesis": "hypothesis agent (answering)", "data": "deterministic data worker",
+                 "ml": "deterministic ML worker", "interpreter": "interpreter agent",
                  "report": "explanation agent", "question": "hypothesis agent (asking)"}
         for stage, ts in by_stage.items():
             names = sorted(x["tool_name"] for x in ts)
@@ -1413,7 +1550,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         # hypothesis agent gets two, and saying "handed out to 6" about 5 agents is the
         # kind of number someone would later quote.
         done("(3)", f"{len(by_stage)} sets of buttons for "
-                    f"{len(BOARD_TOOLS)} agents")
+                    f"{len(agents)} LLM agents and 2 deterministic stages")
 
         # -- report only ------------------------------------------------
         # -- the path that does only (6) (--report-only) ------------------
@@ -1425,6 +1562,34 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         # It also makes a report for a run that was interrupted or only partly finished,
         # out of whatever had piled up by then.
         if args.report_only:
+            recovery_task = getattr(args, 'recover_interpretation_task', None)
+            if recovery_task:
+                before = await board_state(registry, args.run_tag)
+                unfinished = [t for t in before.get('tasks', []) if t['status'] != 'done']
+                if (before.get('error') or len(unfinished) != 1
+                        or unfinished[0]['task_id'] != recovery_task
+                        or unfinished[0]['status'] != 'failed'
+                        or unfinished[0]['task_type'] != 'interpret'):
+                    raise RuntimeError('Recovery requires exactly the reviewed failed interpretation')
+                worker = 'interpret#1'
+                recovered = await call_board_tool(registry, 'recover_interpretation', {
+                    'task_id': recovery_task, 'worker': worker, 'reviewed_failure': True})
+                atomic_json(run_dir / 'recovery_handoff.json', {
+                    'task_id': recovery_task, 'worker': worker, 'tool_result': recovered})
+                if not recovered.get('ok'):
+                    raise RuntimeError('Reviewed interpretation could not be recovered safely')
+                output = await call_agent(
+                    agents['interpreter'],
+                    f"You are worker '{worker}'. Claim a 'interpret' task from run_tag "
+                    f"'{args.run_tag}' and do your part. Pass worker='{worker}' to "
+                    f"both claim_task and submit_result.",
+                    tools=by_stage['interpreter'], registry=registry, stage=worker)
+                await settle_finished_workers(registry, args.run_tag, {worker}, {worker: output})
+                recovered_board = await board_state(registry, args.run_tag)
+                (run_dir / 'board.json').write_text(json.dumps(recovered_board, indent=2))
+                if (recovered_board.get('error') or not recovered_board.get('tasks')
+                        or any(t['status'] != 'done' for t in recovered_board['tasks'])):
+                    raise RuntimeError('Interpretation recovery did not produce a completed task')
             _CURRENT_LOOP.set(None)
             step("(6)", "wrap up at the end",
                  f"read the finished drawer of '{args.run_tag}' — (4) and (5) are skipped")
@@ -1705,7 +1870,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                             if attempt:
                                 note(f"Retrying hypothesis trial {trial}; no task was persisted.")
                             await seed_one(trial, questions[index], slot)
-                        ok, reason = await ensure_artifact(invoke, present)
+                        from memstara.pilot_runtime import content_attempts
+                        ok, reason = await ensure_artifact(invoke, present, attempts=content_attempts())
                         if not ok:
                             note(f"Hypothesis trial {trial} blocked: {reason}")
                 async with asyncio.TaskGroup() as group:
@@ -1870,6 +2036,10 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                         # choosing before it holds a task to read it from. The worker name
                         # is here for the same reason — it is not a property of the task,
                         # it is who is asking.
+                        if stage in ("data", "ml"):
+                            live_workers.launch(stage, k, call_computation(
+                                stage, k, registry=registry, run_tag=args.run_tag))
+                            continue
                         live_workers.launch(stage, k, call_agent(
                             agents.get(stage if k == 1 else f"{stage}#{k}", agents[stage]),
                             f"You are worker '{wid}'. Claim a '{ttype}' task from run_tag "
@@ -1916,13 +2086,17 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 write_progress(run_dir, wave + 1, "report")
                 text, report_entry = await checkpoint.phase(
                     f"{wave}:report",
-                    lambda agents=agents, seeded_total=seeded_total, waves_run=waves_run: call_report(
+                    lambda agents=agents, seeded_total=seeded_total, waves_run=waves_run, base=base: call_report(
                     agents["report"],
                     f"Write an interim report for run '{args.run_tag}'. Call read_results "
                     f"with that run_tag. {seeded_total} trials were requested across "
                     f"{waves_run} rounds. Exploration is ongoing. Identify missing and "
-                    "failed results explicitly. Rank useful hypotheses by evidence and "
-                    "limitations; interpretations are not independent experiments.",
+                    "failed results explicitly. Follow the selected Explanation skill; "
+                    "interpretations are not independent experiments. "
+                    + (f"This is pipeline replicate {waves_run}. Write its complete Explanation "
+                       f"for analysis IDs {base} through {base + args.trials - 1} only. "
+                       "Do not mix earlier replicate findings into this replicate's report."
+                       if getattr(args, "pipeline_replicates", None) else ""),
                     tools=by_stage["report"], registry=registry, stage="report",
                 ))
                 report_saved = save_report(run_dir, text, report_entry)
@@ -1994,21 +2168,24 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         if not report_ok:
             note("Report failed; see report_status.json. Completed analysis results are preserved.")
         unfinished = [t["task_id"] for t in final["tasks"] if t["status"] != "done"]
+        from memstara.pipeline.io_audit import audit
+        io_check = audit(run_dir)
         complete = (report_ok and bool(final["tasks"]) and not unfinished and not missing_trials
-                    and not (summary or {}).get("blocked", 0))
+                    and not (summary or {}).get("blocked", 0) and io_check['complete'])
         (run_dir / "pipeline_status.json").write_text(json.dumps({
             "status": "completed" if complete else "incomplete",
             "report_completed": report_ok, "unfinished_task_ids": unfinished,
             "missing_trials": sorted(set(missing_trials)),
+            "io_complete": io_check['complete'],
         }, indent=2), encoding="utf-8")
         checkpoint.finish()
         return 0 if complete else 1
     except asyncio.CancelledError:
         from memstara.pipeline.exploration import close_active_round
-        if ownership_lost():
+        if ownership_lost() or (run_dir / 'reliability_failure.json').exists():
             # Preserve unfinished checkpoint calls/phases: their effects must not
             # be blindly replayed. No database cleanup after losing ownership.
-            close_active_round(run_dir, "interrupted", "Database execution ownership lost; saved results retained.")
+            close_active_round(run_dir, "interrupted", "Infrastructure interrupted execution; saved results retained.")
             raise
         if checkpoint:
             checkpoint.finish()
@@ -2054,6 +2231,11 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                   file=sys.stderr)
 
         # Success or failure, the four child processes are always cleaned up.
+        from memstara.pipeline.io_audit import audit
+        try:
+            audit(run_dir)
+        except (OSError, ValueError) as exc:
+            note(f"I/O journal validation failed ({type(exc).__name__}); recording is incomplete.")
         await registry.disconnect_all()
 
 
@@ -2199,7 +2381,7 @@ async def main() -> int:
                     help="Disable OKF retrieval and mark the execution as an ablation")
     ap.add_argument("--baseline-columns", default="[]", help="JSON array of fixed baseline predictor columns")
     ap.add_argument("--question", default="")
-    ap.add_argument("--trials", type=int, default=3, help="how many hypotheses to seed per wave")
+    ap.add_argument("--trials", type=int, default=1, help="how many hypotheses to seed per wave")
     ap.add_argument("--continuous", action="store_true",
                     help="repeat rounds until stopped or the question bank runs dry")
     ap.add_argument("--waves", type=int, default=1,
@@ -2233,6 +2415,8 @@ async def main() -> int:
     ap.add_argument("--model", default="")
     ap.add_argument("--run-tag", default=None, help="names this run on the board")
     ap.add_argument("--report-only", action="store_true", help="write the report from what has finished")
+    ap.add_argument('--recover-interpretation-task', type=int,
+                    help='Explicitly recover one reviewed failed interpretation before --report-only')
     ap.add_argument(
         "--stale-after", type=int, default=600,
         help="seconds a task may sit in_progress before it is presumed abandoned (default 600)",
@@ -2266,13 +2450,13 @@ async def main() -> int:
              "question out of the bank, so two never set out from one question (default 1; "
              "the floor plan is laid out for up to 3 and is not capped)",
     )
-    for stage_flag in ("hypothesis", "data", "ml", "interpreter", "report"):
+    for stage_flag in PLAYBOOK_STAGES:
         public_stage = "explanation" if stage_flag == "report" else stage_flag
         ap.add_argument(
             *( ["--playbook-explanation", "--playbook-report"] if stage_flag == "report"
                else [f"--playbook-{stage_flag}"] ),
             dest="playbook_explanation" if stage_flag == "report" else f"playbook_{stage_flag}",
-            default={"interpreter": "interpreter_factual_observations",
+            default={"hypothesis": "treatment-toxicity", "interpreter": "interpreter_factual_observations",
                      "report": "report_clinical_explanations"}.get(stage_flag, ""),
             help=f"a behavioural standard for the {public_stage} stage, named without the "
                  f".md — the prompt must carry a {{{{playbook}}}} line to receive it "
@@ -2282,7 +2466,17 @@ async def main() -> int:
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--run-dir", default=None)
     ap.add_argument("--resume", action="store_true", help="Recover this execution from its durable checkpoint")
+    ap.add_argument("--pipeline-replicates", type=int, default=None,
+                    help="Repeat the complete one-hypothesis pipeline 1–10 times without prior ML feedback")
     args = ap.parse_args()
+    if args.recover_interpretation_task is not None and not args.report_only:
+        ap.error('--recover-interpretation-task requires --report-only')
+    if args.pipeline_replicates is not None:
+        if not 1 <= args.pipeline_replicates <= 10 or args.combination_plan or args.continuous:
+            ap.error("Pipeline replicates require 1–10 repetitions without a specialty schedule or continuous mode")
+        if args.hypothesis_agents != 1 or args.interpret_agents != 1:
+            ap.error("Each replicate uses one agent per role")
+        args.waves, args.trials = args.pipeline_replicates, 1
     if args.combination_plan and not args.resume:
         from memstara.combinations import validate_plan
         try:
@@ -2315,9 +2509,7 @@ async def main() -> int:
         args.evaluation = json.dumps(validate(json.loads(args.evaluation)))
     except (ValueError, TypeError) as exc:
         ap.error(str(exc))
-    # Capacity follows the configured hypotheses; single-role UI stays unchanged.
-    args.data_agents = max(args.data_agents, args.hypothesis_agents)
-    args.ml_agents = max(args.ml_agents, args.hypothesis_agents)
+    # Downstream worker capacities retain their explicit defaults (one each).
     if args.trials < args.hypothesis_agents:
         ap.error("trials must give every hypothesis at least one evaluation")
 
@@ -2351,7 +2543,11 @@ async def main() -> int:
     # receive a standard says so now rather than provisioning an agent that quietly
     # works to no standard at all. Reading is the check — the result is thrown away and
     # read again at provisioning, which costs a few kilobytes and keeps one loader.
-    for stage, books in chosen_playbooks(args).items():
+    try:
+        selected_books = chosen_playbooks(args)
+    except ValueError as exc:
+        ap.error(str(exc))
+    for stage, books in selected_books.items():
         for book in books:
             try:
                 load_prompt(f"board/{stage}", book)
@@ -2362,7 +2558,7 @@ async def main() -> int:
             # Both are refused here rather than at provisioning, where the first agent
             # would already exist and the extra names would go quietly unused — the same
             # failure `load_prompt` is checked for above, one layer out.
-            if stage not in ("hypothesis", "interpreter"):
+            if stage != "hypothesis":
                 ap.error(
                     f"--playbook-{stage} takes one name and was given {len(books)} "
                     f"({', '.join(books)}). Only the hypothesis stage runs a worker per "
@@ -2423,7 +2619,9 @@ async def main() -> int:
             # released with the connection, so a killed process leaves nothing behind.
             # Two of them once ran at the same time, taking each other's sheets, and the
             # board ended up scrambled.
-            async with run_lock(args.run_tag, on_lost=lambda reason: record_interruption(run_dir, reason)):
+            from memstara.pipeline.reliability import execution_guard
+            async with execution_guard(run_dir), run_lock(
+                    args.run_tag, on_lost=lambda reason: record_interruption(run_dir, reason)):
                 if args.resume:
                     (run_dir / "infrastructure_status.json").unlink(missing_ok=True)
                     record = json.loads((run_dir / "control_record.json").read_text())

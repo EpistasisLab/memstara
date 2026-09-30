@@ -21,6 +21,7 @@ def clean_data(tmp_path, monkeypatch):
     # Register restoration even when the variable was initially absent: freeze()
     # writes it directly and must not leak a plan into subsequent ML tests.
     monkeypatch.setenv("MEMSTARA_RUN_CONFIG", "")
+    monkeypatch.setenv("MEMSTARA_ML_ENGINE", "xgboost")
     monkeypatch.setenv("MEMSTARA_OUTPUT_DIR", str(tmp_path))
     rng = np.random.default_rng(12)
     x = rng.normal(size=100)
@@ -43,8 +44,8 @@ def test_user_skill_is_versioned_and_role_scoped(clean_data):
     changed = catalog.register({"stage": "hypothesis", "name": "custom", "content": "# Custom\nUse drugs."})
     assert first["id"] != changed["id"]
     assert "Use anatomy." in load_prompt("board/hypothesis", first["id"])["system_prompt"]
-    with pytest.raises(ValueError, match="ML Agent role"):
-        catalog.validate_selection({"playbook_ml": first["id"]})
+    with pytest.raises(ValueError, match="role"):
+        catalog.validate_selection({"playbook_interpreter": first["id"]})
     renamed = catalog.register({"stage": "hypothesis", "name": "other", "content": "# Custom\nUse anatomy."})
     with pytest.raises(ValueError, match="different skill"):
         catalog.validate_selection({"hypothesis_agents": 2, "playbook_hypothesis": f"{first['id']},{renamed['id']}"})
@@ -125,18 +126,10 @@ def test_governance_request_rejects_unsupported_or_unsafe_options(monkeypatch):
     assert argv[argv.index("--question") + 1] == "What predicts the target?"
 
 
-def test_governance_skill_carries_executable_defaults(clean_data):
-    skill = catalog.register(
-        {
-            "stage": "ml",
-            "name": "cv",
-            "content": '<!-- evaluation: {"folds": 5, "replicates": 2} -->\n# Governance\nUse cross-validation.',
-        }
-    )
-    assert skill["evaluation"] == {"folds": 5, "replicates": 2}
-    assert "<!--" not in skill["content"]
-    with pytest.raises(ValueError):
-        catalog.register({"stage": "ml", "name": "bad", "content": '<!-- evaluation: {"folds": 1} -->\nInvalid folds'})
+def test_ml_skills_cannot_be_registered(clean_data):
+    with pytest.raises(ValueError, match="agent skill"):
+        catalog.register({"stage": "ml", "name": "cv", "content":
+                          '<!-- evaluation: {"folds": 5} -->\n# Governance'})
 
 
 @pytest.mark.parametrize("engine", ["xgboost", "random_forest", "logistic_regression"])
@@ -264,19 +257,18 @@ def test_dirty_input_is_rejected_before_run_configuration_is_frozen(clean_data, 
     assert not (tmp_path / 'config.json').exists()
 
 
-def test_skill_optimization_defaults_reach_frozen_runtime(clean_data, tmp_path, monkeypatch):
+def test_legacy_ml_skill_does_not_change_frozen_runtime(clean_data, tmp_path, monkeypatch):
     monkeypatch.setenv("MEMSTARA_LLM_PROVIDER", "openai")
     monkeypatch.setenv("MEMSTARA_LLM_MODEL", "test-deployment")
-    skill = catalog.register({'stage': 'ml', 'name': 'replicated',
-        'content': '<!-- evaluation: {"replicates": 10, "folds": 2} -->\nUse ten seeded replicates.'})
-    argv = build_argv({'playbook_ml': skill['id'], 'evaluation': {'engine': 'logistic_regression'}},
-                      [], [skill['id']], ['ml'])
-    args = SimpleNamespace(run_tag='skill-policy', question='', hypothesis_agents=1,
+    argv = build_argv({'playbook_ml': 'retired-ml', 'evaluation': {'engine': 'logistic_regression'}}, [])
+    assert '--playbook-ml' not in argv
+    args = SimpleNamespace(run_tag='code-policy', question='', hypothesis_agents=1,
                            y_column='outcome', evaluation=argv[argv.index('--evaluation') + 1], trials=1, waves=1)
-    config = freeze(args, tmp_path, {'ml': [skill['id']]})
-    assert config['evaluation']['replicates'] == 10
-    assert config['evaluation']['folds'] == 2
+    config = freeze(args, tmp_path, {'ml': ['retired-ml']})
+    assert config['evaluation']['replicates'] == 1
+    assert config['evaluation']['folds'] == 0
     assert config['evaluation']['engine'] == 'logistic_regression'
+    assert config['computation_policy']['llm_calls'] == 0
 
 
 def test_report_only_snapshot_does_not_relabel_legacy_generation(clean_data, tmp_path):
@@ -286,7 +278,7 @@ def test_report_only_snapshot_does_not_relabel_legacy_generation(clean_data, tmp
     assert snapshot['hypothesis_policy'] == {}
 
 
-@pytest.mark.parametrize('stage', ['hypothesis', 'ml', 'interpreter', 'report'])
+@pytest.mark.parametrize('stage', ['hypothesis', 'interpreter', 'report'])
 def test_custom_markdown_reaches_each_configurable_agent(stage, tmp_path, monkeypatch):
     monkeypatch.setenv('MEMSTARA_OUTPUT_DIR', str(tmp_path))
     instructions = f'# Custom {stage}\nExplicit user instructions for the {stage} role.'

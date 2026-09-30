@@ -11,15 +11,15 @@ from memstara.pipeline import board
 
 def test_question_generation_never_reuses_saved_questions(monkeypatch):
     saved = {"question_id": 1, "origin_run": "old", "origin_wave": 0}
-    reader = AsyncMock(return_value={"questions": [saved]})
+    reader = AsyncMock(side_effect=[{"questions": [saved]}, ConnectionError("offline")])
     monkeypatch.setattr(board, "call_board_tool", reader)
     monkeypatch.setattr(board, "call_agent", AsyncMock())
-    rows, dry = asyncio.run(board.questions_for_wave(
-        None, {"hypothesis": object()}, {"question": []},
-        run_tag="new", wave=0, want=2,
-    ))
-    assert rows == []
-    assert dry
+    with pytest.raises(RuntimeError, match="could not be verified"):
+        asyncio.run(board.questions_for_wave(
+            None, {"hypothesis": object()}, {"question": []},
+            run_tag="new", wave=0, want=2,
+        ))
+
 
 
 def test_only_new_questions_from_current_run_and_wave_are_used(monkeypatch):

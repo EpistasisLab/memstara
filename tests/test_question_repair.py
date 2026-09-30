@@ -165,3 +165,10 @@ def test_explicit_icd_category_allows_actual_child_code(plan, monkeypatch, code,
     row = SimpleNamespace(to_dict=lambda: {'concept': concept, 'candidates': [{'feature_name': f'DX__{child}__condition'}]})
     monkeypatch.setattr('memstara.matcher.service.get_matcher', lambda: SimpleNamespace(match_many=lambda concepts: [row]))
     assert asyncio.run(repair.preflight_mapping({'predictor_concepts': [concept]}, plan)) is None
+
+
+def test_mapping_outage_does_not_trigger_content_regeneration(plan):
+    repair.save_feedback(plan, 4, 'hypothesis',
+                         {'rejected': [{'code': 'mapping_preflight_unavailable'}]})
+    with pytest.raises(RuntimeError, match='Mapping service unavailable'):
+        repair.retry_instructions(plan, 4, 'hypothesis')

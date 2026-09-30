@@ -150,6 +150,8 @@ class PipelineWorkspace:
         value = normalize_agent_configuration(value)
         if not isinstance(value, dict) or set(value) - set(DEFAULTS):
             raise ValueError("Invalid pipeline configuration fields")
+        if value.get("interpret_agents", 1) != 1:
+            raise ValueError("Interpretation uses exactly one shared agent; review the saved settings")
         config = {
             **copy.deepcopy(DEFAULTS),
             "playbook_interpreter": "interpreter_factual_observations",
@@ -158,7 +160,7 @@ class PipelineWorkspace:
             "hypothesis_agents": 1,
             "interpret_agents": 1,
             "trials": 1,
-            "waves": value.get("waves", 10),
+            "waves": value.get("waves", 1),
             "continuous": value.get("continuous", False),
             "question": "",
         }
@@ -184,9 +186,10 @@ class PipelineWorkspace:
         if config['continuous']:
             config['waves'] = 10
         config['continuous'] = False
-        for key in ("playbook_hypothesis", "playbook_interpreter"):
+        for key in ("playbook_hypothesis", "playbook_interpreter", "playbook_explanation"):
             if not isinstance(config[key], str) or "," in config[key]:
-                raise ValueError("Each pipeline has one hypothesis and one interpreter skill")
+                raise ValueError("Selected pipelines use one skill per role; "
+                                 "use Hypothesis specialties for multiple specialties")
         return config
 
     def start(self, key, launch, *, mode="initial", additional_loops=None, expected_run_tag=None):
@@ -214,6 +217,8 @@ class PipelineWorkspace:
                 if type(additional_loops) is not int or not 1 <= additional_loops <= _MAX_WAVES:
                     raise ValueError(f"Additional Loops must be between 1 and {_MAX_WAVES}")
                 configuration.update(waves=additional_loops, continuous=False)
+                if configuration.get("pipeline_replicates") is not None:
+                    configuration["pipeline_replicates"] = additional_loops
             elif additional_loops is not None:
                 raise ValueError("Additional Loops require additional analysis mode")
             return launch(manager, {**copy.deepcopy(item), "configuration": configuration})

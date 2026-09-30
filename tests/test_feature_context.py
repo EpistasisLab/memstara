@@ -44,7 +44,7 @@ def test_each_question_writer_receives_frozen_context_before_call(monkeypatch, t
     monkeypatch.setattr(evaluation, 'active_plan', lambda: {'feature_context': context, 'y_column': 'Y'})
     agent = AsyncMock()
     monkeypatch.setattr(board, 'call_agent', agent)
-    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(return_value={'questions': []}))
+    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(side_effect=[{'questions': []}, {'questions': [{'question_id': 1, 'origin_run': 'new', 'origin_wave': 0}]}]))
     asyncio.run(board.questions_for_wave(None, {'hypothesis': 'a', 'hypothesis2': 'b'},
                                         {'question': []}, run_tag='new', wave=0, want=2))
     assert {call.args[0] for call in agent.call_args_list} == {'a', 'b'}

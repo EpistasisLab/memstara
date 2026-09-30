@@ -36,8 +36,8 @@ def test_saved_ml_alias_keeps_role_and_workspace_loads(tmp_path, monkeypatch):
 
     workspace = PipelineWorkspace(path, lambda _: Manager())
     row = workspace.list()[0]
-    assert row["configuration"]["playbook_ml"] == "ml_results_presenter"
-    assert row["configuration"]["combination_skills"]["ml"] == ["legacy-model-summary"]
+    assert "playbook_ml" not in row["configuration"]
+    assert "ml" not in row["configuration"]["combination_skills"]
 
 
 def test_unavailable_saved_skill_does_not_hide_the_workspace(tmp_path):

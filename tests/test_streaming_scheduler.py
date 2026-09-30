@@ -74,20 +74,17 @@ def test_interpreter_skills_are_provisioned_and_forwarded_individually(monkeypat
     monkeypatch.setenv("MEMSTARA_LLM_PROVIDER", "openai")
     monkeypatch.setenv("MEMSTARA_LLM_MODEL", "test-deployment")
     skills = ['interpreter_clinical', 'interpreter_attribution', 'interpreter_robustness', 'interpreter_actionability']
-    argv = build_argv({'interpret_agents': 4, 'playbook_interpreter': ','.join(skills)},
-                      [], skills, ['interpreter'])
-    assert argv[argv.index('--interpret-agents') + 1] == '4'
-    assert argv[argv.index('--playbook-interpreter') + 1] == ','.join(skills)
-    workers = board_workers({'interpreter': skills})
-    selected = [value for key, value in workers.items() if key.startswith('interpreter')]
-    assert [book for _, book in selected] == skills
-    assert len({name for name, _ in selected}) == 4
+    with pytest.raises(ValueError, match="interpret_agents"):
+        build_argv({'interpret_agents': 4, 'playbook_interpreter': ','.join(skills)}, [], skills, ['interpreter'])
+    with pytest.raises(ValueError, match="exactly one shared skill"):
+        board_workers({'interpreter': skills})
 
 
 def test_four_hypotheses_and_repeated_waves_are_accepted(monkeypatch):
     monkeypatch.setenv("MEMSTARA_LLM_PROVIDER", "openai")
     monkeypatch.setenv("MEMSTARA_LLM_MODEL", "test-deployment")
-    argv = build_argv({'hypothesis_agents': 4, 'trials': 4, 'waves': 3}, [])
+    argv = build_argv({'hypothesis_agents': 4, 'trials': 4, 'waves': 3,
+                       'playbook_hypothesis': 'a,b,c,d'}, [], ['a','b','c','d'], ['hypothesis'])
     assert argv[argv.index('--hypothesis-agents') + 1] == '4'
     assert argv[argv.index('--waves') + 1] == '3'
 

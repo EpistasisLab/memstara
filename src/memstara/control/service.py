@@ -786,14 +786,11 @@ class Handler(BaseHTTPRequestHandler):
         # Reject unusable input before creating a run, log or child process. Return
         # only aggregate diagnostics, never dataset values, headers or file paths.
         from memstara.evaluation import DataQualityError, preflight, validate
-        from memstara.control.catalog import resolve
         try:
             dataset = os.environ.get("MEMSTARA_DATASET_PATH", "")
             if not dataset:
                 raise DataQualityError('No dataset is configured. Configure a curated CSV before starting.')
-            book = body.get("playbook_ml", "")
-            policy = resolve(book).get("evaluation", {}) if book else {}
-            plan = validate({**policy, **body.get("evaluation", {})})
+            plan = validate(body.get("evaluation", {}))
             preflight(Path(dataset), argv[argv.index("--y-column") + 1], plan, reserve_validation=True)
             from memstara.comparisons import validate_baseline
             validate_baseline(body.get("baseline_columns", []), argv[argv.index("--y-column") + 1], Path(dataset))

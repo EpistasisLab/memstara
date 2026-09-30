@@ -41,3 +41,23 @@ def test_invalid_endpoint_rejected(monkeypatch, base):
     monkeypatch.setenv('MEMSTARA_LLM_API_BASE', base)
     with pytest.raises(ValueError):
         configured_api_base('openai')
+
+
+def test_foundry_preflight_accepts_explicit_base_without_resource(monkeypatch):
+    monkeypatch.delenv('ANTHROPIC_FOUNDRY_BASE_URL', raising=False)
+    from memstara.env import missing_vars
+    monkeypatch.setenv('MEMSTARA_LLM_PROVIDER', 'azure_foundry')
+    monkeypatch.setenv('MEMSTARA_LLM_API_BASE', 'https://example.services.ai.azure.com/anthropic')
+    monkeypatch.setenv('ANTHROPIC_FOUNDRY_API_KEY', 'synthetic')
+    monkeypatch.delenv('ANTHROPIC_FOUNDRY_RESOURCE', raising=False)
+    assert not any('ANTHROPIC_FOUNDRY' in problem for problem in missing_vars('azure_foundry'))
+    monkeypatch.setenv('MEMSTARA_LLM_API_BASE', '')
+    assert any('ANTHROPIC_FOUNDRY_RESOURCE' in problem for problem in missing_vars('azure_foundry'))
+
+
+def test_foundry_explicit_base_still_requires_credential(monkeypatch):
+    from memstara.env import missing_vars
+    monkeypatch.setenv('MEMSTARA_LLM_PROVIDER', 'azure_foundry')
+    monkeypatch.setenv('MEMSTARA_LLM_API_BASE', 'https://example.services.ai.azure.com')
+    monkeypatch.delenv('ANTHROPIC_FOUNDRY_API_KEY', raising=False)
+    assert any('ANTHROPIC_FOUNDRY_API_KEY' in problem for problem in missing_vars('azure_foundry'))

@@ -59,7 +59,7 @@ def test_job_capacity(monkeypatch):
         drafts.start(body())
 
 
-@pytest.mark.parametrize('stage', ['hypothesis','data','ml','interpreter','report'])
+@pytest.mark.parametrize('stage', ['hypothesis','interpreter','report'])
 def test_motoro_receives_selected_model_and_no_tools(monkeypatch, stage):
     import pytest
     pytest.importorskip("motoro", reason="Requires optional Motoro runtime; exercised in the full development suite")
@@ -117,7 +117,7 @@ def test_http_routes_accept_and_poll_without_pipeline_mutation(monkeypatch):
     assert sent[-1][0] == 404
 
 
-@pytest.mark.parametrize('stage', ['hypothesis', 'data', 'ml', 'interpreter', 'report'])
+@pytest.mark.parametrize('stage', ['hypothesis', 'interpreter', 'report'])
 def test_role_survives_validation(stage):
     assert drafts.validate(body() | {'stage': stage})['stage'] == stage
 

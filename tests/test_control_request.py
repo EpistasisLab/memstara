@@ -18,7 +18,7 @@ OFFERED = ["terminus_kind=sud", "mechanism_family=treatment-toxicity,terminus_ki
 #: are here to be *stale on purpose*, so that what is asserted below is the rule and not
 #: today's contents of two directories.
 BOOKS = ["ml_reporting", "governance"]
-MARKED = ["hypothesis", "ml"]
+MARKED = ["hypothesis", "interpreter"]
 
 
 @pytest.fixture(autouse=True)
@@ -40,7 +40,7 @@ def flags(argv: list[str]) -> dict[str, str]:
 def test_an_empty_body_is_the_default_run():
     """A form nobody touched starts what the CLI with no flags would start."""
     got = flags(build_argv({}, OFFERED))
-    assert got == {"--trials": "3", "--waves": "1", "--hypothesis-agents": "1", "--interpret-agents": "1",
+    assert got == {"--trials": "1", "--waves": "1", "--hypothesis-agents": "1", "--interpret-agents": "1",
                    "--y-column": "outcome", "--provider": "openai",
                    "--model": "test-deployment", "--skill": ""}
 
@@ -126,7 +126,9 @@ def test_a_number_written_as_text_is_refused():
 
 def test_three_hypothesis_agents_is_accepted():
     """Verify that three hypothesis agents is accepted."""
-    assert flags(build_argv({"hypothesis_agents": 3}, OFFERED))["--hypothesis-agents"] == "3"
+    books = ["a", "b", "c"]
+    assert flags(build_argv({"hypothesis_agents": 3, "playbook_hypothesis": ",".join(books)},
+                            OFFERED, books, ["hypothesis"]))["--hypothesis-agents"] == "3"
 
 
 def test_refuses_a_fifth_hypothesis_agent():
@@ -187,19 +189,19 @@ def test_surrounding_whitespace_is_forgiven():
 
 
 def test_a_chosen_playbook_becomes_the_stages_flag():
-    argv = build_argv({"playbook_ml": "ml_reporting"}, OFFERED, BOOKS, MARKED)
-    assert flags(argv)["--playbook-ml"] == "ml_reporting"
+    argv = build_argv({"playbook_interpreter": "ml_reporting"}, OFFERED, BOOKS, MARKED)
+    assert flags(argv)["--playbook-interpreter"] == "ml_reporting"
 
 
 def test_two_stages_can_take_different_standards_in_one_run():
     """The reason the fields are per-stage and not one `playbook` box. A reporting
     standard on `ml` and a questioning standard on `hypothesis` is the ordinary case."""
     argv = build_argv(
-        {"playbook_ml": "ml_reporting", "playbook_hypothesis": "governance"},
+        {"playbook_interpreter": "ml_reporting", "playbook_hypothesis": "governance"},
         OFFERED, BOOKS, MARKED,
     )
     got = flags(argv)
-    assert got["--playbook-ml"] == "ml_reporting"
+    assert got["--playbook-interpreter"] == "ml_reporting"
     assert got["--playbook-hypothesis"] == "governance"
 
 
@@ -207,12 +209,12 @@ def test_an_empty_playbook_adds_no_flag():
     """`board.py` reads the flag's **absence** as "the prompt as written"; there is no
     value of it that means that. Passing "" would ask `load_prompt` for a playbook whose
     name is the empty string, which is a FileNotFoundError twenty seconds in."""
-    assert "--playbook-ml" not in flags(build_argv({"playbook_ml": ""}, OFFERED, BOOKS, MARKED))
+    assert "--playbook-interpreter" not in flags(build_argv({"playbook_interpreter": ""}, OFFERED, BOOKS, MARKED))
 
 
 def test_a_playbook_this_checkout_does_not_have_is_refused():
     with pytest.raises(ValueError, match="not a playbook this checkout has"):
-        build_argv({"playbook_ml": "no_such_standard"}, OFFERED, BOOKS, MARKED)
+        build_argv({"playbook_interpreter": "no_such_standard"}, OFFERED, BOOKS, MARKED)
 
 
 def test_a_stage_whose_prompt_has_no_marker_is_refused_and_says_why():
@@ -229,7 +231,7 @@ def test_nothing_is_offered_when_the_caller_names_nothing():
     said what exists cannot be read as saying anything goes — and every call site that
     predates the playbooks is such a caller."""
     with pytest.raises(ValueError, match="no .*playbook.* line|not a playbook"):
-        build_argv({"playbook_ml": "ml_reporting"}, OFFERED)
+        build_argv({"playbook_interpreter": "ml_reporting"}, OFFERED)
 
 
 def test_every_playbook_stage_has_a_field():
@@ -267,7 +269,7 @@ def test_a_single_agent_stage_is_refused_a_second_standard():
     would be accepted here and never reach a model. Refused where the person pressing
     the button can read it, not in the child process's stderr."""
     with pytest.raises(ValueError, match="takes one standard and was given 2"):
-        build_argv({"playbook_ml": "ml_reporting,governance"}, OFFERED, BOOKS, MARKED)
+        build_argv({"playbook_explanation": "ml_reporting,governance"}, OFFERED, BOOKS, [*MARKED, "report"])
 
 
 def test_an_unknown_standard_is_caught_anywhere_in_the_list():
@@ -358,3 +360,22 @@ def test_the_defaults_are_board_pys_defaults():
             f"{flag} defaults to {value!r} in board.py, but DEFAULTS says "
             f"{DEFAULTS[key]!r}"
         )
+
+
+@pytest.mark.parametrize("count", [1, 3, 10])
+def test_pipeline_replicates_are_complete_single_hypothesis_runs(count):
+    got = flags(build_argv({"pipeline_replicates": count, "waves": 9, "trials": 4}, OFFERED))
+    assert got["--pipeline-replicates"] == str(count)
+    assert got["--waves"] == str(count)
+    assert got["--trials"] == "1"
+
+
+@pytest.mark.parametrize("count", [0, 11, True, 1.5, "2"])
+def test_replicates_reject_invalid_counts(count):
+    with pytest.raises(ValueError, match="replicates"):
+        build_argv({"pipeline_replicates": count}, OFFERED)
+
+
+def test_replicates_reject_continuous_exploration():
+    with pytest.raises(ValueError, match="continuous"):
+        build_argv({"pipeline_replicates": 2, "continuous": True}, OFFERED)

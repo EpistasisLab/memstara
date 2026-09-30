@@ -7,7 +7,7 @@ from memstara.control import catalog
 
 @pytest.fixture
 def skills(monkeypatch):
-    counts = [2, 3, 2, 2, 1]
+    counts = [24, 1, 1]
     entries = {f'{stage}-{i}': {'id': f'{stage}-{i}', 'title': f'{stage} {i}',
                               'stage': stage, 'hash': f'{stage}-hash-{i}'}
                for stage, count in zip(STAGES, counts, strict=True) for i in range(count)}
@@ -17,7 +17,7 @@ def skills(monkeypatch):
 
 def test_twenty_four_combinations_three_rows_repeat_exactly(skills):
     plan = build_plan(skills, 2)
-    assert (plan['combinations'], plan['rows'], plan['total_loops']) == (24, 3, 48)
+    assert (plan['combinations'], plan['rows'], plan['total_loops']) == (24, 24, 48)
     loops = [loop_flavors(plan, n) for n in range(1, 49)]
     assert set(Counter(tuple(a['id'] for a in row['agents']) for row in loops).values()) == {2}
     assert all([a['stage'] for a in row['agents']] == list(STAGES) for row in loops)
@@ -25,12 +25,12 @@ def test_twenty_four_combinations_three_rows_repeat_exactly(skills):
 
 
 def test_duplicates_do_not_add_rows_or_loops(skills):
-    skills['data'] += skills['data']
+    skills['interpreter'] += skills['interpreter']
     assert build_plan(skills)['combinations'] == 24
 
 
 def test_wrong_roles_rejected(skills):
-    skills['data'] = skills['ml']
+    skills['interpreter'] = skills['report']
     with pytest.raises(ValueError):
         build_plan(skills)
 
@@ -48,7 +48,7 @@ def test_resume_selects_same_flavors_and_actual_agent_ids(skills):
     assert flavors['repetition'] == 2
     assert all(a['agent_id'] == agents[a['stage']] for a in flavors['agents'])
     assert books == seen[0]['playbooks']
-    assert namespace == 'run-combination-3'
+    assert namespace == 'run'
 
 
 def test_workspace_and_launch_preserve_full_schedule(skills, monkeypatch):
@@ -63,7 +63,7 @@ def test_workspace_and_launch_preserve_full_schedule(skills, monkeypatch):
     argv = build_argv(config, [], [key for ids in skills.values() for key in ids], STAGES)
     assert argv[argv.index('--waves') + 1] == '48'
     frozen = json.loads(argv[argv.index('--combination-plan') + 1])
-    assert frozen['rows'] == 3 and frozen['total_loops'] == 48
+    assert frozen['rows'] == 24 and frozen['total_loops'] == 48
 
 
 def test_selected_pipeline_limits_unchanged():
@@ -80,7 +80,7 @@ def test_task_provenance_tracks_current_combination(skills):
         books = task_books(config, trial)
         assert all(len(ids) == 1 for ids in books.values())
         assert books == {a['stage']: [a['id']] for a in loop_flavors(config['combination_plan'], trial + 1)['agents']}
-    assert task_books(config, 0)['interpreter'] != task_books(config, 1)['interpreter']
+    assert task_books(config, 0)['interpreter'] == task_books(config, 4)['interpreter']
     assert task_books({'books': skills}, 99) == skills
 
 
@@ -124,8 +124,8 @@ def test_identical_content_different_ids_deduplicates_by_hash(skills, monkeypatc
     monkeypatch.setattr(catalog, 'resolve', lambda key: {**original(key), 'hash': 'same'}
                         if key.startswith('hypothesis') else original(key))
     plan = build_plan(skills, 2)
-    assert plan['combinations'] == 12
-    assert plan['total_loops'] == 24
+    assert plan['combinations'] == 1
+    assert plan['total_loops'] == 2
     assert len(plan['skills']['hypothesis']) == 1
 
 
@@ -202,7 +202,7 @@ def test_maximum_loops_can_cover_partial_set_or_multiple_cycles(skills):
         assert loop_flavors(plan, maximum)['loop'] == maximum
     # Historical schedules still retain their original representation.
     old = build_plan(skills, 2)
-    assert old['version'] == 1 and 'start_index' not in old
+    assert old['version'] == 3 and 'start_index' not in old
     assert validate_plan(old) == old
 
 

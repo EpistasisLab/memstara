@@ -150,11 +150,13 @@ def score(path: Path, target: str, plan: dict, *, predictors=None, fixed_trials=
           persist=True, partition=None) -> dict:
     import numpy as np
     import sklearn
-    from sklearn.metrics import roc_auc_score, average_precision_score, balanced_accuracy_score, confusion_matrix
+    from sklearn.metrics import roc_auc_score, confusion_matrix
     from sklearn.model_selection import StratifiedKFold, cross_val_score
     from sklearn.compose import ColumnTransformer
     from sklearn.pipeline import Pipeline
     from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+    from memstara.metrics import binary_metrics, summarize_metrics, METRIC_DEFINITIONS
 
     began = time.time()
     source_bytes = path.read_bytes()
@@ -244,8 +246,7 @@ def score(path: Path, target: str, plan: dict, *, predictors=None, fixed_trials=
                      'prediction_sha256': hashlib.sha256(probability.tobytes()).hexdigest(),
                      'selected_trial': selected_trial, 'operating_point': operating_point,
                      'n_train': len(train), 'n_test': len(test), 'parameters': best_params,
-                     'average_precision': float(average_precision_score(y.iloc[test], probability)),
-                     'balanced_accuracy_at_0_5': float(balanced_accuracy_score(y.iloc[test], probability >= .5)),
+                     **binary_metrics(y.iloc[test], probability),
                      'train_class_counts': {str(k): int(v) for k, v in y.iloc[train].value_counts().items()},
                      'test_class_counts': {str(k): int(v) for k, v in y.iloc[test].value_counts().items()},
                      'cv_auc': best_cv if fold_count else None, 'cv_folds': fold_count})
@@ -281,6 +282,7 @@ def score(path: Path, target: str, plan: dict, *, predictors=None, fixed_trials=
                                                 'training-fold scaling for other models.',
                                'source_preserved': True, 'target_imputed': False},
               'evaluation': {'plan': plan, 'replicates': runs, 'sklearn_version': sklearn.__version__,
+                             'metric_summary': summarize_metrics(runs), 'metric_definitions': METRIC_DEFINITIONS,
                              'dataset_sha256': hashlib.sha256(source_bytes).hexdigest(),
                              'started_at': began, 'duration_seconds': time.time() - began,
                              'score_scope': 'adaptive_exploration' if reserve else 'exploratory_holdout',

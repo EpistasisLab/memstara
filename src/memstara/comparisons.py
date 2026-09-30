@@ -84,7 +84,11 @@ def score_comparisons(path, target, plan, snapshot):
                 # An empty clinical baseline is explicitly an intercept reference.
                 # Constant training prevalence yields ROC AUC .5 on binary test sets.
                 frame = validate_clean_dataset(path, target, allow_missing=plan['engine'] == 'xgboost')
-                runs = [{'seed': seed, 'split_id': hashlib.sha256(test.tobytes()).hexdigest(),
+                from memstara.metrics import binary_metrics
+                import numpy as np
+                runs = [{**binary_metrics(frame[target].iloc[test],
+                         np.full(len(test), float(frame[target].iloc[train].mean()))),
+                         'seed': seed, 'split_id': hashlib.sha256(test.tobytes()).hexdigest(),
                          'auc': .5, 'training_prevalence': float(frame[target].iloc[train].mean()),
                          'n_train': len(train), 'n_test': len(test)}
                         for seed, train, test in evaluation_splits(frame[target], plan)]
@@ -121,6 +125,9 @@ def score_comparisons(path, target, plan, snapshot):
                              'reason': 'Group is already in the fixed baseline'})
             continue
         evaluate(f'ablation_{index}', f'Without {concept}', [c for c in full if c not in removable], removable)
+    if snapshot.get('random_control_policy'):
+        from memstara.random_control import score_controls
+        variants.extend(score_controls(path, target, plan, snapshot, context, result))
     result['comparison'] = {
         'version': 'paired_groups_v1',
         'status': 'partial' if any(v['status'] == 'failed' for v in variants) else 'completed',

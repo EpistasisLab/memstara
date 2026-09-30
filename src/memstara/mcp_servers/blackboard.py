@@ -61,7 +61,8 @@ def _pipeline_run() -> str:
     from memstara.evaluation import active_plan
     config = active_plan() or {}
     primary = config.get("hypothesis_policy", {}).get("version") in ("knowledge_only_v1", "iterative_discovery_v1")
-    return str(config.get("run_tag", "")) if config.get("pipeline_id") or primary else ""
+    scoped = config.get("pipeline_id") or primary or config.get("interpretation_recovery_task")
+    return str(config.get("run_tag", "")) if scoped else ""
 
 @mcp.tool()
 async def create_task(run_tag: str, trial: int, perspective: str, hypothesis: str,
@@ -319,37 +320,50 @@ async def claim_task(task_type: str, run_tag: str = "", worker: str = "") -> str
 
 
 @mcp.tool()
-async def recover_interpretation(task_id: int, worker: str) -> str:
+async def recover_interpretation(task_id: int, worker: str, reviewed_failure: bool = False) -> str:
     """Controller-only recovery after a worker has returned; never replays data/ML.
 
     Not granted to any agent role. One retry per task, scoped to its current owner
-    and run. No recovery of completed, failed, unowned or actively running calls.
+    and run. A reviewed failed handoff can be recovered explicitly under the run lock.
     The controller is responsible for verifying the agent call has returned.
     """
     scope = _pipeline_run()
     if not scope or not worker:
         return json.dumps({"error": "Run scope and worker are required"})
+    if reviewed_failure:
+        from memstara.evaluation import active_plan
+        if (active_plan() or {}).get('interpretation_recovery_task') != task_id:
+            return json.dumps({'error': 'Failed interpretation recovery requires an explicit frozen task selection'})
     try:
         conn = await asyncpg.connect(_dsn(), command_timeout=5)
         try:
             async with conn.transaction():
                 await conn.execute("SET LOCAL lock_timeout = '2s'")
                 row = await conn.fetchrow(
-                    "SELECT status, task_type, claimed_by, evaluation FROM memstara_blackboard "
+                    "SELECT status, task_type, claimed_by, evaluation, error FROM memstara_blackboard "
                     "WHERE task_id=$1 AND run_tag=$2 FOR UPDATE", task_id, scope)
-                if not row or row['status'] != 'in_progress' or row['task_type'] != 'interpret':
+                expected_status = 'failed' if reviewed_failure else 'in_progress'
+                if not row or row['status'] != expected_status or row['task_type'] != 'interpret':
                     return json.dumps({"ok": False, "reason": "No unfinished interpretation owned by this run"})
-                if row['claimed_by'] != worker:
+                if not reviewed_failure and row['claimed_by'] != worker:
                     return json.dumps({"error": "Worker does not own this task"})
                 from memstara.interpretation_fanout import metadata
                 evaluation = metadata(row['evaluation'])
+                if reviewed_failure:
+                    if (row['claimed_by'] or not (row['error'] or '').startswith('Worker finished without handing off')
+                            or not evaluation.get('evaluation') or not evaluation.get('explanation')):
+                        return json.dumps({'error':
+                                           'Recovery requires an unowned failed handoff with saved ML evidence'})
+                    evaluation.setdefault('interpretation_failure_history', []).append({
+                        'error': row['error'], 'status': row['status'], 'reviewed_by_controller': True})
                 count = evaluation.get('interpretation_recovery_count', 0)
                 if count >= 1:
                     return json.dumps({"ok": False, "reason": "Interpretation recovery limit reached"})
                 evaluation['interpretation_recovery_count'] = count + 1
                 await conn.execute(
                     "UPDATE memstara_blackboard SET status='ready', claimed_by='', claimed_at=NULL, "
-                    "evaluation=$2::jsonb WHERE task_id=$1", task_id, json.dumps(evaluation))
+                    "evaluation=$2::jsonb, error='', updated_at=now() WHERE task_id=$1",
+                    task_id, json.dumps(evaluation))
                 return json.dumps({"ok": True, "status": "ready", "task_id": task_id})
         finally:
             await conn.close()

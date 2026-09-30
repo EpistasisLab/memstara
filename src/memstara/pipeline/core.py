@@ -409,15 +409,16 @@ def board_workers(playbooks: dict[str, list[str]] | None = None, namespace: str 
         An ordered mapping, hypothesis workers first. `""` as a playbook means the
         prompt as written.
     """
-    books = playbooks or {}
-    hypothesis_books = books.get("hypothesis") or [""]
+    from memstara.pipeline.specialties import assigned_books
+    books = assigned_books(playbooks or {})
+    hypothesis_books = books["hypothesis"]
     out = {
         ("hypothesis" if k == 0 else f"hypothesis#{k + 1}"): (name, book)
         for k, (name, book) in enumerate(
             zip(hypothesis_agent_names(hypothesis_books), hypothesis_books, strict=True)
         )
     }
-    for stage in ("data", "ml", "interpreter", "report"):
+    for stage in ("interpreter", "report"):
         choices = (books.get(stage) or [""]) if stage == "interpreter" else [_sole(books, stage)]
         for k, book in enumerate(choices):
             key = stage if k == 0 else f"{stage}#{k + 1}"
@@ -491,7 +492,12 @@ def tools_for(
     back. Without tool-level filtering, giving any agent the board would give it all
     of those, and "each agent only takes its own work" would stop being true.
     """
-    picked = [t for t in registry.get_all_tools() if t.get("server") in servers]
+    # Motoro's unscoped discovery now exposes system registrations only. This
+    # local pipeline owns unowned registrations; grant their exact IDs without
+    # exposing another owner's same-named server or changing global ACLs.
+    server_ids = [key for key, entry in registry.servers.items()
+                  if entry.name in servers and (entry.owner_id is None or entry.is_system)]
+    picked = [t for t in registry.get_all_tools(server_ids=server_ids) if t.get("server") in servers]
     if only is None:
         return picked
     return [t for t in picked if t.get("tool_name") in only]
@@ -559,7 +565,9 @@ async def _run_stage(
     row.run_ids[stage] = str(run.id)
 
     with _tagged(trial=row.trial, stage=stage, run_id=run.id):
-        result = await execute_run(run_id=run.id, registry=registry, available_tools=tools)
+        from memstara.pipeline.llm import PipelineLLMService
+        result = await execute_run(run_id=run.id, registry=registry, available_tools=tools,
+                                   llm_service=PipelineLLMService(principal_id=run.owner_id))
     _record_usage(row, stage, result)
 
     if result.error or result.status != "completed":
@@ -590,7 +598,9 @@ async def _run_stage_text(
     row.run_ids[stage] = str(run.id)
 
     with _tagged(trial=row.trial, stage=stage, run_id=run.id):
-        result = await execute_run(run_id=run.id, registry=registry, available_tools=[])
+        from memstara.pipeline.llm import PipelineLLMService
+        result = await execute_run(run_id=run.id, registry=registry, available_tools=[],
+                                   llm_service=PipelineLLMService(principal_id=run.owner_id))
     _record_usage(row, stage, result)
 
     if result.error or result.status != "completed":

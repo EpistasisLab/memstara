@@ -35,3 +35,27 @@ def test_interpreter_no_longer_requires_recommendations(monkeypatch):
     assert '**Research opportunity:**' not in text
     assert '**Actionability and threshold:**' not in text
     assert 'This boundary takes precedence over attached skills requesting recommendations.' in text
+
+
+@pytest.mark.parametrize('role,book,title', [
+    ('interpreter', 'interpreter_factual_observations', '# Interpretation Report'),
+    ('report', 'report_clinical_explanations', '# Explanation Report'),
+])
+def test_default_report_contract_and_frozen_history(role, book, title, monkeypatch):
+    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: None)
+    current = load_prompt(f'board/{role}', book)
+    assert title in current['system_prompt']
+    assert '## Ranked hypotheses' not in current['system_prompt']
+    assert '## Executive recommendation' not in current['system_prompt']
+    if role == 'interpreter':
+        assert 'submit_result' in current['system_prompt']
+        assert 'Mean absolute SHAP' in current['system_prompt']
+        assert 'Not reported' in current['system_prompt']
+    else:
+        assert 'final_answer({"answer":' in current['system_prompt']
+        assert '## Potential Clinical Follow-Up' in current['system_prompt']
+        assert 'Do not invent citations' in current['system_prompt']
+    frozen = {'goal': 'Historical goal', 'system_prompt': 'Original saved instructions'}
+    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: {
+        'prompts': {f'board/{role}:{book}': frozen}})
+    assert load_prompt(f'board/{role}', book) == frozen

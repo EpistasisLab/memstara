@@ -97,10 +97,17 @@ def missing_vars(provider: str = "") -> list[str]:
     problems = [f"{name} is not set — {hint}"
                 for name, hint in BASE_VARS.items()
                 if not os.environ.get(name, "").strip()]
-    problems += [f"{name} is not set — needed for --provider {provider}. Check motoro/.env."
-                 for name in PROVIDER_KEYS.get(provider, ())
-                 if not os.environ.get(name, "").strip()]
+    problems += provider_problems(provider)
     return problems
+
+
+def provider_problems(provider: str) -> list[str]:
+    """Shared provider validation for CLI and preflight; explicit endpoints are valid."""
+    keys = PROVIDER_KEYS.get(provider, ())
+    if provider == "azure_foundry" and configured_api_base(provider):
+        keys = tuple(k for k in keys if k != "ANTHROPIC_FOUNDRY_RESOURCE")
+    return [f"{name} is not set — needed for --provider {provider}. Check motoro/.env."
+            for name in keys if not os.environ.get(name, "").strip()]
 
 
 def allowlist_gaps() -> list[str]:
@@ -162,10 +169,12 @@ def configured_api_base(provider: str) -> str | None:
     """Pass the configured endpoint to Motoro's existing ModelConfig."""
     from urllib.parse import urlsplit
     base = os.environ.get("MEMSTARA_LLM_API_BASE", "").strip()
-    if not base:
-        return None
     selected = os.environ.get("MEMSTARA_LLM_PROVIDER", "").strip()
     if selected and selected != provider:
+        base = ""
+    if not base and provider == "azure_foundry":
+        base = os.environ.get("ANTHROPIC_FOUNDRY_BASE_URL", "").strip()
+    if not base:
         return None
     parsed = urlsplit(base)
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username

@@ -19,7 +19,7 @@ def validate(body: dict) -> dict:
     stage = body.get('stage', 'hypothesis')
     if stage == 'explanation':
         stage = 'report'
-    if not isinstance(stage, str) or stage not in ('hypothesis', 'data', 'ml', 'interpreter', 'report'):
+    if not isinstance(stage, str) or stage not in ('hypothesis', 'interpreter', 'report'):
         raise ValueError('Choose a supported agent role.')
     data = {'stage': stage}
     for field in FIELDS:

@@ -149,12 +149,14 @@ def test_old_and_foreign_questions_are_not_recycled(monkeypatch):
     monkeypatch.setattr('memstara.evaluation.active_plan', lambda: PLAN)
     rows = [{'question_id': 1, 'origin_run': 'run-a', 'origin_wave': 2},
             {'question_id': 2, 'origin_run': 'other', 'origin_wave': 3}]
-    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(return_value={'questions': rows}))
+    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(side_effect=[
+        {'questions': rows}, {'questions': rows}, {'questions': rows},
+        {'questions': rows + [{'question_id': 3, 'origin_run': 'run-a', 'origin_wave': 3}]}]))
     invoke = AsyncMock()
     monkeypatch.setattr(board, 'call_agent', invoke)
     assert asyncio.run(board.questions_for_wave(None, {'hypothesis': 'agent'}, {'question': []},
-                                               run_tag='run-a', wave=3, want=1)) == ([], True)
-    assert invoke.await_count == 2
+                                               run_tag='run-a', wave=3, want=1)) == ([{'question_id': 3, 'origin_run': 'run-a', 'origin_wave': 3}], False)
+    assert invoke.await_count == 3
 
 
 def test_nine_attempts_with_one_result_are_not_nine_completed_iterations(tmp_path):
@@ -200,7 +202,8 @@ def test_bounded_pipeline_launch_does_not_change_saved_continuous_settings(monke
     from types import SimpleNamespace
     from memstara.control import service
     saved = {'configuration': {'continuous': True, 'waves': 1, 'trials': 1}, 'name': 'test'}
-    monkeypatch.setattr(service, 'WORKSPACE', SimpleNamespace(start=lambda key, launch, **options: launch('manager', saved)))
+    monkeypatch.setattr(service, 'WORKSPACE',
+                        SimpleNamespace(start=lambda key, launch, **options: launch('manager', saved)))
     handler = object.__new__(service.Handler)
     handler._launch = MagicMock()
     handler._send = MagicMock()
@@ -228,7 +231,8 @@ def test_submit_schema_requires_worker_identity():
 
 
 def test_permuted_features_are_the_same_question():
-    assert bb._question_key('Do anemia; cough; pain predict Y?') == bb._question_key('Do Pain; Anemia; Cough predict Y?')
+    assert (bb._question_key('Do anemia; cough; pain predict Y?')
+            == bb._question_key('Do Pain; Anemia; Cough predict Y?'))
     assert bb._question_key('Do anemia; cough predict Y?') != bb._question_key('Do anemia; pain predict Y?')
 
 
@@ -262,11 +266,17 @@ def test_returned_interpreter_retries_without_failing_or_replaying_ml(monkeypatc
     assert tool.call_args.args[2]['task_id'] == 10
 
 
-def test_completed_agent_interpretation_is_committed_without_another_model_call(monkeypatch):
+@pytest.mark.parametrize('current_format', [False, True])
+def test_completed_agent_interpretation_is_committed_without_another_model_call(monkeypatch, current_format):
     from memstara.pipeline.recovery import complete_interpretation
     text = '\n'.join(f'**{label}:** Evidence-based explanation with uncertainty and limitations.' for label in (
         'Assessment', 'Biological/clinical meaning', 'How the model uses the features',
         'Actionability and threshold', 'Limitations and next validation'))
+    if current_format:
+        text = '# Interpretation Report\n' + '\n'.join(
+            f'## {title}\nTechnical evidence with explicit measurement limits and uncertainty.'
+            for title in ('Dataset Summary', 'Model Summary', 'Model-Native Feature Importance',
+                          'Feature Attribution (SHAP)', 'Technical Observations'))
     assert complete_interpretation(text)
     assert not complete_interpretation('Task completed successfully')
     monkeypatch.setattr('memstara.evaluation.active_plan', lambda: PLAN)
@@ -282,6 +292,29 @@ def test_completed_agent_interpretation_is_committed_without_another_model_call(
     assert tool.call_args.args[2] == {'task_id':1,'worker':'interpret#1','interpretation':text}
 
 
+def test_current_interpretation_requires_all_sections_with_content():
+    from memstara.pipeline.recovery import complete_interpretation
+    titles = ('Dataset Summary', 'Model Summary', 'Model-Native Feature Importance',
+              'Feature Attribution (SHAP)', 'Technical Observations')
+    for missing in titles:
+        text = '\n'.join(f'## {title}\n' + ('' if title == missing else 'Measured evidence. ' * 10)
+                         for title in titles)
+        assert not complete_interpretation(text)
+
+
+def test_numbered_sections_and_nested_shap_match_the_current_skill():
+    from memstara.pipeline.recovery import complete_interpretation
+    text = '\n'.join(f'## {n}. {title}\n' + 'Measured evidence and limitations. ' * 5
+                     for n, title in ((1, 'Dataset Summary'), (2, 'Model Summary'),
+                                      (3, 'Model-Native Feature Importance'), (5, 'Technical Observations')))
+    assert complete_interpretation(text + '\n## 4. Feature Attribution\n'
+                                   '### 4a. Permutation importance\nMeasured scores.\n'
+                                   '### 4b. SHAP Feature Attribution\nMeasured absolute SHAP values.')
+    assert not complete_interpretation(text + '\n## 4. Feature Attribution\n'
+                                       '### 4b. SHAP Feature Attribution\n')
+    assert not complete_interpretation(text + '\n## 4. Feature Attribution\nPermutation scores only.')
+
+
 def test_ambiguous_or_failed_agent_output_is_not_saved_as_an_interpretation(monkeypatch):
     text=' '.join(label+': sufficient evidence text '*10 for label in (
         'Assessment','Biological/clinical meaning','How the model uses the features',
@@ -294,3 +327,87 @@ def test_ambiguous_or_failed_agent_output_is_not_saved_as_an_interpretation(monk
     asyncio.run(board.settle_finished_workers(None,'run-a',{'interpret#1'},
                 {'interpret#1':(text,{'status':'failed'})}))
     assert tool.call_args.args[1] == 'recover_interpretation'
+
+
+def test_question_retries_until_persisted_even_under_pilot_policy(monkeypatch, tmp_path):
+    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: PLAN)
+    monkeypatch.setenv('MEMSTARA_RUN_CONFIG', str(tmp_path / 'config.json'))
+    policy = tmp_path / 'policy.json'
+    policy.write_text('{}')
+    monkeypatch.setenv('MEMSTARA_PILOT_POLICY', str(policy))
+    invoke = AsyncMock()
+    monkeypatch.setattr(board, 'call_agent', invoke)
+    question = {'question_id': 8, 'origin_run': 'run-a', 'origin_wave': 3}
+    async def read(*args):
+        return {'questions': [question] if invoke.await_count >= 4 else []}
+    monkeypatch.setattr(board, 'call_board_tool', read)
+    result = asyncio.run(board.questions_for_wave(None, {'hypothesis': 'agent'}, {'question': []},
+                                                  run_tag='run-a', wave=3, want=1))
+    assert result == ([question], False)
+    assert invoke.await_count == 4
+    assert len({call.kwargs['stage'] for call in invoke.call_args_list}) == 4
+    assert 'Recovery attempt' in invoke.call_args.args[1]
+    events = [json.loads(line) for line in (tmp_path / 'question_generation.jsonl').read_text().splitlines()]
+    assert [e['attempt'] for e in events if e['status'] == 'started'] == [1, 2, 3, 4]
+    assert events[-1]['status'] == 'accepted' and events[-1]['question_ids'] == [8]
+
+
+@pytest.mark.parametrize('error', [ConnectionError('offline'), asyncio.CancelledError()])
+def test_question_generation_never_retries_infrastructure_errors_or_cancellation(monkeypatch, error):
+    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: PLAN)
+    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(return_value={'questions': []}))
+    invoke = AsyncMock(side_effect=error)
+    monkeypatch.setattr(board, 'call_agent', invoke)
+    expected = asyncio.CancelledError if isinstance(error, asyncio.CancelledError) else RuntimeError
+    with pytest.raises(expected):
+        asyncio.run(board.questions_for_wave(None, {'hypothesis': 'agent'}, {'question': []},
+                                            run_tag='run-a', wave=3, want=1))
+    invoke.assert_awaited_once()
+
+
+def test_question_generation_obeys_stop_between_content_attempts(monkeypatch, tmp_path):
+    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: PLAN)
+    monkeypatch.setenv('MEMSTARA_RUN_CONFIG', str(tmp_path / 'config.json'))
+    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(return_value={'questions': []}))
+    async def stop(*args, **kwargs):
+        (tmp_path / 'STOP').touch()
+    invoke = AsyncMock(side_effect=stop)
+    monkeypatch.setattr(board, 'call_agent', invoke)
+    with pytest.raises(RuntimeError, match='could not be verified'):
+        asyncio.run(board.questions_for_wave(None, {'hypothesis': 'agent'}, {'question': []},
+                                            run_tag='run-a', wave=3, want=1))
+    invoke.assert_awaited_once()
+
+
+def test_reviewed_failed_interpretation_preserves_evidence_and_failure(monkeypatch):
+    conn = connection(monkeypatch)
+    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: {**PLAN, 'interpretation_recovery_task': 10})
+    evidence = {'evaluation': {'artifact': 'unchanged'}, 'explanation': {'method': 'shap'}}
+    row = {'status': 'failed', 'task_type': 'interpret', 'claimed_by': '',
+           'evaluation': evidence, 'error': 'Worker finished without handing off a valid stage result.'}
+    conn.fetchrow.return_value = row
+    assert not json.loads(asyncio.run(bb.recover_interpretation(10, 'interpret#1')))['ok']
+    assert not conn.execute.called or 'UPDATE' not in conn.execute.call_args.args[0]
+    reply = json.loads(asyncio.run(bb.recover_interpretation(10, 'interpret#1', reviewed_failure=True)))
+    assert reply['status'] == 'ready'
+    saved = json.loads(conn.execute.call_args.args[-1])
+    assert saved['evaluation'] == evidence['evaluation']
+    assert saved['explanation'] == evidence['explanation']
+    assert saved['interpretation_failure_history'][0]['error'] == row['error']
+    assert saved['interpretation_recovery_count'] == 1
+    for invalid in ({'claimed_by': 'other'}, {'task_type': 'ml'}, {'status': 'done'},
+                    {'error': 'Unknown transport failure'}, {'evaluation': {}},
+                    {'evaluation': saved}):
+        conn.fetchrow.return_value = {**row, **invalid}
+        conn.execute.reset_mock()
+        reply = json.loads(asyncio.run(bb.recover_interpretation(10, 'interpret#1', reviewed_failure=True)))
+        assert not reply.get('ok')
+        assert all('UPDATE' not in c.args[0] for c in conn.execute.call_args_list)
+
+
+def test_report_only_recovery_is_scoped_to_its_frozen_run(monkeypatch):
+    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: {
+        'run_tag': 'reviewed-run', 'mode': 'report_only', 'interpretation_recovery_task': 10})
+    assert bb._pipeline_run() == 'reviewed-run'
+    reply = json.loads(asyncio.run(bb.recover_interpretation(11, 'interpret#1', reviewed_failure=True)))
+    assert 'explicit frozen task' in reply['error']

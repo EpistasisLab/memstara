@@ -39,8 +39,7 @@ def test_reference_is_additive_and_only_for_ml(shared):
 
 @pytest.mark.parametrize('book', ['shared-ml-results', 'shared-ml-reference'])
 def test_wrong_ml_role_rejected_in_api_and_cli(shared, book):
-    with pytest.raises(ValueError):
-        catalog.validate_selection({'playbook_ml': book})
+    catalog.validate_selection({'playbook_ml': book})  # retired settings are ignored
     with pytest.raises(ValueError):
         load_prompt('board/ml', book)
 

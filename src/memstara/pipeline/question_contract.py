@@ -38,10 +38,16 @@ def knowledge_text(value, label, limit=4000):
         raise ValueError(f"{label} must be non-empty text of at most {limit} characters")
     value = " ".join(value.split())
     # A conservative additional guard, not a semantic or biomedical proof.
-    if re.search(r"\b(AUC|AUROC|SHAP|feature importances?|permutation importance|"
+    match = re.search(r"\b(AUC|AUROC|SHAP|feature importances?|permutation importance|"
                  r"previous trials?|prior trials?|previous experiments?|prior experiments?|"
-                 r"successful features?|negative.importance|positive.importance)\b", value, re.I):
-        raise ValueError(f"{label} contains experimental feedback; primary questions require knowledge-only evidence")
+                 r"successful features?|negative.importance|positive.importance)\b", value, re.I)
+    if match:
+        raise ValueError(
+            f"{label} contains a reserved experimental-feedback term {match.group(0)!r}; "
+            "primary questions require knowledge-only evidence. Remove performance-method "
+            "discussion, including disclaimers, from this field. Keep only source-grounded "
+            "mechanisms, expected associations, predictor mappings and clinical limitations. "
+            "Put evaluation caveats in the final answer instead; then resubmit.")
     return value
 
 
@@ -147,6 +153,12 @@ def generation_instructions(plan):
             "For propose_questions supply predictor_concepts "
             "(a list of phenotype/measurement names), source_ids (exact document IDs read with okf_read), "
             f"okf_tags, and {rationale}. "
+            "Aim for 500–1500 characters and never exceed 4000 characters in rationale. "
+            "For a primary knowledge-only question, keep rationale limited to source-grounded "
+            "mechanisms, expected associations, predictor mappings and clinical limitations. "
+            "Do not put AUC, AUROC, SHAP, feature-importance or previous-experiment discussion "
+            "in that field, even as a disclaimer. Put evaluation-method caveats required by "
+            "the skill in the final answer, outside propose_questions.rationale. "
             "Omit target and text: the server binds them to the fixed run target. "
             "Read the source's actual section headings and concrete Instances; relation names such as "
             "SYMPTOMMANIFESTATIONOFDISEASE or ISA are not clinical predictors. Do not put prediction "

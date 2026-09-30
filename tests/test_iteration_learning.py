@@ -85,7 +85,8 @@ def test_next_question_turn_receives_observed_results(plan, monkeypatch):
         if name == 'read_board':
             assert args == {'run_tag': 'this-run'}
             return {'tasks': [task()]}
-        return {'questions': []}
+        return {'questions': ([{'question_id': 1, 'origin_run': 'this-run', 'origin_wave': 1}]
+                              if call.await_count else [])}
     monkeypatch.setattr(board, 'call_board_tool', tool)
     call = AsyncMock()
     monkeypatch.setattr(board, 'call_agent', call)

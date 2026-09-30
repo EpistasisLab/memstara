@@ -57,7 +57,9 @@ def test_independent_edit_launch_lock_and_removal(tmp_path):
 
 
 def test_one_hypothesis_and_interpreter_per_pipeline():
-    config = PipelineWorkspace.configuration({"hypothesis_agents": 3, "interpret_agents": 4, "trials": 20})
+    with pytest.raises(ValueError, match="exactly one shared agent"):
+        PipelineWorkspace.configuration({"interpret_agents": 4})
+    config = PipelineWorkspace.configuration({"hypothesis_agents": 3, "trials": 20})
     assert config["hypothesis_agents"] == config["interpret_agents"] == config["trials"] == 1
     with pytest.raises(ValueError):
         PipelineWorkspace.configuration({"playbook_hypothesis": "a,b"})
@@ -185,7 +187,7 @@ def test_creation_saves_name_and_configuration_together(tmp_path):
                           'question': 'Do not reuse this'}})
     assert PipelineWorkspace(path, Manager).items[0] == item
     assert item['name'] == 'Treatment effects'
-    assert item['configuration']['playbook_ml'] == 'ml_governance'
+    assert 'playbook_ml' not in item['configuration']
     assert item['configuration']['question'] == ''
     assert workspace.manager(item['id']).running() is None
 
@@ -207,7 +209,7 @@ def test_loop_limit_is_persisted_and_validated():
         with pytest.raises(ValueError, match='Maximum loops'):
             PipelineWorkspace.configuration({'waves': invalid})
     assert PipelineWorkspace.configuration({})['continuous'] is False
-    assert PipelineWorkspace.configuration({})['waves'] == 10
+    assert PipelineWorkspace.configuration({})['waves'] == 1
     assert PipelineWorkspace.configuration({'continuous': True, 'waves': 1})['waves'] == 10
 
 

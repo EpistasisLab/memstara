@@ -39,7 +39,7 @@ def test_board_read_failure_cannot_be_mistaken_for_completion(payload):
 
 
 def test_report_retries_once_then_recovers(monkeypatch):
-    call = AsyncMock(side_effect=[("", {"status": "failed"}), ("Report", {"status": "completed"})])
+    call = AsyncMock(side_effect=[("", {"status": "completed"}), ("Report", {"status": "completed"})])
     monkeypatch.setattr(board, "call_agent", call)
     text, entry = asyncio.run(board.call_report("agent", "prompt", stage="report"))
     assert text == "Report" and entry["status"] == "completed" and call.await_count == 2
@@ -48,8 +48,9 @@ def test_report_retries_once_then_recovers(monkeypatch):
 def test_report_retry_is_bounded_even_when_service_raises(monkeypatch):
     call = AsyncMock(side_effect=TimeoutError)
     monkeypatch.setattr(board, "call_agent", call)
-    text, entry = asyncio.run(board.call_report("agent", "prompt", stage="report"))
-    assert not text and entry["status"] == "failed" and call.await_count == 2
+    with pytest.raises(TimeoutError):
+        asyncio.run(board.call_report("agent", "prompt", stage="report"))
+    assert call.await_count == 1
 
 
 @pytest.mark.parametrize("stage", ["data", "ml", "interpret"])
@@ -86,3 +87,30 @@ def test_provider_diagnostics_identify_truncation_without_recording_content():
     assert record["finish_reasons"] == ["length"]
     assert record["tool_calls"][0]["has_answer"]
     assert "private generated content" not in json.dumps(record)
+
+
+def test_report_retry_preserves_prompt_and_increases_budget(monkeypatch):
+    from memstara.pipeline.report_recovery import output_budget
+    seen = []
+    async def invoke(*args, **kwargs):
+        seen.append((args, kwargs['stage'], output_budget.get()))
+        return ('', {'status': 'completed'}) if len(seen) == 1 else ('Full report', {'status': 'completed'})
+    monkeypatch.setattr(board, 'call_agent', invoke)
+    assert asyncio.run(board.call_report('agent', 'unchanged prompt', stage='report'))[0] == 'Full report'
+    assert seen == [(('agent', 'unchanged prompt'), 'report', 32768),
+                    (('agent', 'unchanged prompt'), 'report-retry1', 65536)]
+
+
+def test_nonempty_truncated_report_is_not_accepted(monkeypatch):
+    monkeypatch.setattr(board, 'call_agent', AsyncMock(side_effect=[
+        ('Partial report', {'status': 'completed'}), ('Full report', {'status': 'completed'})]))
+    from unittest.mock import Mock
+    monkeypatch.setattr('memstara.pipeline.report_recovery.truncated', Mock(side_effect=[True, False]))
+    assert asyncio.run(board.call_report('agent', 'prompt', stage='report'))[0] == 'Full report'
+
+
+def test_report_content_recovery_exhaustion_is_failure(monkeypatch):
+    call = AsyncMock(return_value=('', {'status': 'completed'}))
+    monkeypatch.setattr(board, 'call_agent', call)
+    text, entry = asyncio.run(board.call_report('agent', 'prompt', stage='report'))
+    assert not text and entry['status'] == 'failed' and call.await_count == 3

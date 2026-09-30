@@ -48,9 +48,20 @@ def test_mismatch_and_feedback_are_rejected(patch):
         qc.make_contract({**ITEM, **patch}, PLAN)
 
 
+def test_primary_rationale_rejection_explains_disclaimer_repair():
+    with pytest.raises(ValueError) as exc:
+        qc.make_contract({**ITEM, 'rationale': ITEM['rationale'] +
+                          ' AUC is exploratory, not validated.'}, PLAN)
+    assert "'AUC'" in str(exc.value)
+    assert 'including disclaimers' in str(exc.value)
+    assert 'final answer' in str(exc.value)
+    # Repair the field explicitly; the server must not silently strip evidence.
+    assert qc.make_contract(ITEM, PLAN)['rationale'] == ITEM['rationale']
+
+
 def test_generator_receives_target_even_when_research_question_is_empty(monkeypatch):
     monkeypatch.setattr('memstara.evaluation.active_plan', lambda: {**PLAN, 'question': ''})
-    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(return_value={'questions': []}))
+    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(side_effect=[{'questions': []}, {'questions': [{'question_id': 1, 'origin_run': 'new-run', 'origin_wave': 14}]}]))
     call = AsyncMock()
     monkeypatch.setattr(board, 'call_agent', call)
     asyncio.run(board.questions_for_wave(None, {'hypothesis': 'agent'}, {'question': []},

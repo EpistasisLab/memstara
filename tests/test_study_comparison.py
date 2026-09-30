@@ -44,7 +44,7 @@ def test_snapshot_freezes_policy_with_run_hash(study,monkeypatch,tmp_path):
     policy=json.loads(path.read_text());policy['dataset_sha256']=hashlib.sha256(dataset.read_bytes()).hexdigest()
     path.write_text(json.dumps(policy))
     monkeypatch.setenv('MEMSTARA_DATASET_PATH',str(dataset))
-    monkeypatch.setattr(snapshot,'load_prompt',lambda *args:'test prompt')
+    monkeypatch.setattr(snapshot,'load_prompt',lambda *args:{'system_prompt':'test prompt'})
     args=SimpleNamespace(evaluation='{}',y_column='Y',baseline_columns='[]',run_tag='fixture',
         question='',hypothesis_agents=1,trials=1,waves=1)
     run_dir=tmp_path/'run';run_dir.mkdir()

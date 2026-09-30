@@ -69,3 +69,43 @@ async def test_pipeline_persists_measured_evidence_and_checks_ownership(database
     result = json.loads(await board.read_results("test-run"))
     assert result["count"] == 1
     assert result["results"][0]["evaluation"]["seed"] == 42
+
+
+async def test_deterministic_workers_handoff_real_measured_artifact(database, tmp_path, monkeypatch):
+    from memstara.evaluation import validate
+    from memstara.mcp_servers.data import slice_columns
+    from memstara.pipeline.deterministic import run_worker
+
+    cohort = tmp_path / "cohort.csv"
+    cohort.write_text("signal,outcome\n" + "".join(f"{i % 10},{int(i % 10 > 4)}\n" for i in range(80)))
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"run_tag": "test-run", "y_column": "outcome", "config_hash": "synthetic-config",
+                                 "evaluation": validate({"engine": "logistic_regression", "seed": 19})}))
+    monkeypatch.setenv("MEMSTARA_RUN_CONFIG", str(config))
+    monkeypatch.setenv("MEMSTARA_DATASET_PATH", str(cohort))
+    monkeypatch.setenv("MEMSTARA_OUTCOME_COLUMN", "outcome")
+    task_id = await create()
+    calls = []
+
+    async def invoke(server, tool, arguments):
+        calls.append((server, tool))
+        if tool == "claim_task":
+            return json.loads(await board.claim_task(**arguments))
+        if tool == "submit_result":
+            return json.loads(await board.submit_result(**arguments))
+        if tool == "slice_columns":
+            return json.loads(slice_columns(**arguments))
+        assert tool == "train_and_score"
+        return json.loads(train_and_score(**arguments))
+
+    for stage in ("data", "ml"):
+        result = await run_worker(stage, "test-run", f"{stage}#1", invoke=invoke,
+                                  check_ownership=lambda: None)
+        assert result["ok"] and result["task_id"] == task_id
+    claimed = json.loads(await board.claim_task("interpret", "test-run", "interpreter"))
+    assert claimed["task_id"] == task_id
+    assert claimed["model"] == "logistic_regression"
+    assert claimed["evaluation"]["config_hash"] == "synthetic-config"
+    assert claimed["evaluation"]["evaluation"]["plan"]["seed"] == 19
+    assert [tool for _, tool in calls] == ["claim_task", "slice_columns", "submit_result",
+                                         "claim_task", "train_and_score", "submit_result"]

@@ -1,15 +1,14 @@
-"""Deterministic Cartesian skill schedules, without starting agents or spending tokens."""
-from math import prod
+"""Hypothesis specialty schedules; historical Cartesian schedules remain readable."""
 import secrets
 
-STAGES = ('hypothesis', 'data', 'ml', 'interpreter', 'report')
+STAGES = ('hypothesis', 'interpreter', 'report')
 
 
 def build_plan(choices, repetitions=1, *, random_start=False, max_loops=None, start_index=None):
-    """Each complete ordered combination is one Loop, repeated in stable cycles."""
+    """Cycle hypothesis specialists while sharing one interpreter and explanation agent."""
     from memstara.control.catalog import resolve
     if not isinstance(choices, dict) or set(choices) != set(STAGES):
-        raise ValueError('Select skills for all five agent roles')
+        raise ValueError('Select skills for all three LLM roles')
     if type(repetitions) is not int or not 1 <= repetitions <= 100:
         raise ValueError('Repetitions must be an integer from 1 to 100')
     if type(random_start) is not bool:
@@ -30,12 +29,14 @@ def build_plan(choices, repetitions=1, *, random_start=False, max_loops=None, st
                 continue
             seen.add(item['hash'])
             entries.append({key: item[key] for key in ('id', 'title', 'hash')})
+        if stage != "hypothesis" and len(entries) != 1:
+            raise ValueError(f"{stage}: select exactly one shared skill; downstream combinations are not supported")
         resolved[stage] = entries
-    count = prod(len(resolved[stage]) for stage in STAGES)
+    count = len(resolved["hypothesis"])
     total = count * repetitions if max_loops is None else max_loops
     if total > 10000:
         raise ValueError('At most 10000 combination Loops are supported')
-    plan = {'version': 1, 'stages': list(STAGES), 'skills': resolved,
+    plan = {'version': 3, 'execution_policy': 'hypothesis_specialties_v1', 'stages': list(STAGES), 'skills': resolved,
             'combinations': count, 'repetitions': repetitions, 'total_loops': total,
             'rows': max(len(items) for items in resolved.values())}
     if random_start or max_loops is not None:
@@ -47,17 +48,17 @@ def build_plan(choices, repetitions=1, *, random_start=False, max_loops=None, st
             raise ValueError('Start index is outside the combination space')
         if not random_start and start_index != 0:
             raise ValueError('Ordered execution must start at combination 1')
-        plan.update(version=2, max_loops=max_loops, start_index=start_index,
+        plan.update(max_loops=max_loops, start_index=start_index,
                     selection_policy='random_start_then_cycle_v1' if random_start else 'ordered_cycle_v1')
     return plan
 
 
 def validate_plan(plan):
     """Validate a frozen schedule without drawing a new random start."""
-    if not isinstance(plan, dict) or plan.get('version') not in (1, 2):
-        raise ValueError('Unsupported combination schedule')
+    if not isinstance(plan, dict) or plan.get('version') != 3:
+        raise ValueError('Rebuild this legacy schedule with one shared skill per downstream role')
     options = {}
-    if plan['version'] == 2:
+    if 'selection_policy' in plan:
         policy = plan.get('selection_policy')
         if policy not in ('random_start_then_cycle_v1', 'ordered_cycle_v1'):
             raise ValueError('Unsupported combination selection policy')
@@ -79,22 +80,23 @@ def loop_flavors(plan, loop):
     index = (plan.get('start_index', 0) + loop - 1) % plan['combinations']
     remaining = index
     chosen = {}
-    for stage in reversed(STAGES):
+    stages = plan["stages"]
+    for stage in reversed(stages):
         variants = plan['skills'][stage]
         chosen[stage] = variants[remaining % len(variants)]
         remaining //= len(variants)
     return {'loop': loop, 'combination': index + 1,
             'repetition': (loop - 1) // plan['combinations'] + 1,
             **({'selection_policy': plan['selection_policy'], 'start_combination': plan['start_index'] + 1}
-               if plan.get('version') == 2 else {}),
-            'agents': [{'stage': stage, **chosen[stage]} for stage in STAGES]}
+               if 'selection_policy' in plan else {}),
+            'agents': [{'stage': stage, **chosen[stage]} for stage in stages]}
 
 
 async def prepare_loop(plan, loop, *, provider, model, run_tag, provision):
     """Bind each scheduled flavor to the actual provisioned agent identity."""
     flavors = loop_flavors(plan, loop)
     books = {item['stage']: [item['id']] for item in flavors['agents']}
-    namespace = f"{run_tag}-combination-{flavors['combination']}"
+    namespace = run_tag if plan.get("version") == 3 else f"{run_tag}-combination-{flavors['combination']}"
     agents = await provision(provider=provider, model=model, playbooks=books, namespace=namespace)
     for item in flavors['agents']:
         item['agent_id'] = str(agents[item['stage']])

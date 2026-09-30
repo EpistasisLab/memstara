@@ -44,7 +44,7 @@ def test_catalog_excludes_scores_rationales_and_old_runs(monkeypatch):
 
 
 def test_later_waves_do_not_request_ml_feedback(monkeypatch):
-    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(return_value={'questions': []}))
+    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(side_effect=[{'questions': []}, {'questions': [{'question_id': 1, 'origin_run': 'new', 'origin_wave': 3}]}]))
     call = AsyncMock()
     monkeypatch.setattr(board, 'call_agent', call)
     asyncio.run(board.questions_for_wave(None, {'hypothesis': 'h'}, {'question': []},

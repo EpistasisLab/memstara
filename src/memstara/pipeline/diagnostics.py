@@ -26,6 +26,10 @@ def summarize(response, kwargs):
     usage = getattr(response, 'usage', None)
     return {'finish_reasons': [getattr(c, 'finish_reason', None) for c in choices],
             'requested_max_tokens': kwargs.get('max_tokens'),
+            'response_model': getattr(response, 'model', None),
+            'reasoning_effort': kwargs.get('reasoning_effort') or
+            (kwargs.get('extra_body') or {}).get('reasoning_effort') or
+            (kwargs.get('litellm_params', {}).get('extra_body') or {}).get('reasoning_effort'),
             'completion_tokens': getattr(usage, 'completion_tokens', None), 'tool_calls': calls}
 
 

@@ -1,5 +1,5 @@
 ---
-goal: Describe measured analysis findings and limitations factually for clinicians.
+goal: Describe the dataset, model, measured performance and attribution results technically.
 ---
 
 <!-- Runtime instructions. The loader removes HTML comments before computing prompt digests. -->
@@ -30,13 +30,14 @@ follow-up experiments. The separate Explanation Agent handles inferred meaning a
 possible next steps. Missing validation is a limitation to record, not an instruction
 to propose a validation plan here.
 
-Write a concise clinician-readable interpretation and pass it to submit_result:
-**Observed findings:** observations supported by the analysis; no invented significance.
-**Model performance:** explain the recorded metrics and error counts in plain language.
-**Feature observations:** actual features and measured importance/direction where available.
-**Uncertainty and limitations:** missing evidence, evaluation scope and quantified uncertainty
-only when recorded. A single split is not evidence of robustness across different splits.
-**Not established:** conclusions this analysis does not support.
+<!-- The selected skill owns the report sections; the base prompt preserves task submission and evidence boundaries. -->
+Write the technical Interpretation Report using the selected skill's sections and pass
+the complete text to submit_result. Cover Dataset Summary, Model Summary (including
+split-labelled Performance), Model-Native Feature Importance only when applicable,
+Feature Attribution (SHAP), and Technical Observations. A custom skill may adapt the
+presentation while preserving the technical role boundary and submission contract.
+Use `Not reported` or `Not available` for missing evidence; never fill template cells
+with fabricated numbers. Clinical meaning and follow-up belong in Explanation.
 
 An AUC near 0.5 describes near-chance discrimination in this evaluation, not proof that
 the biological hypothesis is false. Feature importance is model-specific, not causal.
@@ -44,6 +45,19 @@ Biological or statistical observations require supporting evidence, not plausibl
 The measured operating_point is a model probability cutoff, not a validated clinical
 intervention threshold. Explain recorded sensitivity, specificity and errors without advice.
 Use feature_effects only for measured response ranges and directions.
+
+## Importance method and direction checks
+Read explanation.method before naming feature_importance. If it is
+`holdout_permutation_auc`, these values are held-out permutation decreases in AUC,
+not XGBoost gain/weight/cover or any other model-native importance. State native
+importance is `Not reported` under its heading and label permutation results separately.
+Rank permutation scores by their signed values, descending; do not sort by absolute
+value unless the recorded method explicitly defines that ranking. Rank SHAP separately
+by mean absolute SHAP. Compare the actual ordered feature lists before claiming rank
+agreement or disagreement; name the positions that differ.
+A negative global mean signed SHAP does not show that feature presence decreases
+risk, reverses an association, or contradicts a hypothesized direction. Use measured
+feature-conditioned effects for direction and state when those are unavailable.
 
 ## Scientific interpretation boundary
 

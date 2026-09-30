@@ -52,7 +52,7 @@ _MAX_WAVES = 10
 
 _MAX_HYPOTHESIS_AGENTS = 4
 
-PLAYBOOK_STAGES = ("hypothesis", "data", "ml", "interpreter", "report")
+PLAYBOOK_STAGES = ("hypothesis", "interpreter", "report")
 
 #: The one stage that may be given several standards, one per worker. Everything else runs
 #: a single agent however many workers claim from the board, so a second name there would
@@ -62,7 +62,7 @@ PLAYBOOK_STAGES = ("hypothesis", "data", "ml", "interpreter", "report")
 #: A tuple of one rather than a bare string: `hypothesis` is the only such stage because
 #: it is the only one whose workers set out independently, and if a second ever qualifies
 #: the check below does not change shape.
-MULTI_PLAYBOOK_STAGES = ("hypothesis", "interpreter")
+MULTI_PLAYBOOK_STAGES = ("hypothesis",)
 
 def playbook_field(stage):
     return "playbook_explanation" if stage in ("report", "explanation") else f"playbook_{stage}"
@@ -78,6 +78,21 @@ def normalize_agent_configuration(body):
         if "playbook_explanation" in result and result["playbook_explanation"] != legacy:
             raise ValueError("Conflicting Explanation skill settings")
         result["playbook_explanation"] = legacy
+    # Retired behavioral settings are removed when reading saved configurations.
+    for stage in ("data", "ml"):
+        result.pop(f"playbook_{stage}", None)
+    if isinstance(result.get("combination_skills"), dict):
+        result["combination_skills"] = {s: v for s, v in result["combination_skills"].items()
+                                        if s not in ("data", "ml")}
+    replicates = result.get("pipeline_replicates")
+    if replicates is not None:
+        if type(replicates) is not int or not 1 <= replicates <= 10:
+            raise ValueError("Pipeline replicates must be an integer from 1 to 10")
+        if result.get("combination_skills") or result.get("continuous"):
+            raise ValueError("Pipeline replicates cannot use specialty schedules or continuous exploration")
+        if result.get("hypothesis_agents", 1) != 1 or result.get("interpret_agents", 1) != 1:
+            raise ValueError("Each replicate uses one agent per role")
+        result.update(trials=1, waves=replicates, continuous=False)
     return result
 
 
@@ -90,8 +105,9 @@ DEFAULTS: dict[str, Any] = {
     "evaluation": {},
     "baseline_columns": [],
     "skill": "",
-    "trials": 3,
+    "trials": 1,
     "waves": 1,
+    "pipeline_replicates": None,
     "continuous": False,
     "hypothesis_agents": 1,
     "interpret_agents": 1,
@@ -203,7 +219,7 @@ def build_argv(
             raise ValueError('Reduce combinations or repetitions to at most 10000 Loops')
     waves = combination_plan['total_loops'] if combination_plan else _whole_number(body, "waves", _MAX_WAVES)
     hypothesis_agents = _whole_number(body, "hypothesis_agents", _MAX_HYPOTHESIS_AGENTS)
-    interpret_agents = _whole_number(body, "interpret_agents", 4)
+    interpret_agents = _whole_number(body, "interpret_agents", 1)
 
     known = set(playbooks)
     markable = set(playbook_stages)
@@ -247,6 +263,11 @@ def build_argv(
                 )
         chosen.append((stage, ",".join(books)))
 
+    if hypothesis_agents > 1:
+        names = [b.strip() for b in _text(body, "playbook_hypothesis").split(",") if b.strip()]
+        if len(names) != hypothesis_agents or len(set(names)) != hypothesis_agents:
+            raise ValueError("Select exactly one distinct skill per hypothesis agent")
+
     # --skill is passed even when it is empty, so that the run is confined by what this
     # request said and never by a value left over in the environment this service was
     # started with. `board.py:1890` writes it unconditionally for the same reason.
@@ -269,6 +290,8 @@ def build_argv(
         "--model", model,
         "--skill", skill,
     ]
+    if body.get("pipeline_replicates") is not None:
+        argv += ["--pipeline-replicates", str(body["pipeline_replicates"])]
     if continuous:
         argv += ["--continuous"]
     for stage, book in chosen:
