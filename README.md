@@ -63,19 +63,40 @@ snapshots and data provenance alongside each run.
 | **Browser workspace** | Live execution, clinician-facing findings, run controls, and saved configurations |
 | **Traceability** | Frozen settings and prompts, per-Loop skill provenance, and recorded actual calls |
 
-**The five roles**
+**The five stages**
 
 | Role | Responsibility | Internal stage |
 |---|---|---|
 | Hypothesis | Writes questions, maps concepts to predictors, and creates board tasks | `hypothesis` |
-| Data | Extracts the requested columns under the fixed-target contract | `data` |
-| ML | Trains and evaluates the selected predictors | `ml` |
+| Data | Extracts the requested columns with fixed code; no LLM or skill | `data` |
+| ML | Trains and evaluates with a frozen code-owned configuration; no LLM or skill | `ml` |
 | Interpretation | Describes measured findings, uncertainty, and limitations | `interpreter` |
 | Explanation | Synthesizes findings with literature and labels proposed next steps | `report` |
 
+Data and ML use deterministic workers. Model, seed, hold-out, training folds,
+split evaluations, and search settings are frozen before execution; skill text
+cannot change them. Missing requested predictors fail the task instead of being
+replaced. Only Hypothesis, Interpretation, and Explanation take skills. Legacy
+Data/ML selections are removed from editable configurations; archived runs remain
+unchanged and require their original code version for recovery.
+
+Hypothesis specialties each carry one distinct skill. Specialty schedules rotate
+only the hypothesis role and reuse one Interpretation agent and one Explanation
+agent, each with a single shared skill. Each iteration generates its own hypothesis
+and predictors: performance differences describe those outcomes and do not estimate
+agent-combination effects. Controlled configuration comparisons belong in ASAREE.
+Historical combination schedules remain readable; new executions require the
+specialty schedule with fixed downstream roles.
+
 The Explanation Agent retains `report` identifiers for saved-run compatibility.
 Its default skill is `report_clinical_explanations`; Interpretation defaults to
-`interpreter_factual_observations`. Existing saved selections are retained.
+`interpreter_factual_observations`. Interpretation covers dataset and model summaries,
+split-labelled performance, native importance, SHAP attribution, and technical observations.
+Explanation uses supplied knowledge to discuss clinical coherence, predictive evidence,
+key predictors, proportionate follow-up, and uncertainty. Missing evidence is explicitly
+reported; neither stage fabricates measurements or treats attribution as causation.
+Both default skills are editable Markdown under `src/memstara/playbooks/`; custom skills
+can also be selected. Existing saved selections and frozen historical prompts are retained.
 Instructions guide model behavior and do not guarantee compliant output.
 
 **Coordination and tools**
@@ -210,14 +231,22 @@ connections remain read-only; pipeline actions go through the control service.
 
 ## Using the workspace
 
-**Selected Pipelines** configures and runs one saved pipeline at a time.
-**All Combinations** selects skill variants across all five roles. Two Hypothesis,
-three Data, two ML, two Interpretation, and one Explanation variant produce
-24 combinations, displayed in three design rows. A row is not an extra agent.
+**Standard** lets you select knowledge sources and press **Go**. The default is one
+complete pipeline replicate: one hypothesis through Data, ML, Interpretation and
+Explanation. Set **Replicates** to 1–10 to repeat the pipeline with fixed evaluation
+settings and no prior ML-score feedback. Repeats may generate different hypotheses;
+they are not independent validation or repeated fits of a fixed hypothesis. ML split
+evaluations are a separate advanced setting. Failed attempts remain visible.
 
-Each combination executes one Loop with one hypothesis. New designs have a
+**Advanced → Selected Pipelines** configures skills and evaluation settings before
+saving a pipeline for an explicit run. Existing saved settings are retained.
+**Hypothesis specialties** selects multiple hypothesis skills and one shared skill
+for each of Interpretation and Explanation. Three hypothesis skills produce three
+specialties; Data and ML execute fixed code and do not take skills.
+
+Each specialty executes one Loop with one hypothesis. New designs have a
 reviewed limit of 1–10,000 Loops, defaulting to 10. Random Start chooses the
-initial combination and then follows a fixed cycle. A limit below the combination
+initial specialty and then follows a fixed cycle. A limit below the specialty
 count covers only part of the set; a larger limit repeats it. Resume retains
 the frozen schedule and budget. Legacy repetition schedules remain readable.
 One path runs at a time within a design; different saved pipelines can run
@@ -377,3 +406,47 @@ Memstara and Motoro use separate databases and volumes. Removing a database
 volume deletes its stored work; resetting Motoro can also affect other products
 using that runtime. Back up both databases and verify which volumes belong to
 the deployment before resetting them.
+
+
+## Measured metrics and pilot experiments
+
+New evaluations preserve each held-out split's AUROC, trapezoidal PR-AUC,
+non-interpolated Average Precision, binary Brier score and F1 at a fixed 0.5 cutoff.
+PR-AUC and Average Precision are distinct measures, as described in the
+[scikit-learn metric documentation](https://scikit-learn.org/1.5/modules/generated/sklearn.metrics.average_precision_score.html).
+
+Each split also stores the confusion matrix with actual rows, predicted columns,
+labels `[0, 1]`, TP/TN/FP/FN counts and margins. Derived metrics include accuracy,
+error rate, sensitivity, specificity, PPV, NPV, FPR/FNR/FDR/FOR, prevalence,
+predicted class rates, F0.5/F1/F2, Jaccard, MCC, Cohen's kappa, likelihood ratios,
+diagnostic odds ratio, balanced accuracy/error, informedness, markedness,
+Fowlkes–Mallows, geometric mean, and macro/weighted/micro F1. Every value includes
+its formula. Undefined and infinite ratios use JSON null with an explicit reason;
+they are never silently converted to zero. These metrics use the recorded cutoff;
+a single confusion matrix cannot recover AUROC, PR-AUC or probability calibration.
+Old artifacts are not backfilled with invented measurements.
+
+Random feature controls are opt-in via `MEMSTARA_RANDOM_CONTROL_POLICY_PATH`, a
+JSON file containing `eligible_columns`, `seed` and `repetitions` (1–100; default 10).
+Review the candidate pool for predictor timing and leakage before enabling it.
+The pool and dataset hash are frozen before execution. Each draw samples without
+replacement, matches the number of non-baseline hypothesis predictors, retains the
+fixed baseline, and uses identical cohort rows, splits and selected hyperparameters.
+Candidate overlap is allowed and recorded. Auxiliary failures retain the main result.
+These are exploratory paired controls, not independent validation or causal evidence.
+
+Prepare a Qwen/Sonnet pilot draft without model calls:
+
+```bash
+python -m memstara.pilot_plan --output outputs/experiments/pilot.json
+```
+
+The draft contains ASAREE create/design payloads and 10 attempts per model. Supply
+`--qwen-model`, `--sonnet-model` and `--max-cost-usd` to record reviewed identifiers
+and a cost ceiling. This command only writes a draft: it does not register an experiment,
+bind providers, enforce a runtime budget, or launch paid calls. Register the local dataset,
+bind the ASAREE protocol and measured metric producer, and configure budget enforcement
+before execution. Full-pipeline model pilots may generate different hypotheses and are
+descriptive. Controlled configuration comparisons belong in ASAREE with the same frozen
+hypothesis, predictors, cohort, split and evaluation settings. Promote configurations to
+Memstara only after reviewing those paired experiments; no automatic promotion occurs.
