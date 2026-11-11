@@ -129,6 +129,11 @@ async def execute(plan, loop, run_dir, args, kwargs, invoke, read):
     if any(r["trial"] not in expected for r in rows):
         raise ValueError("Report tool returned evidence outside the current loop")
     records = [project(r) for r in rows]
+    from memstara.path_reporting import handoff as path_handoff, audit as audit_path
+    for row, record in zip(rows, records, strict=True):
+        provenance_input = path_handoff(plan, row)
+        if provenance_input is not None:
+            record["path_provenance"] = provenance_input
     outputs = []
     entry = {}
     for row, record in zip(rows, records, strict=True):
@@ -146,9 +151,13 @@ async def execute(plan, loop, run_dir, args, kwargs, invoke, read):
         }
         atomic_json(directory / f"loop-{loop}-result-{record['result_id']}-input.json", receipt)
         text, entry = await invoke(args[0], prompt, **{**kwargs, "tools": []})
+        path_disclosure = ({"input": record["path_provenance"],
+                            "audit": audit_path(record["path_provenance"], text)}
+                           if "path_provenance" in record else None)
         atomic_json(
             directory / f"loop-{loop}-result-{record['result_id']}-output.json",
-            {"input_sha256": receipt["sha256"], "output": text, "execution": entry},
+            {"input_sha256": receipt["sha256"], "output": text, "execution": entry,
+             **({"path_disclosure": path_disclosure} if path_disclosure is not None else {})},
         )
         if entry.get("status") != "completed" or not text.strip():
             return text, entry

@@ -155,6 +155,7 @@ def read_receipt(receipt):
 
 def handoffs(snapshot, rows, loop):
     from memstara.specialist_xai import handoff
+    from memstara.path_reporting import handoff as path_handoff
 
     wanted = [row for row in rows if loop is None or row["trial"] == loop - 1]
     if not wanted:
@@ -208,6 +209,8 @@ def handoffs(snapshot, rows, loop):
                 for k in ("result_id", "task_id", "trial", "hypothesis", "question_id", "hypothesis_id", "y_column")
             }
             | {"interpretations": interpretations}
+            | ({"path_provenance": path_handoff(snapshot, row)}
+               if snapshot.get("path_reporting_policy") == "path_provenance_v1" else {})
         )
     return results
 
@@ -333,7 +336,16 @@ def finish(prepared, text, entry, directory, *, normalization=None):
         "loop": payload["loop"],
         "expert": payload["expert"],
     }
+    from memstara.path_reporting import audit as audit_path
+    path_findings = [
+        {"result_id": row.get("result_id"), "input": row["path_provenance"],
+         "audit": audit_path(row["path_provenance"], text)}
+        for row in payload["results"] if row.get("path_provenance") is not None
+    ]
+    if path_findings:
+        record["path_disclosures"] = path_findings
     summary = {
+        **({"path_disclosures": path_findings} if path_findings else {}),
         "expert": payload["expert"],
         "loop": payload["loop"],
         "database_ids": sorted({r["knowledge"]["database_id"] for r in payload["results"] if "knowledge" in r}),

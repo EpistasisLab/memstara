@@ -1,3 +1,4 @@
+import PathProvenance from '../components/PathProvenance';
 import {useEffect, useRef, useState} from 'react';
 import type {Audit} from '../components/HypothesisGenerationAudit';
 import {GenerationReviewSummary, PredictorReview, SubmissionReview} from '../components/GenerationReview';
@@ -161,6 +162,7 @@ export default function GenerationReviewPage() {
           <p>{selectedAudit.hypothesis}</p><button className={button} onClick={download}>Download review JSON</button>
           <GenerationReviewSummary review={selectedAudit.review}/>
           <SubmissionReview review={selectedAudit.submission_review}/>
+          <PathProvenance record={selectedAudit.path_provenance} disclosures={selectedAudit.path_disclosures}/>
           {selectedAudit.predictor_evidence.map((m, i) => <section key={i} className="rounded border border-paper-line p-3">
             <h3 className="break-words font-semibold">{m.concept} → {m.column}</h3><p>{m.rationale}</p>
             <PredictorReview review={selectedAudit.review} column={m.column}/>

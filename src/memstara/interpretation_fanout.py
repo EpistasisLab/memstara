@@ -87,6 +87,8 @@ async def aggregate(conn, source_id):
                 "error": row["error"],
                 "limitations": metadata(row["evaluation"]).get("interpretation_limitations", ""),
                 "specialist": metadata(row["evaluation"]).get("specialist_interpretation"),
+                **({"path_disclosure": metadata(row["evaluation"])["path_disclosure"]}
+                   if "path_disclosure" in metadata(row["evaluation"]) else {}),
             }
         )
     # Metadata and availability belong outside the agent-authored narrative.

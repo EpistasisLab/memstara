@@ -34,7 +34,8 @@ def _read_saved_outputs(directory, tag):
         text = record.get('output')
         if isinstance(text, str) and text.strip():
             outputs.append({'loop': loop, 'result_id': result_id, 'text': text,
-                            'status': (record.get('execution') or {}).get('status', 'unknown')})
+                            'status': (record.get('execution') or {}).get('status', 'unknown'),
+                            **({'path_disclosure': record['path_disclosure']} if 'path_disclosure' in record else {})})
     root = directory / 'explanation_io'
     for path in root.glob('loop-*.json'):
         match = re.fullmatch(r'loop-(\d+).json', path.name)
@@ -66,6 +67,8 @@ def _read_saved_outputs(directory, tag):
             execution = record.get('execution') or {}
             if execution.get('run_id'):
                 extra['agent_run_id'] = execution['run_id']
+            if isinstance(record.get('path_disclosures'), list):
+                extra['path_disclosures'] = record['path_disclosures']
             if record.get('expert'):
                 extra['expert'] = record['expert']
             outputs.append({'loop': loop, 'result_id': None, 'text': text,
@@ -124,7 +127,7 @@ def trace_output(path, modified, size, expected_hash, run_id, loop):
 
 @lru_cache(maxsize=128)
 def _outputs_at_version(directory, tag, signatures):
-    # Cache only verified narrative summaries, never prompts or tool histories.
+    # Cache verified narratives and their path disclosure evidence, not tool histories.
     return _read_saved_outputs(Path(directory), tag)
 
 

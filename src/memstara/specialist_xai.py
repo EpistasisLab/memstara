@@ -456,8 +456,11 @@ def handoff(snapshot, task, worker):
             verify_artifact(model, item, index)
         outputs[name] = {key: model[key] for key in ("model", "auc", "features", "evaluation", "data_quality")}
         outputs[name]["attributions"] = items
+    from memstara.path_reporting import handoff as path_handoff
+    provenance_input = path_handoff(snapshot, task)
     source = spec["skills"][skill]
     return {
+        **({"path_provenance": provenance_input} if provenance_input is not None else {}),
         "version": VERSION,
         "method": method,
         "skill": skill,

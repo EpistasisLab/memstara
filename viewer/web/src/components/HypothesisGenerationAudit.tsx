@@ -1,9 +1,12 @@
+import PathProvenance, {type PathProvenanceRecord} from './PathProvenance';
 import {useEffect, useState} from 'react';
 import {GenerationReviewSummary, PredictorReview, SubmissionReview, type SubmissionReviewRecord, type GenerationReviewRecord} from './GenerationReview';
 
 type Mapping = {column?: string; concept?: string; rationale?: string; source_id?: string; source_read_status?: string};
 type Call = {run_id: string; stage: string; coverage: string; tools: {tool: string; kind: string; success: boolean | null; arguments: unknown; result: unknown}[]};
 export type Audit = {
+  path_provenance?: PathProvenanceRecord | null;
+  path_disclosures?: unknown;
   schema_version: string; audit_id: string; run_tag: string; result_id: number; task_id?: number;
   pipeline_number?: number; replicate_number?: number; question_ids: number[]; condition: string;
   status: string; question?: string; hypothesis?: string; target?: string;
@@ -69,6 +72,7 @@ export default function HypothesisGenerationAudit({resultId, runTag}: {resultId:
         {audit.boundary_review.flags.map((flag, i) => <p key={i}>{flag.code.replaceAll('_', ' ')}{flag.tool ? `: ${flag.tool}` : ''}</p>)}
         <GenerationReviewSummary review={audit.review}/>
         <SubmissionReview review={audit.submission_review}/>
+        <PathProvenance record={audit.path_provenance} disclosures={audit.path_disclosures}/>
         <h4 className="font-semibold">Predictor selection — agent-declared rationale</h4>
         {!audit.predictor_evidence.length && <p>No predictor mapping rationale was recorded.</p>}
         {audit.predictor_evidence.map((mapping, i) => <section key={i} className="rounded border border-paper-line p-3">

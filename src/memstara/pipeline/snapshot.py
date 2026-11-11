@@ -397,6 +397,9 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     from memstara.pipeline.hybrid import freeze_policy as freeze_hybrid
 
     freeze_hybrid(state, previous)
+    from memstara.path_reporting import freeze as freeze_path_reporting
+
+    freeze_path_reporting(state, previous)
     state["config_hash"] = hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
     location = run_dir / "config.json"
     if location.exists():

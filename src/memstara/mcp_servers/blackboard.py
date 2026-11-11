@@ -9,7 +9,7 @@ import os
 import re
 from typing import Any
 from memstara.combinations import task_books
-from memstara.knowledge_provenance import hypothesis_provenance
+from memstara.path_reporting import task_provenance
 from memstara.pipeline.question_contract import QuestionProposal, FeatureMapping
 
 import asyncpg  # PostgreSQL async driver
@@ -140,6 +140,9 @@ async def create_task(
         path_uses: Actual paths used, each with source_id, path_id and rationale.
             Copy IDs from okf_read knowledge_provenance.paths. Never invent IDs.
             Optional for literature, random or no-knowledge workflows.
+            For explicit per-feature attribution, also record column and concept on each
+            used path, or evidence_path_id on its feature mapping. This records use only;
+            do not prefer predicted paths or invent a link to complete attribution.
         question_id: which question bank row this trial came from, if the driver gave
             you one. 0 means none — the run used the built-in perspective list instead.
             Recorded so a finished result can be traced back to what was asked, not
@@ -302,13 +305,14 @@ async def create_task(
                             **({"evidence_review": evidence_review} if evidence_review is not None else {}),
                             **({"hybrid": contract["hybrid"]} if contract and contract.get("hybrid") else {}),
                             "critic": critic,
-                            "knowledge_provenance": hypothesis_provenance(
+                            "knowledge_provenance": task_provenance(
                                 ids,
                                 os.environ.get("MEMSTARA_RUN_CONFIG", ""),
                                 run_tag=run_tag,
                                 trial=trial,
                                 question_id=question_id,
                                 path_uses=path_uses,
+                                snapshot=snapshot, mappings=feature_mapping, columns=cols,
                             ),
                             **({"feature_selection": feature_selection} if feature_selection else {}),
                         }
@@ -530,6 +534,11 @@ async def claim_task(task_type: str, run_tag: str = "", worker: str = "") -> str
                     "task_id": out["task_id"],
                 }
             )
+    if task_type == "interpret":
+        from memstara.path_reporting import handoff as path_handoff
+        provenance_input = path_handoff(active_plan(), out)
+        if provenance_input is not None:
+            out["path_provenance"] = provenance_input
     # default=str — JSON does not know values such as datetime, so they become strings.
     return json.dumps(out, ensure_ascii=False, default=str)
 
@@ -842,6 +851,10 @@ async def submit_result(
                     skill = books[slot] if slot < len(books) else books[0]
                     from memstara.specialist_xai import handoff, record_io
 
+                    from memstara.path_reporting import handoff as path_handoff, audit as audit_path
+                    path_input = path_handoff(config, {**dict(cur), "evaluation": previous})
+                    if path_input is not None:
+                        previous["path_disclosure"] = {"input": path_input, "audit": audit_path(path_input, interpretation)}
                     evidence = handoff(config, {**dict(cur), "evaluation": previous}, identity)
                     if evidence:
                         receipt = record_io(config, dict(cur), identity, evidence, interpretation=interpretation)

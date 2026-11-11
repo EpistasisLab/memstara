@@ -221,6 +221,8 @@ def assemble(row, config, context):
         'question_contract': safe(contract), 'selected_predictors': row.get('columns_used') or row.get('columns') or [],
         'predictor_evidence': predictor_evidence,
         'submission_review': safe(evaluation.get('evidence_review')),
+        'path_provenance': safe(obj(evaluation.get('knowledge_provenance')).get('path_reporting')),
+        'path_disclosures': safe([i.get('path_disclosure') for i in evaluation.get('interpretations', []) if isinstance(i, dict) and i.get('path_disclosure')] or evaluation.get('path_disclosure')),
         'path_uses': [safe(obj(e['arguments']).get('path_uses', [])) for e in task_events],
         'source_ids_read': sorted(read_ids), 'calls': calls,
         'boundary_review': {'flags': flags, 'status': 'review_required' if flags else
