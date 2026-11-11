@@ -25,6 +25,7 @@ scripts/backlog_to_issues.py
 docs/*
 !docs/development_release_workflow.md
 !docs/shared-study-deployments.md
+!docs/hypothesis-generation-audit.md
 # Share authored skill proposals and implementation notes, not local study reports.
 !docs/skill-drafts/
 docs/skill-drafts/*

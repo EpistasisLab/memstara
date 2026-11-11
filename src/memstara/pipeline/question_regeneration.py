@@ -65,6 +65,10 @@ def remember_writer(writer, response):
         return
     if not isinstance(response, str):
         raise ValueError("Question writer response must be text")
+    from memstara.pipeline.continuation_review import record
+    record(context["folder"].parent.parent, {**context["identity"], "writer": writer},
+           "question_writer_returned", attempt=context["attempt"], agent_declared_response=response,
+           notice="Agent explanation; authoritative prompts and tools remain in invocation receipts")
     path = context["folder"] / (hashlib.sha256(writer.encode()).hexdigest() + ".json")
     atomic_json(
         path,
@@ -94,7 +98,7 @@ async def retry_delay(attempt):
     await asyncio.sleep(min(attempt, 5))
 
 
-async def until_saved(operation, *, root, wave, run_tag, config_hash, wait=None):
+async def until_saved(operation, *, root, wave, run_tag, config_hash, wait=None, max_attempts=None, pause_repeated=False):
     """Keep the question checkpoint active; never advance the schedule on an empty bank."""
     from memstara.pipeline.exploration import record_round, write_progress
 
@@ -112,23 +116,45 @@ async def until_saved(operation, *, root, wave, run_tag, config_hash, wait=None)
         if wait is not None:
             await wait()
         attempt = state["attempt"]
+        from memstara.pipeline.continuation_review import record
+        if max_attempts is not None and attempt > max_attempts:
+            atomic_json(state_path, {**state, "status": "needs_review"})
+            record(root, identity, "question_budget_exhausted", attempt=attempt - 1,
+                   decision="review_pending")
+            return [], False
+        record(root, identity, "question_generation_started", attempt=attempt)
         atomic_json(state_path, {**state, "status": "generating"})
         record_round(root, wave + 1, "running", f"Generating a verified question; regeneration round {attempt}.")
         write_progress(root, wave + 1, "hypothesis")
         token = _context.set({"folder": folder, "identity": identity, "attempt": attempt})
         try:
             questions, _ = await operation()
+        except BaseException as exc:
+            record(root, identity, "question_generation_interrupted", attempt=attempt,
+                   error_type=type(exc).__name__, decision="propagate_error_without_advancing_schedule")
+            raise
         finally:
             _context.reset(token)
         if questions:
+            record(root, identity, "questions_saved", attempt=attempt, questions=questions)
             atomic_json(state_path, {**state, "status": "ready"})
             return questions, False
         verify_feedback(root, identity)
+        record(root, identity, "no_question_saved", attempt=attempt,
+               decision="regenerate", feedback_records=[
+                   {"path": p.name, "record": json.loads(p.read_text())}
+                   for p in root.glob(f"question_repair_{wave}_*.json")])
         # Durable distinct attempt identity prevents reusing a completed empty
         # writer response from the pause/recovery cache as a new model request.
         atomic_json(folder / f"attempt-{attempt}.json", {**state, "status": "empty"})
-        state = {"identity": identity, "attempt": attempt + 1}
+        state = {**state, "identity": identity, "attempt": attempt + 1}
         atomic_json(state_path, {**state, "status": "waiting"})
+        if pause_repeated:
+            from memstara.pipeline.repair_state import compact, observe
+            feedback = [compact(json.loads(p.read_text()).get("response", {}))
+                        for p in sorted(root.glob(f"question_repair_{wave}_*.json"))]
+            await observe(root, identity, state, state_path,
+                          {"failure": "No verified question saved", "latest_validator_feedback": feedback}, wait=wait)
         record_round(
             root, wave + 1, "running", f"No valid question saved; regenerating in this Loop (round {attempt + 1})."
         )

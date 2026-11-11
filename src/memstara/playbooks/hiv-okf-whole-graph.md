@@ -70,3 +70,27 @@ Verify exact predictor mappings against the available-feature context. Preserve 
 
 A graph path is hypothesis-generating evidence, not causal proof. Cite only documents and graph paths actually retrieved. Report insufficient support rather than inventing a graph result.
 
+### Predictor evidence and mapping check
+
+Before submitting a question or hypothesis, check every proposed predictor:
+
+- Identify the proposed concept, its permitted knowledge basis, and the
+  exact eligible CSV column. Explain the mapping in the existing fields.
+- For OKF-based skills, the cited retrieved passage or concrete path must
+  support the concept. A valid source ID alone is insufficient. Do not
+  extend a broad concept to a specific disease, subtype or medication
+  unless the retrieved evidence supports that extension.
+- For No Knowledge, explicitly label the rationale as general knowledge.
+  Do not retrieve or use OKF evidence. Keep documented CSV measurement
+  facts separate from biomedical inference.
+- Explain any proxy mapping and its limitations. Do not present a related
+  or approximate measurement as an exact match.
+- Never add unsupported predictors to meet a feature-count minimum.
+  Continue searching within the permitted sources, or report the
+  unresolved limitation through the existing workflow.
+- Use only source and path identifiers actually supplied by the permitted
+  tools. Do not invent identifiers or present node IDs as path IDs.
+
+Apply these checks to both the question and the final hypothesis.
+Preserve the existing schema and study contract.
+

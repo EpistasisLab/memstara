@@ -459,6 +459,13 @@ _EXECUTION_GATE = None
 
 
 async def call_agent(*args, **kwargs):
+    from memstara.pipeline.repair_state import attempt_context
+    if attempt := attempt_context.get():
+        suffix = f"\nRepair attempt ID: {attempt}. This is a fresh attempt in the same scheduled item."
+        if len(args) > 1:
+            args = (args[0], args[1] + suffix, *args[2:])
+        else:
+            kwargs["prompt"] = kwargs.get("prompt", "") + suffix
     try:
         if _EXECUTION_GATE is None:
             return await _call_agent_uncontrolled(*args, **kwargs)
@@ -573,6 +580,7 @@ async def _call_agent_uncontrolled(
     # list, and this call's status, error and trace file all land on the other one's row
     # — a mis-labelled trace being the worst of the three, because it looks like evidence.
     entry: dict[str, Any] = {
+        "run_tag": (plan or {}).get("run_tag"),
         "seq": len(_CALLS),
         "loop": _CURRENT_LOOP.get(),
         "stage": stage or "?",
@@ -586,6 +594,7 @@ async def _call_agent_uncontrolled(
     }
     flavors = _CURRENT_FLAVORS.get()
     if flavors:
+        entry["generation_skill"] = next((a for a in flavors["agents"] if a.get("stage") == "hypothesis"), None)
         entry["combination"] = flavors["combination"]
         entry["repetition"] = flavors["repetition"]
         entry["skill"] = next((a for a in flavors["agents"] if a.get("agent_id") == str(agent_id)), None)
@@ -706,6 +715,10 @@ def write_execution_manifest(call=None) -> None:
     if _TRACE_DIR is None:
         return
     root = _TRACE_DIR.parent
+    if call is not None:
+        from memstara.pipeline.generation_audit import record as record_generation
+
+        record_generation(root, call, call.get("run_tag"))
     temporary = root / "execution.json.tmp"
     temporary.write_text(
         json.dumps(
@@ -727,6 +740,8 @@ def write_execution_manifest(call=None) -> None:
                             "repetition",
                             "step_evidence",
                             "trace_status",
+                            "generation_audit",
+                            "generation_skill",
                         )
                     }
                     for c in _CALLS
@@ -1568,6 +1583,8 @@ async def questions_for_wave(
     from memstara.pipeline.iteration_learning import enabled as learning_enabled, summarize, save_feedback, instructions
 
     snapshot = active_plan()
+    from memstara.pipeline.evidence_review import instructions as review_instructions
+    ask += review_instructions(snapshot, wave * max(1, (snapshot or {}).get("trials", 1)), "question")
     from memstara.pipeline.hybrid import (
         selected as hybrid_selected,
         prepare_baseline,
@@ -2143,6 +2160,11 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             args.waves, args.continuous, run_dir, start=checkpoint.state["next_wave"], selected=retry_loops
         ):
             from memstara.combinations import execution_label
+            from memstara.pipeline.continuation_review import enabled as review_continuation, defer
+            from memstara.pipeline.continuation_review import same_item
+
+            continue_after_review = review_continuation(active_plan())
+            repair_same_item = same_item(active_plan())
 
             note(execution_label(wave + 1, combination_plan) + " · starting research process")
             _CURRENT_LOOP.set(wave + 1)
@@ -2198,6 +2220,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                         run_tag=args.run_tag,
                         config_hash=(active_plan() or {}).get("config_hash"),
                         wait=_EXECUTION_GATE.wait if _EXECUTION_GATE else None,
+                        max_attempts=3 if continue_after_review and not repair_same_item else None,
+                        pause_repeated=repair_same_item,
                     ),
                 )
                 for q in questions:
@@ -2209,6 +2233,12 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             # A question checkpoint can complete only with verified bank entries.
             # Keep a defensive guard for malformed/legacy saved phase results.
             if not questions and not args.no_curator:
+                if continue_after_review and not repair_same_item:
+                    defer(run_dir, wave, "No executable question after three generation attempts.")
+                    missing_trials.extend(i for i in range(base, base + args.trials) if i not in missing_trials)
+                    checkpoint.advance(wave, dry_streak=dry_streak, waves_run=waves_run,
+                                       seeded_total=seeded_total, missing_trials=missing_trials)
+                    continue
                 from memstara.pipeline.question_repair import require_executable_questions
 
                 require_executable_questions(questions, run_dir, wave)
@@ -2412,6 +2442,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 from memstara.pipeline.feature_selection import instructions as selection_instructions
 
                 ask += selection_instructions(plan, i)
+                from memstara.pipeline.evidence_review import instructions as review_instructions
+                ask += review_instructions(plan, i, "hypothesis")
                 answer_text, call = await call_agent(
                     agent_id,
                     ask,
@@ -2506,6 +2538,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                                 answer=answer,
                                 regenerate=regenerate,
                                 wait=_EXECUTION_GATE.wait if _EXECUTION_GATE else None,
+                                defer_exhausted=continue_after_review,
+                                attempts=None if repair_same_item else 3,
                             )
                         else:
                             ok, reason = await ensure_artifact(invoke, present)
@@ -2749,6 +2783,11 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             # ordinary Loop must create its explanation before aggregation.
             from memstara.pipeline.executable_question import require_analysis
 
+            if continue_after_review and not analysis_complete:
+                defer(run_dir, wave, "Mapping or analysis did not produce a complete task set; inspect recorded attempts.")
+                checkpoint.advance(wave, dry_streak=dry_streak, waves_run=waves_run,
+                                   seeded_total=seeded_total, missing_trials=missing_trials)
+                continue
             require_analysis(verified_tasks, range(base, base + len(questions)), run_dir, wave + 1)
             scoped_report = bool((active_plan() or {}).get("run_tag")) and not (active_plan() or {}).get(
                 "specialist_explanation_policy"

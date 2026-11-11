@@ -209,9 +209,18 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     elif "context_payload_policy" in previous:
         state["context_payload_policy"] = previous["context_payload_policy"]
     if previous is None:
+        from memstara.pipeline.continuation_review import VERSION as continuation_version
+        state["continuation_review_policy"] = continuation_version
         state["question_feasibility_policy"] = "explicit_columns_v1"
     elif "question_feasibility_policy" in previous:
         state["question_feasibility_policy"] = previous["question_feasibility_policy"]
+    if previous is not None and "continuation_review_policy" in previous:
+        state["continuation_review_policy"] = previous["continuation_review_policy"]
+    if previous is None:
+        from memstara.pipeline.evidence_review import VERSION as evidence_version
+        state["evidence_review_policy"] = evidence_version
+    elif "evidence_review_policy" in previous:
+        state["evidence_review_policy"] = previous["evidence_review_policy"]
     if previous is None:
         from memstara.pipeline.no_knowledge import VERSION as isolation_version
 

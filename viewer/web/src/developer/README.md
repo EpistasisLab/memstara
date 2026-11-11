@@ -1,5 +1,15 @@
 # Code Atlas
 
+## Experiment inspector
+
+Open `/developer.html?view=generation-review`. Choose an experiment and a pipeline /
+replicate to follow the recorded agent timeline. Open a card for Input → Processing
+→ Output; processing reveals ordered tool steps on demand. Failed calls, retries
+and missing records remain explicit. Continuation segments retain their original
+execution IDs. The optional evidence review table contains non-blocking mapping
+findings and reasons. See `docs/hypothesis-generation-audit.md` for provenance and
+deployment details. This page performs read-only requests and does not start models.
+
 ## Hidden performance diagnostics
 
 Open `/developer.html?view=performance`. This view is intentionally absent from the
@@ -175,3 +185,29 @@ explained. Selecting a category does not imply the agent read it during the run.
 Tool/function names and common fields have bilingual hover, focus and tap help.
 Original strings remain unchanged. Animations support pause and reduced motion;
 changing lesson pages does not invoke application APIs or run any agents.
+
+## Execution replay
+
+Open `/developer.html?view=execution-replay` and select an experiment, original
+execution segment, and Pipeline/Replicate. The Experiment inspector links here.
+All pages of Motoro step metadata and the request-event ledger are indexed for
+the selected invocations. Large bodies load only for the selected event.
+Playback waits for payload completion and stops on read errors; it never invokes
+an agent or changes execution state. Use Previous/Next, the event slider, event
+search, or agent buttons to debug. Download this event JSON preserves the returned
+redacted payload and identities.
+
+Input/configuration, every recorded step, request/response evidence, and final
+output are inspectable. Request evidence is verified against its saved SHA-256,
+invocation ID and request ID. Output view also shows the next archived invocation's
+input and frozen configuration. This is a comparison, not proof of a causal
+handoff. Calls may overlap; step intervals and individual request events are two
+views of the same work, not additive LLM calls. Unassigned calls remain selectable.
+
+Coverage means saved, readable records, not every network packet. Historical
+missing records, incomplete append lines and invalid receipts are visible; no
+content is reconstructed. Credentials and private reasoning are excluded. Archived
+step payloads may themselves have been shortened by the original producer; this
+viewer does not recover omitted content. Refresh explicitly to include new records.
+Old continuation segments are selected separately so their IDs are not merged or
+renumbered. No controller restart is needed to deploy this API/web feature.

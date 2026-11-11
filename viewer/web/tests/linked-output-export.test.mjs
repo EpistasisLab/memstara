@@ -60,3 +60,16 @@ test('incremental ZIP blob preserves every file and reports progress without a f
  assert.equal(blob.type,'application/zip');assert.deepEqual(progress,Object.keys(linkedExportFiles(bundle)));
  assert.deepEqual(new Uint8Array(await blob.arrayBuffer()),zipFiles(linkedExportFiles(bundle)));
 });
+
+test('generation audits join to each original result and cannot substitute another execution',()=>{
+ const bundle=fixture();
+ bundle.results.forEach(r=>r.generation_audit_id=`gen-${r.result_uid}`);
+ bundle.generation_audits=bundle.results.map(r=>({audit_id:r.generation_audit_id,run_tag:r.run_tag,result_id:r.result_id,status:'partial'}));
+ const files=linkedExportFiles(bundle);
+ assert(linkedResultsCsv(bundle).includes('generation_audit_id'));
+ assert(linkedResultsCsv(bundle).includes('gen-r1'));
+ assert.equal(JSON.parse(files['generation_audits.json']).length,2);
+ assert.equal(JSON.parse(files['manifest.json']).relationships.generation_key,'audit_id');
+ bundle.generation_audits[0].run_tag='retry';
+ assert.throws(()=>validateLinkedExport(bundle),/generation audit/);
+});

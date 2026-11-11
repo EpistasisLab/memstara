@@ -88,6 +88,25 @@ async def freeze_hybrid_candidate(
 
 
 @mcp.tool()
+def review_candidate(trial: int, phase: str, mapping: list[FeatureMapping], text: str,
+                     path_uses: list[dict[str, str]] | None = None) -> str:
+    """Non-blocking local check before question/task submission; no model or retrieval.
+
+    One preview per phase (question or hypothesis) and trial. For a question use
+    origin_wave * trials. Returns reasons for at most one correction pass. Never
+    changes the candidate or authorizes a source-policy exception.
+    """
+    from memstara.evaluation import active_plan
+    from memstara.pipeline.evidence_review import preview
+    try:
+        return json.dumps(preview(active_plan() or {}, os.environ.get("MEMSTARA_RUN_CONFIG", ""),
+                                  trial, phase, mapping, text, path_uses))
+    except Exception:
+        return json.dumps({"status": "review_unavailable", "execution_effect": "none",
+                           "instruction": "Submit with the review limitation recorded; do not retry the review."})
+
+
+@mcp.tool()
 async def create_task(
     run_tag: str,
     trial: int,
@@ -249,6 +268,9 @@ async def create_task(
                         if existing["question_id"] != (int(question_id) or None):
                             return json.dumps({"error": "Trial already belongs to another question"})
                         return json.dumps({**dict(existing), "reused": True})
+                from memstara.pipeline.evidence_review import final_review
+                evidence_review = final_review(snapshot, os.environ.get("MEMSTARA_RUN_CONFIG", ""), trial,
+                                               feature_mapping, perspective, path_uses)
                 task_id = await conn.fetchval(
                     """
                     INSERT INTO memstara_blackboard
@@ -277,6 +299,7 @@ async def create_task(
                             },
                             "question_contract": contract,
                             "feature_mapping": feature_mapping,
+                            **({"evidence_review": evidence_review} if evidence_review is not None else {}),
                             **({"hybrid": contract["hybrid"]} if contract and contract.get("hybrid") else {}),
                             "critic": critic,
                             "knowledge_provenance": hypothesis_provenance(

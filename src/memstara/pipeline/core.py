@@ -519,6 +519,9 @@ def tools_for(
     from memstara.pipeline.context_payloads import enabled
 
     allowed = only | {"read_context_payload"} if enabled(active_plan()) else only
+    from memstara.pipeline.evidence_review import enabled as review_enabled
+    if review_enabled(active_plan()) and ("propose_questions" in only or "create_task" in only):
+        allowed = allowed | {"review_candidate"}
     if (active_plan() or {}).get("question_feasibility_policy") == "explicit_columns_v1" and (
         "propose_questions" in only or "create_task" in only
     ):

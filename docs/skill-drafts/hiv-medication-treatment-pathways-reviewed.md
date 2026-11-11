@@ -60,3 +60,27 @@ When submitting the hypothesis through `create_task`, attribute used paths in `p
 If a cited document exposes no path IDs, cite its actual instance in the rationale and report unavailable structured attribution. Follow the driver's validation and recovery policy; do not fabricate IDs, claim complete attribution or invent a novelty score. An empty path-ID list alone does not mean the document contains no graph paths.
 
 A graph-supported predictive association is not a causal effect, treatment recommendation or claim of clinical readiness. Report unsupported candidates through the existing regeneration workflow; a rejected or empty proposal is not completed work.
+
+### Predictor evidence and mapping check
+
+Before submitting a question or hypothesis, check every proposed predictor:
+
+- Identify the proposed concept, its permitted knowledge basis, and the
+  exact eligible CSV column. Explain the mapping in the existing fields.
+- For OKF-based skills, the cited retrieved passage or concrete path must
+  support the concept. A valid source ID alone is insufficient. Do not
+  extend a broad concept to a specific disease, subtype or medication
+  unless the retrieved evidence supports that extension.
+- For No Knowledge, explicitly label the rationale as general knowledge.
+  Do not retrieve or use OKF evidence. Keep documented CSV measurement
+  facts separate from biomedical inference.
+- Explain any proxy mapping and its limitations. Do not present a related
+  or approximate measurement as an exact match.
+- Never add unsupported predictors to meet a feature-count minimum.
+  Continue searching within the permitted sources, or report the
+  unresolved limitation through the existing workflow.
+- Use only source and path identifiers actually supplied by the permitted
+  tools. Do not invent identifiers or present node IDs as path IDs.
+
+Apply these checks to both the question and the final hypothesis.
+Preserve the existing schema and study contract.

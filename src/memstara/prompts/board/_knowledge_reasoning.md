@@ -3,8 +3,10 @@
 Keep three claims separate: (1) the relationship actually retrieved from the permitted
 knowledge source, (2) the proposed association with the fixed outcome, and (3) the
 exact CSV measurement representing the predictor. A graph path need not terminate
-at the exact dataset target. A defensible, explicitly labeled inference from a
-retrieved relationship is allowed; it is a hypothesis to test, not an observed edge.
+at the exact dataset target. Subject to the selected skill's source boundary, distinguish an explicitly labeled
+hypothesis about a retrieved relationship from an observed edge. This does not
+authorize general-knowledge enrichment or unsupported predictor concepts,
+subtypes, measurements or relationships.
 Cite the actual path and explain the inferential gap and alternative explanations.
 Do not invent an edge, treat a generic hub as specific evidence, or add unsupported
 predictors merely because their columns exist. If no defensible connection can be

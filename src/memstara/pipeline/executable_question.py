@@ -7,7 +7,11 @@ from memstara.pipeline.checkpoint import atomic_json
 from memstara.pipeline.recovery import ensure_artifact
 
 
-async def seed(question, *, root, identity, present, answer, regenerate, wait=None, attempts=3):
+async def seed(question, *, root, identity, present, answer, regenerate, wait=None, attempts=3, defer_exhausted=False):
+    from memstara.pipeline.continuation_review import record
+
+    if attempts is not None and attempts < 1:
+        raise ValueError("attempts must be positive")
     path = Path(root) / "question_mapping_recovery" / f"trial-{identity['trial']}.json"
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     state = (
@@ -27,10 +31,18 @@ async def seed(question, *, root, identity, present, answer, regenerate, wait=No
             await wait()
         # A restart or timeout after create_task must never generate duplicate work.
         if await present():
+            record(root, identity, "task_verified", attempt=state["attempt"])
             atomic_json(path, {**state, "status": "ready"})
             return state["question"] or state["last_question"]
-        if state["attempt"] >= attempts:
+        if attempts is not None and state["attempt"] >= attempts:
             atomic_json(path, {**state, "status": "needs_review"})
+            record(root, identity, "mapping_budget_exhausted", attempt=state["attempt"],
+                   reason=state.get("reason"), rejected_ids=state["rejected_ids"],
+                   decision="review_pending" if defer_exhausted else "legacy_stop")
+            if defer_exhausted:
+                # Return the actual question for bookkeeping, not a success claim.
+                # The controller independently checks task presence before reporting.
+                return state.get("last_question") or question
             from memstara.pipeline.failures import stop_execution
 
             stop_execution(
@@ -44,10 +56,27 @@ async def seed(question, *, root, identity, present, answer, regenerate, wait=No
                 "Explanation was not started.",
             )
         if state["question"] is None:
-            candidate = await regenerate(state["rejected_ids"], state.get("reason", ""))
+            record(root, identity, "regeneration_requested", attempt=state["attempt"] + 1,
+                   rejected_ids=state["rejected_ids"], feedback=state.get("reason", ""))
+            from memstara.pipeline.repair_state import attempt_context
+            from uuid import uuid4
+            token = attempt_context.set(uuid4().hex if attempts is None else "")
+            try:
+                candidate = await regenerate(state["rejected_ids"], state.get("reason", ""))
+            except BaseException as exc:
+                record(root, identity, "regeneration_interrupted", error_type=type(exc).__name__,
+                       decision="propagate_error_without_advancing_schedule")
+                raise
+            finally:
+                attempt_context.reset(token)
+            record(root, identity, "regeneration_returned", candidate=candidate)
             if candidate is None:
                 state["attempt"] += 1
                 atomic_json(path, {**state, "status": "no_replacement"})
+                if attempts is None:
+                    from memstara.pipeline.repair_state import observe
+                    await observe(root, identity, state, path,
+                                  {"failure": "No replacement question was saved"}, wait=wait)
                 continue
             if candidate.get("question_id") in state["rejected_ids"]:
                 raise ValueError("Question regeneration returned a rejected question")
@@ -59,17 +88,44 @@ async def seed(question, *, root, identity, present, answer, regenerate, wait=No
 
         async def invoke(attempt):
             nonlocal response
-            response = await answer(state["question"], attempt)
+            started = record(root, identity, "mapping_started", question=state["question"],
+                             attempt=state["attempt"], invocation_attempt=attempt)
+            try:
+                from memstara.pipeline.repair_state import attempt_context
+                token = attempt_context.set(started if attempts is None else "")
+                try:
+                    response = await answer(state["question"], attempt)
+                finally:
+                    attempt_context.reset(token)
+            except BaseException as exc:
+                record(root, identity, "mapping_interrupted", parent_event_id=started,
+                       error_type=type(exc).__name__)
+                raise
+            record(root, identity, "mapping_returned", parent_event_id=started,
+                   agent_declared_response=str(response),
+                   notice="Agent explanation, not proof of internal reasoning or task persistence")
 
         ok, reason = await ensure_artifact(invoke, present)
         if ok:
+            record(root, identity, "task_verified", attempt=state["attempt"], question_id=state["question"]["question_id"])
             atomic_json(path, {**state, "status": "ready"})
             return state["question"]
         state["rejected_ids"].append(state["question"]["question_id"])
         state["reason"] = {"question": state["question"], "failure": reason, "agent_response": str(response)[-6000:]}
+        record(root, identity, "task_not_saved", attempt=state["attempt"], reason=state["reason"])
         state["last_question"] = state["question"]
         state["question"] = None
         atomic_json(path, {**state, "status": "regenerating"})
+        if attempts is None:
+            from memstara.pipeline.repair_state import observe
+            contract = state["last_question"].get("question_contract") or {}
+            await observe(root, identity, state, path, {
+                "failure": reason,
+                "question": state["last_question"].get("text"),
+                "concepts": contract.get("predictor_concepts"),
+                "columns": [m.get("column") for m in contract.get("proposed_mapping", [])],
+                "sources": contract.get("source_ids"),
+            }, wait=wait)
 
 
 def require_analysis(tasks, expected_trials, root, loop):

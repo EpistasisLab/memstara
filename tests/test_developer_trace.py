@@ -72,3 +72,26 @@ def test_unavailable_database_is_not_empty_history():
         with pytest.raises(HTTPException) as error:
             asyncio.run(developer.steps("chosen", RUN))
         assert error.value.status_code == 503
+
+
+def test_timeline_uses_original_schedule_and_retains_failed_calls():
+    archive = {'config': {'combination_plan': {'combinations': 5, 'total_loops': 15}},
+               'calls': [{'run_id': RUN, 'stage': 'hypothesis#1', 'loop': 7,
+                          'status': 'failed', 'error': 'TimeoutError'}]}
+    with patch.object(developer.run_artifacts, 'lookup', return_value=archive) as lookup:
+        result = asyncio.run(developer.execution('original', 7))
+        call = result['calls'][0]
+        assert (call['pipeline_number'], call['replicate_number']) == (2, 2)
+        assert call['status'] == 'failed' and result['run_tag'] == 'original'
+        lookup.assert_called_once_with('original', include_reports=False)
+
+
+def test_step_payload_excludes_credentials_and_private_reasoning():
+    conn = AsyncMock()
+    conn.fetch.return_value = [{'record': json.dumps({'input_data': 'Task', 'output_data': 'Answer',
+                              'reasoning': 'private', 'tool_call': {'api_key': 'secret', 'result': 'saved'}})}]
+    async def guarded(store, callback, fallback):
+        return await callback(conn)
+    with patch.object(developer.run_artifacts, 'lookup', return_value=ARCHIVE), patch.object(developer.pools, 'guarded', guarded):
+        result = asyncio.run(developer.steps('original', RUN, detail=True))['steps'][0]
+        assert result == {'input_data': 'Task', 'output_data': 'Answer', 'tool_call': {'result': 'saved'}}

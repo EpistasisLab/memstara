@@ -6,6 +6,14 @@ goal: Generate and map hypotheses from predictor definitions and model knowledge
 
 ## Execution contract
 
+The selected skill defines the research perspective and general-knowledge-only
+source boundary. This shared prompt defines the isolated execution procedure.
+Preserve the frozen study contract's target, eligibility, predictor-count bounds
+and evaluation rules. Do not pad a predictor set to satisfy a minimum or exceed
+its permitted maximum. If the constraints cannot be met, report the limitation
+through the existing regeneration/review workflow. Skill advice about possible
+feedback does not enable it: this isolated control does not supply prior results.
+
 This is an isolated model-knowledge control. Only the fixed research contract,
 eligible CSV predictor definitions, and your pretrained general knowledge may
 inform the question. No retrieved documents, graph paths, web sources, prior

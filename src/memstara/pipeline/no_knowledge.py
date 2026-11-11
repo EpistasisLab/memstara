@@ -51,6 +51,10 @@ def tools_for_condition(tools):
     # semantic retrieval, web, or raw data access. The controller claims the exact
     # assigned question; the agent receives its verified contract inline.
     allowed = {"lookup_predictor_catalog", "propose_questions", "create_task"}
+    from memstara.evaluation import active_plan
+    from memstara.pipeline.evidence_review import enabled as review_enabled
+    if review_enabled(active_plan()):
+        allowed.add("review_candidate")
     result = []
     for tool in tools:
         name = tool.get("tool_name") or tool.get("name")

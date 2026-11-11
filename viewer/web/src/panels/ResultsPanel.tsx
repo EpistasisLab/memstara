@@ -4,6 +4,7 @@ import { loopLabel } from '../lib/loopLabel';
 import { useExecutionContext } from '../components/ExecutionContext';
 import { lazy, Suspense } from "react";
 const InterpretationOutput = lazy(() => import("../components/InterpretationOutput"));
+const HypothesisGenerationAudit = lazy(() => import("../components/HypothesisGenerationAudit"));
 import { useEffect, useState, useMemo, useRef } from "react";
 import { usePipelines } from "../store/pipelines";
 import type { Result } from "../types";
@@ -160,6 +161,7 @@ export default function ResultsPanel({ telemetry = false, embedded = false }: { 
             <p className="mb-4 text-xs font-semibold text-ink-soft">{resultName(activeResult)}</p>
             <Suspense fallback={<p role="status">Loading interpretation…</p>}>
               <InterpretationOutput result={activeResult} includeLimitations={false}/>
+              {activeResult.run_tag && <HypothesisGenerationAudit resultId={activeResult.result_id} runTag={activeResult.run_tag}/>}
             </Suspense>
           </article>}
         </div>

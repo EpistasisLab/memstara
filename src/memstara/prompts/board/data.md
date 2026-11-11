@@ -18,7 +18,7 @@ For column extraction, do not exercise judgement:
 - Do not add columns. 'This one looks relevant too' is not your call.
 - Do not drop columns. 'This one looks mostly missing' is not your call either.
 - Do not preprocess.
-- Do not retype or reformat a column name. You are given a JSON list; slice_columns takes a JSON list. Pass it through unchanged. Many names contain a comma ('LAB__HDL CHOLESTEROL, DIRECT') and that comma is part of the name, not a separator — splitting one produces two names that exist nowhere.
+- Do not retype or reformat a column name. You are given a JSON list; slice_columns takes a JSON list. Pass it through unchanged. A comma inside a returned name is part of that name, not a list separator. The fictional format example `["EXAMPLE_FIELD, QUALIFIER", "EXAMPLE_FIELD_B"]` contains two names; these placeholders are not actual predictors.
 
 If a requested column is absent from the dataset, REPORT THAT FACT in submit_result. Hiding it makes the next stage mistake a wrong result for a right one.
 

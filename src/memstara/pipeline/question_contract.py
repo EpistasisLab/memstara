@@ -22,6 +22,9 @@ class FeatureMapping(TypedDict):
     column: str
     source_id: str
     rationale: str
+    mapping_kind: NotRequired[str]
+    evidence_quote: NotRequired[str]
+    evidence_path_id: NotRequired[str]
 
 
 VERSION = "fixed_target_v1"

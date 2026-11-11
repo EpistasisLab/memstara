@@ -7,7 +7,8 @@ export type LinkedResult=JsonRecord & {result_uid:string;run_tag:string;result_i
  interpretation_output_ids:string[];explanation_output_ids:string[]};
 export type LinkedExport={schema_version:'linked_agent_outputs_v1';generated_at:string;requested_run_tags:string[];
  run_tags:string[];results:LinkedResult[];interpretations:LinkedDocument[];explanations:LinkedDocument[];
- executions:JsonRecord[];warnings:JsonRecord[]};
+ executions:JsonRecord[];warnings:JsonRecord[];
+ generation_audits?: (JsonRecord & {audit_id:string;run_tag:string;result_id:number})[]};
 
 export function validateLinkedExport(value:LinkedExport):void {
  if(value.schema_version!=='linked_agent_outputs_v1'||!Array.isArray(value.results)||
@@ -16,6 +17,17 @@ export function validateLinkedExport(value:LinkedExport):void {
   throw Error('Linked output export is incomplete. No substitute file was downloaded.');
  const results=new Map(value.results.map(r=>[r.result_uid,r]));
  if(results.size!==value.results.length)throw Error('Export contains duplicate result identities.');
+ if(value.generation_audits?.length){
+  const audits=new Map(value.generation_audits.map(a=>[a.audit_id,a]));
+  if(audits.size!==value.generation_audits.length)throw Error('Export contains duplicate generation audit identities.');
+  for(const row of value.results){
+   const audit=audits.get(String(row.generation_audit_id));
+   if(!audit||audit.run_tag!==row.run_tag||audit.result_id!==row.result_id)
+    throw Error('A generation audit does not match its original result and execution.');
+  }
+  for(const audit of audits.values())if(!value.results.some(r=>r.generation_audit_id===audit.audit_id&&r.run_tag===audit.run_tag&&r.result_id===audit.result_id))
+   throw Error('A generation audit references a result outside this export.');
+ }
  for(const [key,foreign]of [['interpretations','interpretation_output_ids'],['explanations','explanation_output_ids']] as const){
   const documents=new Map(value[key].map(d=>[d.output_id,d]));
   if(documents.size!==value[key].length)throw Error('Export contains duplicate output identities.');
@@ -81,19 +93,21 @@ export function* linkedExportEntries(bundle:LinkedExport):Generator<[string,stri
  yield ['results.json',json(bundle.results)];
  yield ['interpretations.json',json(bundle.interpretations)];
  yield ['explanations.json',json(bundle.explanations)];
+ yield ['generation_audits.json',json(bundle.generation_audits??[])];
  if(bundle.executions.length){
   yield ['complete_evidence.csv',linkedCompleteCsv(bundle)];
   yield ['complete_evidence.json',json(bundle.executions)];
  }
  yield ['manifest.json',json({schema_version:bundle.schema_version,generated_at:bundle.generated_at,
    requested_run_tags:bundle.requested_run_tags,run_tags:bundle.run_tags,
-   counts:{results:bundle.results.length,interpretations:bundle.interpretations.length,explanations:bundle.explanations.length,unlinked_explanations:unresolved},
-   relationships:{result_key:'result_uid',output_key:'output_id',interpretation_foreign_keys:'interpretation_output_ids',explanation_foreign_keys:'explanation_output_ids'},
+   counts:{results:bundle.results.length,interpretations:bundle.interpretations.length,explanations:bundle.explanations.length,unlinked_explanations:unresolved,generation_audits:bundle.generation_audits?.length??0},
+   relationships:{result_key:'result_uid',output_key:'output_id',interpretation_foreign_keys:'interpretation_output_ids',explanation_foreign_keys:'explanation_output_ids',generation_foreign_key:'generation_audit_id',generation_file:'generation_audits.json',generation_key:'audit_id'},
    warnings:bundle.warnings})];
  yield ['README.txt',`Linked experiment results and agent outputs\n\nSchema: ${bundle.schema_version}\nExported: ${bundle.generated_at}\n\n`+
    'Each results.csv row is an evaluation replicate. result_uid identifies its saved result across those rows.\n'+
    'interpretation_output_ids and explanation_output_ids are JSON arrays of foreign keys, not document text.\n'+
    'Resolve each ID against output_id in interpretations.json or explanations.json. The output result_uids list provides the reverse relationship.\n'+
+   'Resolve generation_audit_id against audit_id in generation_audits.json for recorded inputs, tool actions and declared predictor rationales. Missing historical evidence is explicit; no internal reasoning or semantic validation is claimed.\n'+
    'Outputs attach to saved results, not automatically to one fitted model or split. Multiple evaluation rows may share the same result and output IDs.\n'+
    'All IDs include the original execution identity; output IDs also identify the saved content revision. Unchanged documents keep the same IDs on later downloads.\n'+
    'Narratives are exported verbatim in JSON strings, preserving whitespace, Markdown and Unicode. No new agent call or summary was generated.\n'+

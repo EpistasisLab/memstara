@@ -33,6 +33,7 @@ export interface HypothesisSummaryRow {
   explanationOutputIds: string[];
   interpretationStatus: string;
   explanationStatus: string;
+  generationAuditId: string;
 }
 
 export type HypothesisSortColumn = 'hypothesisSkill' | 'pipeline' | 'seed' | 'model' | 'auroc'
@@ -108,6 +109,7 @@ export function hypothesisSummaryRows(results: readonly unknown[]): HypothesisSu
         interpretationOutputIds: Array.isArray(result.interpretation_output_ids)?result.interpretation_output_ids.map(text).filter(Boolean):[],
         explanationOutputIds: Array.isArray(result.explanation_output_ids)?result.explanation_output_ids.map(text).filter(Boolean):[],
         interpretationStatus: text(result.interpretation_status)||'not_loaded', explanationStatus: text(result.explanation_status)||'not_loaded',
+        generationAuditId: text(result.generation_audit_id),
       };
     });
   });
@@ -134,6 +136,7 @@ export function hypothesisSummaryCsv(rows: readonly HypothesisSummaryRow[]): str
     ['result_uid','resultUid'],['Pipeline Number','pipelineNumber'],['Schedule Replicate','replicateNumber'],
     ['interpretation_output_ids','interpretationOutputIds'],['explanation_output_ids','explanationOutputIds'],
     ['interpretation_status','interpretationStatus'],['explanation_status','explanationStatus'],
+    ['generation_audit_id','generationAuditId'],
   ];
   return '\uFEFF' + [fields.map(([label])=>quote(label)).join(','), ...rows.map(row=>fields.map(([,key])=>quote(Array.isArray(row[key])?JSON.stringify(row[key]):row[key])).join(','))].join('\r\n') + '\r\n';
 }

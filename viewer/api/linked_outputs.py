@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
 import run_artifacts as archive
+import hypothesis_audit
 from continuations import expand
 from export_records import execution as registered_execution, results as read_export_results
 
@@ -44,6 +45,7 @@ def assemble(raw_results, artifacts, configs):
         tag, identifier = row['run_tag'], row['result_id']
         identity = archive.result_identity(configs.get(tag) or {}, tag, row['trial'])
         row.update(identity, result_uid=stable_id('res', tag, identifier))
+        row['generation_audit_id'] = hypothesis_audit.audit_id(tag, identifier)
         row.update(interpretation_output_ids=[], explanation_output_ids=[])
         evaluation = row.get('evaluation') or {}
         skills = evaluation.get('skills') or {}
@@ -164,7 +166,15 @@ async def bundle(requested_tags, include_evidence=False, on_progress=None):
     progress('Linking results to Interpretation and Explanation outputs')
     linked = await asyncio.to_thread(assemble, rows, artifacts, configs)
     executions = []
+    generation_audits = []
     if include_evidence:
+        def read_generation():
+            contexts = {}
+            return [hypothesis_audit.for_result(row, configs.get(row['run_tag']) or {}, contexts)
+                    for row in linked['results']]
+
+        progress('Linking question and hypothesis generation evidence')
+        generation_audits = await asyncio.to_thread(read_generation)
         for index, tag in enumerate(tags):
             progress('Reading complete execution evidence', index, len(tags))
             try:
@@ -178,9 +188,11 @@ async def bundle(requested_tags, include_evidence=False, on_progress=None):
             # Use this export's result snapshot and foreign keys consistently.
             record['results'] = [row for row in linked['results'] if row['run_tag'] == tag]
             record['explanation_output_ids'] = [o['output_id'] for o in linked['explanations'] if o['run_tag'] == tag]
+            record['generation_audit_ids'] = [o['audit_id'] for o in generation_audits if o['run_tag'] == tag]
             executions.append(record)
         progress('Reading complete execution evidence', len(tags), len(tags))
     # Large exports must not monopolize the API event loop used by status polling.
     return await asyncio.to_thread(jsonable_encoder, {
         'schema_version': VERSION, 'generated_at': datetime.now(UTC).isoformat(),
-        'requested_run_tags': selected, 'run_tags': tags, **linked, 'executions': executions})
+        'requested_run_tags': selected, 'run_tags': tags, **linked, 'executions': executions,
+        'generation_audits': generation_audits})

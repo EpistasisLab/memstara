@@ -52,7 +52,7 @@ def test_zip_contains_every_original_document_and_complete_evidence(bundle):
         with zipfile.ZipFile(target) as archive:
             assert archive.testzip() is None
             assert set(archive.namelist()) == {'results.csv', 'results.json', 'interpretations.json',
-                'explanations.json', 'complete_evidence.csv', 'complete_evidence.json', 'manifest.json', 'README.txt'}
+                'explanations.json', 'generation_audits.json', 'complete_evidence.csv', 'complete_evidence.json', 'manifest.json', 'README.txt'}
             for key in ('results', 'interpretations', 'explanations'):
                 assert json.loads(archive.read(key + '.json')) == bundle[key]
             assert json.loads(archive.read('complete_evidence.json')) == bundle['executions']

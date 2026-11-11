@@ -342,6 +342,18 @@ async def result(result_id: int) -> dict[str, Any]:
     return {"result": found, "health": pools.health.as_dict()}
 
 
+@app.get('/api/result/{result_id}/generation-audit')
+async def generation_audit(result_id: int, run_tag: str = Query(min_length=1, max_length=180)):
+    from hypothesis_audit import for_result
+    from fastapi.responses import JSONResponse
+
+    found = (await result(result_id))['result']
+    if found['run_tag'] != run_tag:
+        raise HTTPException(404, 'The result does not belong to this execution')
+    audit = await asyncio.to_thread(for_result, found)
+    return await asyncio.to_thread(JSONResponse, audit, headers={'Cache-Control': 'no-store'})
+
+
 @app.get("/api/discovery/questions")
 async def discovery_questions(before: int = Query(default=0, ge=0), source: str = Query(default='all', max_length=68), query: str = Query(default='', max_length=1000)):
     from discovery import question_list
@@ -429,6 +441,29 @@ async def developer_trends_catalog():
     return await asyncio.to_thread(read_catalog)
 
 
+@app.get('/api/developer/continuation-events')
+async def developer_continuation_events(run_tag: str = Query(min_length=1, max_length=200),
+                                       loop: int | None = Query(default=None, ge=1),
+                                       offset: int = Query(default=0, ge=0)):
+    from developer import continuation_events
+    return await continuation_events(run_tag, loop, offset)
+
+
+@app.get('/api/developer/generation-results')
+async def developer_generation_results(run_tag: str = Query(min_length=1, max_length=200),
+                                       offset: int = Query(default=0, ge=0),
+                                       limit: int = Query(default=20, ge=1, le=50)):
+    from developer_generation import result_index
+    return await result_index(run_tag, offset, limit)
+
+
+@app.get('/api/developer/call')
+async def developer_call(run_id: uuid.UUID, run_tag: str = Query(min_length=1, max_length=200)):
+    from motoro_records import run
+    from hypothesis_audit import safe
+    return safe(await run(run_tag, run_id))
+
+
 @app.get('/api/developer/trends')
 async def developer_trends(run_tag: str = Query(min_length=1, max_length=200)):
     from developer_trends import trends
@@ -442,6 +477,14 @@ async def developer_steps(run_id: uuid.UUID,
                           detail: bool = False):
     from developer import steps
     return await steps(run_tag, run_id, offset, detail)
+
+
+@app.get('/api/developer/request-events')
+async def developer_request_events(run_id: uuid.UUID,
+                                   run_tag: str = Query(min_length=1, max_length=200),
+                                   offset: int = Query(default=0, ge=0), detail: bool = False):
+    from developer import request_events
+    return await request_events(run_tag, run_id, offset, detail)
 
 
 @app.get("/api/discovery/semantic")

@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 from typing import Any
+from memstara.path_inventory import evidence_shard_header
 
 POLICY = "predicted_path_fraction_v1"
 
@@ -63,11 +64,12 @@ def source_paths(fields: dict[str, Any], body: str, document_status: str) -> lis
             )
             header, ready = None, False
             continue
-        if not active or not line.strip().startswith("|"):
-            if active:
-                header, ready = None, False
+        if not line.strip().startswith("|"):
+            header, ready = None, False
             continue
         cells = [v.strip() for v in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+        if not active and not header and not evidence_shard_header(fields, cells):
+            continue
         if header is None:
             if cells[0].casefold() in ("#", "id", "overall rank"):
                 header = cells

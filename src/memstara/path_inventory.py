@@ -7,8 +7,15 @@ import re
 from typing import Any
 
 
-def path_inventory(body: str) -> dict[str, Any]:
-    """Recognize numbered tables under Instances; all other formats stay unknown.
+def evidence_shard_header(fields: dict[str, Any], cells: list[str]) -> bool:
+    """Recognize the explicit metapath evidence export, not arbitrary tables."""
+    return (str(fields.get("type", "")).casefold() == "metapath evidence"
+            and bool(fields.get("schema_id")) and bool(fields.get("terminus"))
+            and [c.casefold() for c in cells[:3]] == ["#", "origin (hiv)", "bridge"])
+
+
+def path_inventory(body: str, fields: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Recognize Instances and explicitly typed evidence-shard tables.
 
     Row identifiers are local to the parsed source fingerprint. They are not KG
     identifiers or evidence that the agent used the row. Never inherit a document
@@ -37,12 +44,12 @@ def path_inventory(body: str) -> dict[str, Any]:
             section = heading.group(1).casefold() == "instances"
             header, table = None, False
             continue
-        if not section:
-            continue
         if not line.strip().startswith("|"):
             header, table = None, False
             continue
         cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+        if not section and not header and not evidence_shard_header(fields or {}, cells):
+            continue
         if header is None:
             if cells and cells[0] in {"#", "id", "ID"}:
                 header = cells

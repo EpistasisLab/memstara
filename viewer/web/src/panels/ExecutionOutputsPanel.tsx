@@ -10,6 +10,7 @@ import { useOutputReadReceipt } from '../lib/useOutputReadReceipt';
 import { useExecutionContext } from '../components/ExecutionContext';
 import { useTelemetryTotals } from '../components/TelemetryTotals';
 import InterpretationOutput from '../components/InterpretationOutput';
+import HypothesisGenerationAudit from '../components/HypothesisGenerationAudit';
 import ReportBody from '../components/ReportBody';
 import TelemetryPanel from './TelemetryPanel';
 import { executionTiles, tileComplete, testAuroc, outputViewNames, type ExecutionTile, type OutputView } from '../lib/executionTiles';
@@ -278,7 +279,8 @@ export default function ExecutionOutputsPanel({view}: {view: OutputView}) {
         const selected=!!(observation&&resultForObservation([{...result,run_tag:result.run_tag??tag}],observation));
         return <article key={`${result.run_tag??tag}:${result.result_id}`} ref={selected?selectedDocument:undefined} tabIndex={selected?-1:undefined} className={selected?'selected-result-card':undefined} data-chart-selected={selected?'true':undefined} aria-label={`Interpretation output for analysis ${result.result_id}`}>
           {selected&&observation&&<header className="result-chart-context"><div><strong>Selected from performance comparison</strong><button type="button" onClick={backToComparison}>Back to comparison</button></div><p>Result {observation.resultId} · {observation.model} · Fit {observation.replicate} · Seed {observation.seed??'not recorded'}</p><p>Original execution: {observation.runTag}</p></header>}
-          <header className="output-document-header"><h4>Interpretation · Analysis {result.result_id}</h4></header><InterpretationOutput result={result} includeLimitations={false}/></article>;
+          <header className="output-document-header"><h4>Interpretation · Analysis {result.result_id}</h4></header><InterpretationOutput result={result} includeLimitations={false}/>
+          <HypothesisGenerationAudit resultId={result.result_id} runTag={result.run_tag??tag}/></article>;
       }) : <p className="output-empty">No Interpretation output has been saved for this replicate yet.</p>}</div>}
       {view === 'report' && <div className="output-documents">{active.explanations.length ? active.explanations.map((output, index) => <article key={`${output.result_id}:${index}`} aria-label={`Explanation output ${index + 1}`}><header className="output-document-header"><h4>Explanation output {index + 1}<span>{output.status}</span></h4><button type="button" disabled={!output.text} onClick={() => downloadOutput(output.text, `${tag}_pipeline-${active.pipeline_number}_replicate-${active.replicate_number}_explanation-${index + 1}.md`)}><Download size={15} aria-hidden="true"/>Download Markdown</button></header>{output.text ? <ReportBody verbatim text={output.text}/> : <p>No Explanation text has been saved for this output yet.</p>}</article>) : <p className="output-empty">No Explanation output has been saved for this replicate yet.</p>}</div>}
       </>}

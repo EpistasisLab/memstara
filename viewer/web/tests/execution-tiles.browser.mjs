@@ -57,6 +57,8 @@ try {for(const width of [320,390,768,1440]) {
  await expect(panel.locator('.output-data-details')).toContainText('warm_start=false');
  await expect(panel.locator('.output-documents')).toContainText('SHAP source text stays unchanged: 0.812345.');
  await expect(panel.locator('.output-documents')).toContainText('LIME original output for P1 R2.');
+ await expect(panel.getByText('Hypothesis generation audit',{exact:true})).toBeVisible();
+ await expect(panel.getByText('Hypothesis generation audit',{exact:true}).locator('..')).not.toHaveAttribute('open','');
  await expect(panel.locator('.output-documents')).not.toContainText('OTHER REPLICATE');
  await expect(panel.locator('.output-documents')).not.toContainText('Do not show research proposal');
  await panel.locator('.output-data-details summary').click();

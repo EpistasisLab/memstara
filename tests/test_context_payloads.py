@@ -138,6 +138,8 @@ def test_legacy_snapshot_resume_does_not_adopt_new_policy(tmp_path, monkeypatch)
               evaluation=json.dumps({"engine": "logistic_regression", "seed": 7}), trials=1, waves=1)
     state = freeze(args, tmp_path, {})
     assert state["context_payload_policy"] == payloads.VERSION
+    assert state["evidence_review_policy"] == "nonblocking_evidence_v1"
+    state.pop("evidence_review_policy")
     state.pop("context_payload_policy")
     state.pop("config_hash")
     state["config_hash"] = hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()

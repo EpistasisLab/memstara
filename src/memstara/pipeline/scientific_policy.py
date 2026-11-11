@@ -47,6 +47,9 @@ def check_primary_tools(stage, tools):
         allowed = allowed | {"read_context_payload"}
     if (active_plan() or {}).get("question_feasibility_policy") == "explicit_columns_v1":
         allowed = allowed | {"lookup_predictor_catalog"}
+    from memstara.pipeline.evidence_review import enabled as review_enabled
+    if review_enabled(active_plan()):
+        allowed = allowed | {"review_candidate"}
     names = {tool.get("tool_name") or tool.get("name") for tool in tools}
     if names - allowed:
         raise ValueError(f"Primary hypothesis tool boundary violated: {sorted(str(n) for n in names - allowed)}")

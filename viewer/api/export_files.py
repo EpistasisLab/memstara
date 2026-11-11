@@ -29,7 +29,7 @@ SUMMARY_HEADERS = ['Hypothesis Skill', 'Pipeline', 'Run Tag', 'Scheduled Replica
     'Seed', 'Model', 'AUROC', 'Average Precision', 'F1', 'Threshold', 'Sensitivity',
     'Specificity', 'Precision', 'TN', 'FP', 'FN', 'TP', 'Hypothesis', 'result_uid',
     'Pipeline Number', 'Schedule Replicate', 'interpretation_output_ids',
-    'explanation_output_ids', 'interpretation_status', 'explanation_status']
+    'explanation_output_ids', 'interpretation_status', 'explanation_status', 'generation_audit_id']
 EVIDENCE_HEADERS = ['schema_version', 'record_type', 'record_index', 'run_tag',
     'experiment_id', 'combination_id', 'pipeline_id', 'execution_status', 'synced_at',
     'result_id', 'task_id', 'trial', 'hypothesis_id', 'stage', 'agent_run_id', 'agent_skill',
@@ -153,7 +153,7 @@ def summary_rows(results):
                 text(result.get('hypothesis')), text(result.get('result_uid')), number(result.get('pipeline_number')),
                 number(result.get('replicate_number')), result.get('interpretation_output_ids', []),
                 result.get('explanation_output_ids', []), text(result.get('interpretation_status')) or 'not_loaded',
-                text(result.get('explanation_status')) or 'not_loaded']
+                text(result.get('explanation_status')) or 'not_loaded', text(result.get('generation_audit_id'))]
             rows.append(row)
     return sorted(rows, key=lambda row: (row[0].casefold(), row[1].casefold(),
         row[3] if row[3] is not None else math.inf, row[4]))
@@ -210,9 +210,12 @@ def write_evidence(target, details):
 def manifest(bundle):
     return {key: bundle[key] for key in ('schema_version', 'generated_at', 'requested_run_tags', 'run_tags', 'warnings')} | {
         'counts': {key: len(bundle[key]) for key in ('results', 'interpretations', 'explanations')} | {
+            'generation_audits': len(bundle.get('generation_audits', [])),
             'unlinked_explanations': sum(not item['result_uids'] for item in bundle['explanations'])},
         'relationships': {'result_key': 'result_uid', 'output_key': 'output_id',
-            'interpretation_foreign_keys': 'interpretation_output_ids', 'explanation_foreign_keys': 'explanation_output_ids'}}
+            'interpretation_foreign_keys': 'interpretation_output_ids', 'explanation_foreign_keys': 'explanation_output_ids',
+            'generation_foreign_key': 'generation_audit_id', 'generation_file': 'generation_audits.json',
+            'generation_key': 'audit_id'}}
 
 
 def build_file(bundle, format, progress=None, cancelled=None):
@@ -239,15 +242,16 @@ def build_file(bundle, format, progress=None, cancelled=None):
                 def put(name, writer, value):
                     nonlocal completed
                     if progress:
-                        progress('Preparing ZIP: ' + name, completed, 8)
+                        progress('Preparing ZIP: ' + name, completed, 9)
                     with archive.open(name, 'w', force_zip64=True) as entry:
                         writer(CheckedWriter(entry), value)
                     completed += 1
                     if progress:
-                        progress('Preparing ZIP: ' + name, completed, 8)
+                        progress('Preparing ZIP: ' + name, completed, 9)
                 put('results.csv', write_summary, bundle['results'])
                 for name in ('results', 'interpretations', 'explanations'):
                     put(name + '.json', write_json, bundle[name])
+                put('generation_audits.json', write_json, bundle.get('generation_audits', []))
                 put('complete_evidence.csv', write_evidence, bundle['executions'])
                 put('complete_evidence.json', write_json, bundle['executions'])
                 put('manifest.json', write_json, manifest(bundle))
@@ -255,11 +259,14 @@ def build_file(bundle, format, progress=None, cancelled=None):
                     'All original execution IDs, saved result metadata and complete evidence are included.\n'
                     'Join results.csv/result_uid to output_id in interpretations.json and explanations.json using\n'
                     'interpretation_output_ids and explanation_output_ids; reverse links are result_uids.\n'
+                    'Join generation_audit_id to audit_id in generation_audits.json for recorded question,\n'
+                    'hypothesis and predictor-mapping evidence. Missing evidence remains explicit.\n'
+                    'Recorded reads do not prove claim support or reveal the model\'s internal reasoning.\n'
                     'Narratives are verbatim JSON strings. Missing/ambiguous links remain explicit in the manifest.\n'
                     'Multiple model fits can share one saved result and its agent output IDs.\n'
                     'No new model calls or experiments were started. CSV has formula-safe quoted cells.\n')
                 if progress:
-                    progress('ZIP files assembled', 8, 8)
+                    progress('ZIP files assembled', 9, 9)
         else:
             raise ValueError('Unsupported linked download format')
         size = target.tell()

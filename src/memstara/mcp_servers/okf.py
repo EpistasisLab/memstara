@@ -829,8 +829,9 @@ def okf_read(refs: str, section: str = "", max_chars: int = 0) -> str:
         literature Bottom line (full text if neither exists). The response lists
         actual headings; copy them exactly for subsequent evidence reads.
     max_chars: 0 means no truncation. Truncation is explicitly marked.
-    A configured run records reference/status metadata only, never document bodies
-    or patient data. Relation labels describe graph edges, not clinical predictors.
+    The read journal records reference/status metadata. New evidence-review runs
+    also keep bounded returned excerpts in a private index for quote checks.
+    Relation labels describe graph edges, not clinical predictors.
     """
     result = _read_documents(refs, section, max_chars)
     config = os.environ.get("MEMSTARA_RUN_CONFIG", "")
@@ -838,6 +839,12 @@ def okf_read(refs: str, section: str = "", max_chars: int = 0) -> str:
         return result
     payload = json.loads(result)
     records = payload.get("documents", [payload])
+    try:
+        from memstara.pipeline.evidence_review import record_reads
+        record_reads(config, records)
+    except (OSError, ValueError, TypeError):
+        payload["review_warning"] = "Returned excerpt could not be indexed; evidence review may be incomplete."
+        result = json.dumps(payload)
     audit = {
         "tool": "okf_read",
         "refs": refs,

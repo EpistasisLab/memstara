@@ -76,7 +76,7 @@ def document_provenance(fields: dict[str, Any], body: str) -> dict[str, Any]:
         "parsed_source_sha256": source_hash,
         "hypothesis_attribution": "not_assessed",
         "novelty_score": None,
-        "path_inventory": path_inventory(body),
+        "path_inventory": path_inventory(body, fields),
         "paths": source_paths(fields, body, status) if source_hash else [],
     }
 

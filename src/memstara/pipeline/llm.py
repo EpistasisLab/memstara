@@ -1,4 +1,7 @@
-"""Adapt Memstara requests to Qwen without changing Motoro or stored messages."""
+"""Experiment request policies on Motoro's public LLM methods.
+
+The temporary transport compatibility boundary lives in motoro_transport.py.
+"""
 
 import asyncio
 import copy
@@ -8,23 +11,14 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
-from collections.abc import Awaitable, Callable
-from typing import Any, Protocol, cast
+from typing import Any
 from uuid import uuid4
 
-from tenacity import retry, stop_after_attempt
-
-from motoro.services.llm_service import LLMService
+from memstara.pipeline.motoro_transport import SingleAttemptLLMService
 from memstara.pipeline.runtime import provider_policy, runtime_timeouts, TRANSPORT_RETRY_DELAYS
 
 _options: ContextVar[dict[str, Any] | None] = ContextVar("memstara_request_options", default=None)
 _installed = False
-
-
-class _RetryWrapped(Protocol):
-    """Tenacity's runtime extension to Motoro's decorated async methods."""
-
-    def retry_with(self, **kwargs: Any) -> Callable[..., Awaitable[Any]]: ...
 
 
 def record_response(context, response, max_tokens):
@@ -261,7 +255,7 @@ def record_retry(context, loop, state, attempt, error=None, delay=0):
     print(f"Model request · {context[2]} · {state} · attempt {attempt}/6", flush=True)
 
 
-class PipelineLLMService(LLMService):
+class PipelineLLMService(SingleAttemptLLMService):
     async def _request(self, method, config, messages, *args, **kwargs):
         from memstara.pipeline.diagnostics import call_context, call_loop, request_id, record_event
         from memstara.pipeline.failures import stop_execution, retryable_model_error
@@ -573,23 +567,3 @@ class PipelineLLMService(LLMService):
                     },
                 ]
             )
-
-    # Preserve the upstream decorated-method interface without adding retries.
-    # The request-level recovery loop remains the only transport retry owner.
-    @retry(stop=stop_after_attempt(1), reraise=True)
-    async def _complete(self, *args, **kwargs):
-        return await cast(_RetryWrapped, LLMService._complete).retry_with(stop=stop_after_attempt(1))(
-            self, *args, **kwargs
-        )
-
-    @retry(stop=stop_after_attempt(1), reraise=True)
-    async def _complete_with_tools_once(self, *args, **kwargs):
-        return await cast(_RetryWrapped, LLMService._complete_with_tools_once).retry_with(stop=stop_after_attempt(1))(
-            self, *args, **kwargs
-        )
-
-    @retry(stop=stop_after_attempt(1), reraise=True)
-    async def _complete_text(self, *args, **kwargs):
-        return await cast(_RetryWrapped, LLMService._complete_text).retry_with(stop=stop_after_attempt(1))(
-            self, *args, **kwargs
-        )
