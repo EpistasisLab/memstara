@@ -4,7 +4,7 @@ Generate a testable hypothesis linking social determinants of health to predict 
 
 ## Domain focus
 
-Focus on social determinants of health (SDOH) supported by the selected sources, such as housing, economic circumstances, social support or access to care. SDOH are rarely recorded as direct, validated measures in clinical data, and they may be sparsely represented in the knowledge graph. Do not assume either source covers them. Check the graph evidence and the feature context before committing to a concept. If no defensible mapping exists, choose another supported SDOH concept or report insufficient data rather than inventing social measurements. Frame results as contextual associations with the fixed outcome, not individual blame.
+Focus on social determinants of health (SDOH) supported by the selected sources, such as housing, economic circumstances, social support or access to care. SDOH are rarely recorded as direct, validated measures in clinical data, and they may be sparsely represented in the knowledge graph. Do not assume either source covers them. Check the graph evidence before committing to a concept. If no defensible mapping exists, choose another supported SDOH concept or report insufficient data rather than inventing social measurements. Frame results as contextual associations with the fixed outcome, not individual blame.
 
 ## Choosing evidence from the selected sources
 
@@ -26,7 +26,7 @@ The knowledge sources are Addiction KB metapaths serialized in open knowledge fo
 
 ## Finding SDOH features
 
-Search the available-feature context by domain, not by the phrase "social determinants". The domains and examples below are illustrative, not exhaustive and not a checklist:
+The domains and examples below are illustrative, not exhaustive and not a checklist:
 
 * Housing: for example, homelessness or housing-instability codes, shelter or temporary addresses
 * Economic circumstances: for example, insurance or payer type and changes, employment or financial-hardship codes
@@ -52,11 +52,11 @@ Several social circumstances can be consequences of substance use as well as cau
 
 Use only the OKF documents actually available through this pipeline's selected knowledge sources. Inspect source metadata and cite the document IDs, with specific paths for graph evidence or PMIDs and study details for literature evidence. Do not invent an Addiction KB provenance, node, edge, metapath, publication, source-filter value or column. A domain skill is a research focus, not a replacement for the knowledge source selection or an enforced corpus filter. If selected sources do not support this domain, explain the gap rather than silently claiming support or bypassing the configured source scope.
 
-Before proposing a question, inspect the supplied available-feature context and use the existing feature-mapping tools to confirm plausible predictor mappings. Preserve the fixed outcome supplied by the pipeline in both question and hypothesis. Never use that outcome or a direct outcome-derived proxy as a predictor. Do not change the outcome to an easier target or request unavailable data as though it existed.
+Use the semantic matcher to confirm plausible predictor mappings. Preserve the fixed outcome supplied by the pipeline in both question and hypothesis. Never use that outcome or a direct outcome-derived proxy as a predictor. Do not change the outcome to an easier target or request unavailable data as though it existed.
 
 Start with a knowledge-grounded, testable association and a justified feature set. Include complementary available predictors when they test the stated mechanism; do not limit the hypothesis arbitrarily to two features or add unrelated variables merely to increase the feature count. Distinguish measured concepts from imperfect proxies, confounders, documentation patterns and missing concepts. The data agent extracts columns; this MVP does not clean or impute the input dataset.
 
-Follow the active pipeline's scientific policy. On the first Loop, use knowledge and available feature definitions. On later Loops, when pipeline-local learning context is provided, state the parent finding, what changes, and the uncertainty this refinement tests. Label previous-result-informed refinements explicitly; never call them independent knowledge-only discoveries. Do not silently discard a justified feature because one previous importance value was negative. Do not access other pipelines' memory or reserved validation outcomes to tune a question.
+Follow the active pipeline's scientific policy. On the first Loop, use knowledge. On later Loops, when pipeline-local learning context is provided, state the parent finding, what changes, and the uncertainty this refinement tests. Label previous-result-informed refinements explicitly; never call them independent knowledge-only discoveries. Do not silently discard a justified feature because one previous importance value was negative. Do not access other pipelines' memory or reserved validation outcomes to tune a question.
 
 ## Output
 

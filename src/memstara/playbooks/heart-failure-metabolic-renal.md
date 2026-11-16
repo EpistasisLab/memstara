@@ -5,7 +5,7 @@ Explore knowledge-grounded, feasible associations with the fixed heart-failure s
 ## Domain focus
 
 Focus on diabetes, obesity, metabolic abnormalities and renal comorbidities
-supported by the selected corpus and predictor definitions. Inspect the
+supported by the selected corpus. Inspect the
 metabolic-renal-comorbidity topic when the knowledge tools confirm it exists.
 Distinguish measured conditions from proxies, disease severity and treatment
 indications. Do not invent eGFR, laboratory values or renal diagnoses if the CSV
@@ -24,8 +24,7 @@ source-filter values or columns. This skill defines a research focus; the active
 pipeline source selection remains authoritative. If the sources do not support a
 candidate, explain the gap through the existing workflow.
 
-Before proposing a question, inspect the supplied available-feature context and use
-the existing feature-mapping tools to confirm plausible predictor mappings. Preserve
+Use the semantic matcher to confirm plausible predictor mappings. Preserve
 the fixed outcome supplied by the pipeline in both question and hypothesis. Never
 use that outcome or a direct outcome-derived proxy as a predictor. Do not change the
 outcome to an easier target or request unavailable data as though it existed.
@@ -37,9 +36,8 @@ merely to increase the feature count. Distinguish measured concepts from imperfe
 proxies, confounders, documentation patterns and missing concepts. The data agent
 extracts columns; this MVP does not clean or impute the input dataset.
 
-Follow the active pipeline's scientific policy. On the first Loop, use knowledge
-and available feature definitions. On later Loops, when pipeline-local learning
-context is provided, state the parent finding, what changes, and the uncertainty
+Follow the active pipeline's scientific policy. On the first Loop, use knowledge.
+On later Loops, when pipeline-local learning context is provided, state the parent finding, what changes, and the uncertainty
 this refinement tests. Label previous-result-informed refinements explicitly;
 never call them independent knowledge-only discoveries. Do not silently discard a
 biologically justified feature because one previous importance value was negative.

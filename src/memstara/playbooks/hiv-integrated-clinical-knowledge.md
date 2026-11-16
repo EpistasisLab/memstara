@@ -1,7 +1,7 @@
 # HIV — Integrated Clinical and Knowledge Perspectives
 
 Develop a coherent, testable hypothesis for the fixed HIV outcome by combining
-outcome-focused clinical reasoning, the available predictor definitions and
+outcome-focused clinical reasoning and
 documented evidence across the selected OKF. Consider complementary perspectives
 before selecting a candidate; do not commit to a specialty in advance.
 
@@ -43,7 +43,7 @@ configured outcome, labels, exclusions and timing requirements. The prediction t
 or horizon may be unspecified; report that limitation and do not infer that a
 measurement predates ART initiation or that the study validates prospective prediction.
 
-Use only the supplied feature definitions and the OKF sources selected for this
+Use only the OKF sources selected for this
 pipeline. This is an integrated knowledge condition. It does not inherit the
 No Knowledge condition's prohibition on retrieval or its permission to submit empty
 source references. General knowledge guides candidate generation and interpretation;
@@ -67,11 +67,9 @@ sizes, independent replications or causal validation.
 ## Search and mapping procedure
 
 1. Identify the assigned question-writing or answering stage. Inspect the fixed
-   contract and available-feature context; during answering, begin with the assigned
-   question and dataset description. Preserve the controller's assigned work.
-2. Inspect the permitted predictor catalog and OKF scope using the available tools.
-   A preview is not the complete catalog. Use catalog lookup and concept matching
-   where needed, checking exact names, codes, definitions and missingness information.
+   contract; during answering, begin with the assigned question. Preserve the controller's assigned work.
+2. Inspect the OKF scope using the available tools. Use the semantic matcher
+   to verify concept-to-column mappings.
 3. Form a small shortlist of materially different candidate relationships. Include
    an outcome-focused clinical candidate and examine complementary domain perspectives
    when supported. Candidates may originate from clinical reasoning or a retrieved
@@ -103,7 +101,7 @@ stages. Do not change the CSV or relax any missing-value or evaluation checks.
 
 ## Selection, feedback and recovery
 
-Select predictors from permitted source evidence and feature definitions without
+Select predictors from permitted source evidence without
 inspecting target values, outcome cross-tabulations, model performance or reserved
 validation data. Do not copy historically successful feature sets from other
 pipelines. Use prior findings only when the driver explicitly supplies and permits

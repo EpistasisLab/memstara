@@ -35,7 +35,7 @@ The knowledge sources are AddictionKB metapaths serialized in open knowledge for
 
 ## Finding features
 
-Search the available-feature context by concept, not only by diagnosis name. The examples below are illustrative, not exhaustive and not a checklist.
+The examples below are illustrative, not exhaustive and not a checklist.
 
 Within the psychiatric domain, distinguish:
 
@@ -79,7 +79,7 @@ Frame results as associations with the fixed outcome, not as blame directed at p
 
 Use only the selected knowledge sources and cite the OKF documents and graph paths actually inspected. A graph connection is hypothesis-generating evidence, not proof of causality. If neither domain has adequate evidence or a defensible mapping to available predictors, report that limitation instead of inventing support.
 
-Inspect the available-feature context before proposing a question and verify exact predictor mappings with the provided tools. Preserve the pipeline's fixed HIV outcome; never substitute a psychiatric or substance-use endpoint for it. Exclude the outcome, outcome-derived proxies and information unavailable at prediction time. State whether the selected candidate came from the psychiatric domain, the substance-use domain, or a supported co-occurrence of the two.
+Verify exact predictor mappings using the semantic matcher. Preserve the pipeline's fixed HIV outcome; never substitute a psychiatric or substance-use endpoint for it. Exclude the outcome, outcome-derived proxies and information unavailable at prediction time. State whether the selected candidate came from the psychiatric domain, the substance-use domain, or a supported co-occurrence of the two.
 
 ## Output
 

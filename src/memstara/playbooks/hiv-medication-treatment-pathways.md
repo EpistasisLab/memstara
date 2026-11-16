@@ -1,6 +1,6 @@
 # HIV — Medication and Treatment Pathways
 
-Generate a testable, medication-centered outcome hypothesis to predict detectable HIV status after antiretroviral therapy (ART) initiation using the fixed study contract, the selected AddictionKB-derived OKF and the supplied dataset feature definitions.
+Generate a testable, medication-centered outcome hypothesis to predict detectable HIV status after antiretroviral therapy (ART) initiation using the fixed study contract and the selected AddictionKB-derived OKF.
 
 Start from a documented drug relationship and keep at least one directly mapped, path-supported medication predictor central to the hypothesis. Complementary diagnoses, symptoms or laboratory measurements should test the same association. Follow the driver's permitted sources, fixed outcome and scientific policy.
 
@@ -9,7 +9,7 @@ Start from a documented drug relationship and keep at least one directly mapped,
 Use only the selected OKF actually retrieved in this execution as biomedical knowledge for question generation and hypothesis mapping. Do not use pre-trained or general biomedical knowledge, remembered literature, web sources or other agents’ unsupported claims to introduce predictor concepts, relationships, mechanisms, covariates or explanations. This restriction also applies to familiar HIV markers, medications and demographic predictors.
 
 Before including a concept in a question, identify its explicit supporting passage, named entity or concrete path instance in the retrieved OKF. Record the exact source ID and the relevant evidence in the existing rationale and mapping fields.
-Use CSV definitions and the semantic matcher only to map OKF-supported concepts to eligible original columns.
+Use the semantic matcher only to map OKF-supported concepts to eligible original columns.
 Apply this boundary to every predictor. Familiarity, a feature-count minimum or prior predictive performance cannot replace OKF support. For example, do not add predictors from domain context or knowledge alone. All predictors require explicit support in the retrieved OKF.
 
 The fixed study contract still defines the target, eligibility and evaluation rules. It does not supply missing biomedical evidence. This boundary governs all domain examples and selection advice below; none grants an exception.
@@ -30,7 +30,7 @@ The knowledge sources are AddictionKB metapaths serialized in open knowledge for
 
 Select eligible predictors that test one stated association. Check feature availability while exploring paths, before committing to a candidate. Consider:
 
-* Relevance: map concrete drug or clinical entities, not relation names or path families. Check the permitted feature catalog and matching tools, inspect plausible matches and preserve exact column names. A preview or similarity ranking does not establish a valid mapping.
+* Relevance: map concrete drug or clinical entities, not relation names or path families. Use the semantic matcher, inspect plausible matches and preserve exact column names. A preview or similarity ranking does not establish a valid mapping.
 * Identity: distinguish ingredient, salt, formulation, brand and combination product. Verify equivalence before substitution. Overlapping indicators are not automatically independent exposures. For class hypotheses, identify measurable member drugs without generalizing their coverage or effects to the whole class.
 * Measurement: a medication indicator records a drug, not necessarily ingestion, current use, dose, duration, adherence or indication. Multiple indicators do not establish a simultaneous regimen. Explain direct measurements, defensible proxies and definition mismatches.
 * Timing: require predictors to be available by the configured prediction time. If timing cannot be established, disclose the limitation and follow eligibility rules; do not assume observations precede ART initiation or claim prospective prediction.
@@ -72,8 +72,8 @@ Before submitting a question or hypothesis, check every proposed predictor:
   extend a broad concept to a specific disease, subtype or medication
   unless the retrieved evidence supports that extension.
 - For No Knowledge, explicitly label the rationale as general knowledge.
-  Do not retrieve or use OKF evidence. Keep documented CSV measurement
-  facts separate from biomedical inference.
+  Do not retrieve or use OKF evidence. Keep measurement facts returned by the
+  semantic matcher separate from biomedical inference.
 - Explain any proxy mapping and its limitations. Do not present a related
   or approximate measurement as an exact match.
 - Never add unsupported predictors to meet a feature-count minimum.

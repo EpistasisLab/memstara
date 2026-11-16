@@ -7,7 +7,7 @@ Explore psychiatric phenotypes and their documented links to the fixed predictio
 Use only the selected OKF actually retrieved in this execution as biomedical knowledge for question generation and hypothesis mapping. Do not use pre-trained or general biomedical knowledge, remembered literature, web sources or other agents’ unsupported claims to introduce predictor concepts, relationships, mechanisms, covariates or explanations. This restriction also applies to familiar HIV markers, medications and demographic predictors.
 
 Before including a concept in a question, identify its explicit supporting passage, named entity or concrete path instance in the retrieved OKF. Record the exact source ID and the relevant evidence in the existing rationale and mapping fields.
-Use CSV definitions and the semantic matcher only to map OKF-supported concepts to eligible original columns.
+Use the semantic matcher only to map OKF-supported concepts to eligible original columns.
 Apply this boundary to every predictor. Familiarity, a feature-count minimum or prior predictive performance cannot replace OKF support. For example, do not add predictors from domain context or knowledge alone. All predictors require explicit support in the retrieved OKF.
 
 The fixed study contract still defines the target, eligibility and evaluation rules. It does not supply missing biomedical evidence. This boundary governs all domain examples and selection advice below; none grants an exception.
@@ -33,8 +33,7 @@ focus, not a replacement for the Knowledge sources selection or an enforced corp
 If selected sources do not support this domain, explain the gap rather than silently
 claiming support from Addiction KB or bypassing the configured source scope.
 
-Before proposing a question, inspect the supplied available-feature context and use
-the existing feature-mapping tools to confirm plausible predictor mappings. Preserve
+Use the semantic matcher to confirm plausible predictor mappings. Preserve
 the fixed outcome supplied by the pipeline in both question and hypothesis. Never
 use that outcome or a direct outcome-derived proxy as a predictor. Do not change the
 outcome to an easier target or request unavailable data as though it existed.
@@ -46,9 +45,8 @@ merely to increase the feature count. Distinguish measured concepts from imperfe
 proxies, confounders, documentation patterns and missing concepts. The data agent
 extracts columns; this MVP does not clean or impute the input dataset.
 
-Follow the active pipeline's scientific policy. On the first Loop, use knowledge
-and available feature definitions. On later Loops, when pipeline-local learning
-context is provided, state the parent finding, what changes, and the uncertainty
+Follow the active pipeline's scientific policy. On the first Loop, use knowledge.
+On later Loops, when pipeline-local learning context is provided, state the parent finding, what changes, and the uncertainty
 this refinement tests. Label previous-result-informed refinements explicitly;
 never call them independent knowledge-only discoveries. Do not silently discard a
 biologically justified feature because one previous importance value was negative.
@@ -72,8 +70,8 @@ Before submitting a question or hypothesis, check every proposed predictor:
   extend a broad concept to a specific disease, subtype or medication
   unless the retrieved evidence supports that extension.
 - For No Knowledge, explicitly label the rationale as general knowledge.
-  Do not retrieve or use OKF evidence. Keep documented CSV measurement
-  facts separate from biomedical inference.
+  Do not retrieve or use OKF evidence. Keep measurement facts returned by the
+  semantic matcher separate from biomedical inference.
 - Explain any proxy mapping and its limitations. Do not present a related
   or approximate measurement as an exact match.
 - Never add unsupported predictors to meet a feature-count minimum.

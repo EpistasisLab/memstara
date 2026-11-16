@@ -7,7 +7,7 @@ Search the entire OKF knowledge scope available to this HIV pipeline without cho
 Use only the selected OKF actually retrieved in this execution as biomedical knowledge for question generation and hypothesis mapping. Do not use pre-trained or general biomedical knowledge, remembered literature, web sources or other agents’ unsupported claims to introduce predictor concepts, relationships, mechanisms, covariates or explanations. This restriction also applies to familiar HIV markers, medications and demographic predictors.
 
 Before including a concept in a question, identify its explicit supporting passage, named entity or concrete path instance in the retrieved OKF. Record the exact source ID and the relevant evidence in the existing rationale and mapping fields.
-Use CSV definitions and the semantic matcher only to map OKF-supported concepts to eligible original columns.
+Use the semantic matcher only to map OKF-supported concepts to eligible original columns.
 Apply this boundary to every predictor. Familiarity, a feature-count minimum or prior predictive performance cannot replace OKF support. For example, do not add predictors from domain context or knowledge alone. All predictors require explicit support in the retrieved OKF.
 
 The fixed study contract still defines the target, eligibility and evaluation rules. It does not supply missing biomedical evidence. This boundary governs all domain examples and selection advice below; none grants an exception.
@@ -28,7 +28,7 @@ The knowledge sources are AddictionKB metapaths serialized in open knowledge for
 1. Map the scope. Inspect the available OKF categories, metadata, supported filters, node and edge types, and metapath patterns before retrieving candidates.
 2. Retrieve broadly. Start with HIV-and-outcome retrieval without a specialty filter.
 3. Sample across distinct regions of the graph. A region can be defined by, for example, category, metapath pattern, or the type of intermediate node (gene or pathway, drug, comorbidity, behavior, social or clinical-code concept). Examine candidates from several distinct regions before narrowing.
-4. Check feature availability while sampling. Note regions with no measurable features in the available-feature context and set them aside early, rather than discovering this after a candidate is chosen. Also search the OKF for concepts represented by eligible CSV predictors; feature availability alone is not evidence of relevance to the outcome.
+4. Use the semantic matcher to check concept-to-column mappings; feature availability alone is not evidence of relevance to the outcome.
 5. Build a shortlist of materially different candidates. Candidates differ materially when they propose different mechanisms or intermediates, not when they rephrase the same path.
 6. Select the strongest answerable candidate using the criteria below.
 
@@ -52,12 +52,12 @@ Compare shortlisted candidates on:
 * Feature availability and how directly features measure the concept
 * Temporality: follow the supplied study contract. If timing is unspecified and exploratory classification is permitted, report the uncertainty without claiming prospective or post-ART prediction. If verified baseline timing is required, missing timing remains an eligibility barrier.
 * Redundancy with other candidates and predictors documented in the retrieved OKF
-* Leakage: assess the actual CSV predictor's definition, derivation and documented timing; exclude the target, target-derived proxies and known post-outcome information. An HIV-related node in a graph path alone does not establish predictor leakage or temporal eligibility.
+* Leakage: exclude the target, target-derived proxies and known post-outcome information. An HIV-related node in a graph path alone does not establish predictor leakage or temporal eligibility.
 * Informativeness: what the experiment would teach if the association holds or fails
 
 ## Output
 
-Verify exact predictor mappings against the available-feature context. Preserve the fixed HIV outcome and prediction time, and exclude the outcome, outcome-derived proxies and unavailable or post-outcome information. Use the existing question and hypothesis schemas and state:
+Verify exact predictor mappings using the semantic matcher. Preserve the fixed HIV outcome and prediction time, and exclude the outcome, outcome-derived proxies and unavailable or post-outcome information. Use the existing question and hypothesis schemas and state:
 
 * Search coverage: categories, metapath patterns and regions examined, and regions set aside with the reason
 * The shortlist and why the selected candidate was preferred over materially different alternatives
@@ -81,8 +81,8 @@ Before submitting a question or hypothesis, check every proposed predictor:
   extend a broad concept to a specific disease, subtype or medication
   unless the retrieved evidence supports that extension.
 - For No Knowledge, explicitly label the rationale as general knowledge.
-  Do not retrieve or use OKF evidence. Keep documented CSV measurement
-  facts separate from biomedical inference.
+  Do not retrieve or use OKF evidence. Keep measurement facts returned by the
+  semantic matcher separate from biomedical inference.
 - Explain any proxy mapping and its limitations. Do not present a related
   or approximate measurement as an exact match.
 - Never add unsupported predictors to meet a feature-count minimum.

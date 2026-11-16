@@ -6,7 +6,7 @@ Frailty is a multidimensional clinical construct, not a synonym for age, disabil
 
 ## Finding frailty components
 
-Search the available-feature context by domain, not by the word "frailty". The domains and examples below are illustrative, not exhaustive and not a checklist:
+The domains and examples below are illustrative, not exhaustive and not a checklist:
 
 * Nutrition and body composition: for example, unintentional weight loss, low body mass, low serum protein markers, malnutrition or wasting diagnoses
 * Physical function and mobility: for example, falls, gait or mobility diagnoses, use of mobility aids, rehabilitation referrals
@@ -46,7 +46,7 @@ Inspect the selected knowledge sources for HIV-relevant frailty evidence, includ
 
 ## Output
 
-Verify exact predictor mappings against the available-feature context before proposing the question. If the dataset cannot support either a multi-domain proxy or a defensible component-level hypothesis, report insufficient measurement rather than fabricating one. Use the existing question and hypothesis schemas and state:
+Verify exact predictor mappings using the semantic matcher. If the dataset cannot support either a multi-domain proxy or a defensible component-level hypothesis, report insufficient measurement rather than fabricating one. Use the existing question and hypothesis schemas and state:
 
 * The proposed association
 * Each component feature and the domain it represents

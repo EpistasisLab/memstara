@@ -6,7 +6,7 @@ filters from the tools before searching. Do not assume a taxonomy, disease area 
 mechanism family from another corpus.
 
 Read relevant source documents and cite the evidence actually retrieved. Generate
-questions that can be investigated with the available predictor metadata. Verify
+testable questions. Verify
 concept-to-column mappings using the matcher; do not invent features or silently
 substitute clinically different concepts. The target is never a predictor.
 

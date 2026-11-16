@@ -1,7 +1,7 @@
 # HIV — Model Knowledge with Graph Augmentation
 
 Develop a testable hypothesis for the fixed HIV outcome in two phases: first form
-a coherent predictor set using general biomedical knowledge and CSV definitions;
+a coherent predictor set using general biomedical knowledge;
 then search the entire selected OKF for complementary, measurable information.
 Preserve the original candidate as a comparison and justify each proposed addition.
 
@@ -31,8 +31,7 @@ one task and one held-out split per Loop. The normal CSV and selected OKF scopes
 remain authoritative. The driver rejects conflicting fixed baselines or zero-fold
 ML overrides before execution; training selection requires at least two CV folds.
 
-The driver runs an isolated baseline agent with only catalog lookup and
-`freeze_hybrid_candidate`, saves the immutable candidate and checksum, and then
+The driver runs an isolated baseline agent using `freeze_hybrid_candidate`, saves the immutable candidate and checksum, and then
 opens the graph-enabled proposal phase. The server derives baseline/addition
 provenance from that record and validates mappings at proposal and task creation.
 Use the driver-provided phase and schema; do not bypass validation or label this
@@ -42,7 +41,7 @@ a new execution rather than a change to its recorded instructions.
 ## Domain focus
 
 Keep the configured outcome central. General biomedical knowledge can motivate
-predictors directly from their available definitions; graph evidence can propose
+predictor concepts; graph evidence can propose
 additional concepts, clarify mechanisms or expose limitations. Consider all
 permitted graph regions without requiring a psychiatric, substance-use, medication
 or other specialty in advance.
@@ -60,13 +59,11 @@ the initial candidate is not isolated and request a fresh phase from the driver.
 
 ### Using your own knowledge
 
-Follow the original No Knowledge perspective when interpreting CSV definitions:
+Follow the original No Knowledge perspective:
 
 * Use general biomedical and clinical knowledge to assess relevance and propose
   a plausible mechanism, and label that reasoning as general knowledge.
 * Do not cite specific papers, authors, DOIs, datasets or statistics in this phase.
-* Distinguish what the feature definition states from what you infer it represents
-  clinically. State uncertainty rather than treating an inference as a measurement.
 * State whether the association is generally well established for the fixed outcome
   or tests something less established; disclose uncertainty about that distinction.
 
@@ -80,8 +77,7 @@ do not impose an arbitrary small set or add unrelated variables to increase its 
 If metadata cannot establish temporal eligibility, disclose that uncertainty and
 follow the driver's timing policy instead of certifying the feature as pre-outcome.
 
-1. Read the fixed study contract and supplied CSV predictor definitions. Use only
-   the driver-permitted catalog tools; a preview is not the full catalog.
+1. Read the fixed study contract.
 2. Identify an eligible predictor set for one outcome-relevant association. Explain
    the meaning, role, definition uncertainty and direct-measure or proxy status of
    every predictor. Include the predictors needed for that association within the
@@ -101,8 +97,7 @@ tested, and label the candidate as a result-informed follow-up. Graph-informed
 feedback cannot be used while claiming an isolated model-knowledge candidate.
 
 Exclude the target, direct outcome-derived proxies, identifiers, known post-outcome
-information and unavailable measurements. If the definitions do not permit a valid
-candidate, report the limitation. A basic candidate created here does not reproduce
+information and unavailable measurements. A basic candidate created here does not reproduce
 the earlier No Knowledge model's measured score.
 
 ## Phase 2: Whole-graph augmentation
@@ -115,8 +110,7 @@ does not retrospectively turn its original selection into graph-grounded discove
    the fixed outcome and the frozen concepts. Examine materially different graph
    regions when available; do not stop at the first familiar connection.
 2. Read concrete instances and evidence. Seek a complementary measurement, treatment
-   context, comorbidity, manifestation or other concept represented in the permitted
-   CSV catalog. Explain what it could contribute beyond the frozen candidate.
+   context, comorbidity, manifestation or other concept. Explain what it could contribute beyond the frozen candidate.
 3. Check exact mappings while searching. Distinguish an existing measurement from a
    weak proxy or unavailable concept. A semantic match is not clinical equivalence;
    do not complete an unsupported path with an invented measurement or relationship.
@@ -136,8 +130,7 @@ and seek a driver-defined comparison rather than changing the baseline.
 
 Keep provenance explicit for every predictor:
 
-* General-knowledge predictors retain their original CSV definitions and clinical
-  rationale without a fabricated graph source. Empty source references are allowed
+* General-knowledge predictors retain their original clinical rationale without a fabricated graph source. Empty source references are allowed
   only when the hybrid driver explicitly permits them for this predictor group.
 * Graph additions cite the actual selected sources and concrete paths read, and
   explain their mapping and incremental scientific rationale.
