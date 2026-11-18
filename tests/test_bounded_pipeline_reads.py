@@ -72,3 +72,49 @@ def test_write_timeout_is_never_replayed(transport):
     with pytest.raises(TimeoutError):
         asyncio.run(board.call_board_tool(None, 'submit_result', {'task_id': 12}))
     assert transport.await_count == 1
+
+
+def test_final_board_uses_status_projection_and_preserves_full_archive(tmp_path, monkeypatch):
+    from contextlib import asynccontextmanager
+    from memstara.pipeline import final_board
+
+    calls = []
+    rows = [{"trial": i, "task_id": i + 1, "status": "done" if i < 79 else "failed",
+             "error": "", "evaluation": json.dumps({"evidence": "x" * 4096})} for i in range(80)]
+
+    @asynccontextmanager
+    async def cursor(tag, detailed):
+        assert tag == "run"
+        calls.append(detailed)
+        async def records():
+            for row in rows:
+                yield row if detailed else {key: row[key] for key in ("trial", "status", "error")}
+        yield records()
+
+    monkeypatch.setattr(final_board, "task_cursor", cursor)
+    summary = asyncio.run(final_board.report_tasks("run", tmp_path, detailed=False))
+    assert len(summary) == 80 and set(summary[-1]) == {"trial", "status", "error"}
+    detailed = asyncio.run(final_board.report_tasks("run", tmp_path, detailed=True))
+    assert asyncio.run(final_board.archive_board("run", tmp_path)) == (80, [80])
+    assert json.loads((tmp_path / "board.json").read_text()) == {"count": 80, "tasks": detailed}
+    assert calls == [False, True, True]
+
+
+def test_interrupted_board_archive_preserves_previous_snapshot(tmp_path, monkeypatch):
+    from contextlib import asynccontextmanager
+    from memstara.pipeline import final_board
+
+    @asynccontextmanager
+    async def cursor(tag, detailed):
+        async def records():
+            yield {"trial": 1, "task_id": 1, "status": "done"}
+            raise RuntimeError("read interrupted")
+        yield records()
+
+    monkeypatch.setattr(final_board, "task_cursor", cursor)
+    previous = tmp_path / "board.json"
+    previous.write_text('{"count":0,"tasks":[]}')
+    with pytest.raises(RuntimeError, match="read interrupted"):
+        asyncio.run(final_board.archive_board("run", tmp_path))
+    assert previous.read_text() == '{"count":0,"tasks":[]}'
+    assert not list(tmp_path.glob(".board-*"))

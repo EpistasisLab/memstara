@@ -8,6 +8,7 @@ import json
 import os
 import re
 from typing import Any
+from memstara.board_records import BOARD_DETAIL_COLUMNS, decode_board_row
 from memstara.combinations import task_books
 from memstara.path_reporting import task_provenance
 from memstara.pipeline.question_contract import QuestionProposal, FeatureMapping
@@ -1197,29 +1198,11 @@ async def read_board(
                 )
             else:
                 rows = await conn.fetch(
-                    """
-                SELECT task_id, run_tag, trial, perspective, status, task_type,
-                       hypothesis, columns, okf_concept_ids, match_trace, question_id,
-                       subset_path, y_column, columns_used, columns_missing,
-                       -- Who is holding it. This is the only window a person has onto
-                       -- the board, so a status of 'in_progress' with no name beside it
-                       -- says "somebody is working on this" without saying who — which
-                       -- is the question worth asking the moment there are two workers
-                       -- of one type. A plain TEXT column, so it needs no unpacking
-                       -- below.
-                       claimed_by,
-                       auc, feature_importance,
-                       -- Which engine produced those importances. '' means it was not
-                       -- recorded, which is a different claim from any engine name and
-                       -- is what every row written before 2026-09-08 says.
-                       model,
-                       interpretation, attempts, error, evaluation
-                FROM memstara_blackboard
-                WHERE ($1 = '' OR run_tag = $1)
-                  AND ($2::integer IS NULL OR trial >= $2)
-                  AND ($3::integer IS NULL OR trial < $3)
-                ORDER BY trial, task_id
-                """,
+                    f"""SELECT {BOARD_DETAIL_COLUMNS} FROM memstara_blackboard
+                        WHERE ($1 = '' OR run_tag = $1)
+                          AND ($2::integer IS NULL OR trial >= $2)
+                          AND ($3::integer IS NULL OR trial < $3)
+                        ORDER BY trial, task_id""",
                     run_tag,
                     trial_start,
                     trial_end,
@@ -1229,24 +1212,7 @@ async def read_board(
     except Exception as e:  # noqa: BLE001
         return json.dumps({"error": "Board storage read unavailable", "error_type": type(e).__name__})
 
-    tasks = []
-    for r in rows:
-        d = dict(r)
-        # Every JSONB column selected above has to be listed here too. A column added
-        # to the SELECT and forgotten here comes back as a string holding JSON, and the
-        # caller has to parse it a second time to notice.
-        for k in (
-            "columns",
-            "okf_concept_ids",
-            "match_trace",
-            "columns_used",
-            "columns_missing",
-            "feature_importance",
-            "evaluation",
-        ):
-            if k in d:
-                d[k] = json.loads(d[k]) if isinstance(d[k], str) else d[k] or ([] if k != "feature_importance" else {})
-        tasks.append(d)
+    tasks = [decode_board_row(row) for row in rows]
     return json.dumps({"count": len(tasks), "tasks": tasks}, ensure_ascii=False, default=str)
 
 

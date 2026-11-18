@@ -2878,19 +2878,22 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             if missing_trials
             else ""
         )
-        report_state = await board_state(registry, args.run_tag)
+        from memstara.pipeline.final_board import report_tasks, archive_board
         final_validation = None
         two_way_evaluation = False
         config_path = run_dir / "config.json"
+        validate_reserve = False
         if config_path.is_file() and not args.report_only:
             from memstara.final_validation import run as run_final_validation
             from memstara.evaluation import active_plan
 
             frozen_config = active_plan() or json.loads(config_path.read_text())
             two_way_evaluation = frozen_config.get("partition_policy") == "two_way_stratified_v1"
-            if not two_way_evaluation:
-                final_validation = run_final_validation(run_dir, frozen_config, report_state["tasks"])
-                note("final independent validation: " + str(final_validation.get("status", "unknown")))
+            validate_reserve = not two_way_evaluation
+        tasks = await report_tasks(args.run_tag, run_dir, detailed=validate_reserve)
+        if validate_reserve:
+            final_validation = run_final_validation(run_dir, frozen_config, tasks)
+            note("final independent validation: " + str(final_validation.get("status", "unknown")))
         validation_note = (
             " Two-way train/test policy: report each task's saved test metrics. There is no independent "
             "validation reserve and no final refit. Do not describe these test results as independent "
@@ -2904,9 +2907,10 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         )
         incomplete = [
             {"trial": t["trial"], "status": t["status"], "error": t.get("error", "")}
-            for t in report_state["tasks"]
+            for t in tasks
             if t["status"] != "done"
         ]
+        del tasks
         text, report_entry = await checkpoint.phase(
             "final_report",
             lambda: call_report(
@@ -2942,23 +2946,20 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
 
         # The last state of the board is saved whole as well. It is what a later retrace
         # reads.
-        final = await board_state(registry, args.run_tag)
-        (run_dir / "board.json").write_text(json.dumps(final, ensure_ascii=False, indent=2), encoding="utf-8")
-        run_ids = [t.get("task_id") for t in final["tasks"]]
+        task_count, unfinished = await archive_board(args.run_tag, run_dir)
         print(f"\n{'=' * 68}\n{text}\n{'=' * 68}")
         print(f"\nrun directory: {run_dir}")
         report_file = "report.md" if report_ok else "report_status.json (failed)"
-        print(f"  {report_file} · board.json ({len(run_ids)} tasks) · prompts.json")
+        print(f"  {report_file} · board.json ({task_count} tasks) · prompts.json")
         if log_path:
             print(f"  {log_path.name}")
         if not report_ok:
             note("Report failed; see report_status.json. Completed analysis results are preserved.")
-        unfinished = [t["task_id"] for t in final["tasks"] if t["status"] != "done"]
         validation_ok = final_validation is None or final_validation.get("status") == "completed"
         successful_analyses = (
             report_ok
             and validation_ok
-            and bool(final["tasks"])
+            and task_count > 0
             and not unfinished
             and not missing_trials
             and not (summary or {}).get("blocked", 0)
