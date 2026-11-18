@@ -380,8 +380,8 @@ def predictor_column_error(columns, plan):
             prefix = "__".join(parts[:2]) + "__"
             suggestions[column] = sorted(c for c in allowed if c.startswith(prefix))
     return {
-        "error": "Unknown predictor column names. Copy exact names from match_concepts or "
-        "describe_dataset; do not rewrite their labels. Correct columns AND feature_mapping "
+        "error": "Unknown predictor column names. Copy exact names from the matcher results; "
+        "do not rewrite their labels. Correct columns AND feature_mapping "
         "and resubmit create_task. No task was created.",
         "code": "unknown_predictor_columns",
         "unknown_columns": unknown,

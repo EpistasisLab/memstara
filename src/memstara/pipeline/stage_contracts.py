@@ -40,7 +40,7 @@ STAGES = (
     StageContract("hypothesis", "Hypothesis / feature mapping", "board/hypothesis", "hypothesis",
                   ("assigned question", "permitted OKF", "eligible CSV catalog", "selection rules"),
                   "Saved task with original CSV predictors and mapping rationales",
-                  frozenset({"okf_list_domains", "okf_search", "okf_read", "describe_dataset",
+                  frozenset({"okf_list_domains", "okf_search", "okf_read",
                              "match_concepts", "match_concept", "claim_question", "create_task"}),
                   frozenset({"okf", "memstara-data", "memstara-blackboard", "semantic-matcher"}),
                   "question_contract.validate_mapping; feature_selection.validate; evidence_review.final_review",

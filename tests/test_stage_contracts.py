@@ -17,6 +17,8 @@ def test_recorded_stage_names_resolve_without_renaming(stage,key):
 
 def test_worker_compatibility_and_readable_inventory():
     assert set(core.BOARD_TOOLS) == {'hypothesis','data','ml','interpreter','report'}
+    assert "describe_dataset" not in core.BOARD_TOOLS["hypothesis"]
+    assert "describe_dataset" in core.BOARD_TOOLS["data"]
     for key in contracts.WORKER_KEYS:
         assert core.BOARD_TOOLS[key] == contracts.CONTRACTS[key].tools
         assert core.BOARD_SERVERS[key] == contracts.CONTRACTS[key].servers

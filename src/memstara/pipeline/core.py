@@ -416,7 +416,7 @@ def tools_for(
     *servers* narrows by server; *only* narrows further to named tools within them.
 
     Server granularity alone is not enough, and the gap showed up in a real run: the
-    hypothesis agent needs `describe_dataset` to learn which columns exist, but that
+    hypothesis agent once used `describe_dataset` to learn which columns existed, but that
     tool ships in the same server as `slice_columns`, so it was handed the cutter too —
     and called it once per trial, three times over a three-trial run. Cutting the
     dataset is the data stage's job. The point of separating the stages is that the
@@ -604,7 +604,6 @@ async def run_one_trial(trial: int, cfg: TrialConfig) -> TodoRow:
         cfg.registry,
         hyp_servers,
         only={
-            "describe_dataset",
             "okf_list_domains",
             "okf_search",
             "okf_read",
