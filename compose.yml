@@ -150,6 +150,11 @@ services:
     restart: unless-stopped
     stop_grace_period: 60s
 
+  pr-evidence:
+    <<: *runtime
+    command: ["python", "/app/deployment/backfill-pr-evidence.py", "--watch", "--interval", "60"]
+    restart: unless-stopped
+
   api:
     build:
       context: viewer
@@ -172,6 +177,12 @@ services:
           create_host_path: false
         source: ${HF_HOME:-./outputs/huggingface}
         target: /root/.cache/huggingface
+        read_only: true
+      - type: bind
+        bind:
+          create_host_path: false
+        source: ${MEMSTARA_OUTPUT_DIR:-./outputs}
+        target: /outputs
         read_only: true
       - universe-cache:/tmp/memstara-universe
     depends_on:

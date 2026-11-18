@@ -16,7 +16,7 @@ The domains and examples below are illustrative, not exhaustive and not a checkl
 * Dependency and social vulnerability: for example, care-dependency codes, home health services, unstable housing
 * HIV-related contributors to reserve: for example, immune status, viral control, coinfections, duration of infection or treatment
 
-Map each candidate feature to a domain and record its exact name and definition. Treat a recorded code or abnormal value as evidence of a deficit. Treat the absence of a record as missing, not as absence of the deficit, unless the feature definition supports that interpretation.
+Map each candidate feature to a domain using semantic matcher results and record its returned name and measurement description. Treat a recorded code or abnormal value as evidence of a deficit. Treat the absence of a record as missing, not as absence of the deficit, unless the measurement description returned by the matcher supports that interpretation.
 
 If a validated frailty measure does exist, use the components to suggest features/hypotheses.
 

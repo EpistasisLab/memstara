@@ -15,14 +15,24 @@ _context: ContextVar[dict | None] = ContextVar("question_regeneration", default=
 
 # Rotate the diagnostic task, not the target, data or scientific validation rules.
 REPAIR_FOCUS = (
-    "Reassess actual predictor definitions and recorded timing; a clinical topic alone does not establish leakage.",
-    "Try a materially different candidate using the permitted knowledge and available measurements, "
+    "Reassess the permitted evidence and study timing contract; a clinical topic alone does not establish leakage.",
+    "Try a materially different candidate using the permitted knowledge, "
     "not a reworded refusal.",
     "Separate the permitted evidence, the proposed inference and the exact measurement; "
     "explain rather than invent their connection.",
-    "Check concrete validator feedback and the complete allowed predictor catalog "
+    "Check concrete validator feedback and the permitted knowledge evidence "
     "before concluding that no candidate is feasible.",
 )
+
+
+def generation_attempt():
+    """Operational identity only: no prior response, CSV or validation feedback.
+
+    Stable within a persisted round on restart; different after an empty round.
+    This keeps completed-agent receipts from satisfying a new generation attempt.
+    """
+    context = _context.get()
+    return context["attempt"] if context is not None else None
 
 
 def writer_feedback(writer):
@@ -59,7 +69,20 @@ def writer_feedback(writer):
     )
 
 
-def remember_writer(writer, response):
+def record_bank_read(submission_attempt, returned_count, eligible_ids):
+    """Record verification outcomes without sending them back to the model."""
+    context = _context.get()
+    if context is None:
+        return
+    from memstara.pipeline.continuation_review import record
+
+    record(context['folder'].parent.parent, context['identity'], 'question_bank_checked',
+           generation_attempt=context['attempt'], submission_attempt=submission_attempt,
+           returned_count=returned_count, eligible_question_ids=eligible_ids,
+           decision='use_saved_question' if eligible_ids else 'no_eligible_saved_question')
+
+
+def remember_writer(writer, response, call=None):
     context = _context.get()
     if context is None:
         return
@@ -68,6 +91,7 @@ def remember_writer(writer, response):
     from memstara.pipeline.continuation_review import record
     record(context["folder"].parent.parent, {**context["identity"], "writer": writer},
            "question_writer_returned", attempt=context["attempt"], agent_declared_response=response,
+           agent_run_id=(call or {}).get('run_id'), actual_tools=(call or {}).get('actual_tools'),
            notice="Agent explanation; authoritative prompts and tools remain in invocation receipts")
     path = context["folder"] / (hashlib.sha256(writer.encode()).hexdigest() + ".json")
     atomic_json(
@@ -98,7 +122,8 @@ async def retry_delay(attempt):
     await asyncio.sleep(min(attempt, 5))
 
 
-async def until_saved(operation, *, root, wave, run_tag, config_hash, wait=None, max_attempts=None, pause_repeated=False):
+async def until_saved(operation, *, root, wave, run_tag, config_hash, wait=None,
+                      max_attempts=None, pause_repeated=False):
     """Keep the question checkpoint active; never advance the schedule on an empty bank."""
     from memstara.pipeline.exploration import record_round, write_progress
 
@@ -116,6 +141,10 @@ async def until_saved(operation, *, root, wave, run_tag, config_hash, wait=None,
         if wait is not None:
             await wait()
         attempt = state["attempt"]
+        if pause_repeated:
+            from memstara.pipeline.repair_pause import review_if_due
+            await review_if_due(root, identity, state, state_path, kind='empty_question_rounds',
+                                count=attempt - 1, wait=wait)
         from memstara.pipeline.continuation_review import record
         if max_attempts is not None and attempt > max_attempts:
             atomic_json(state_path, {**state, "status": "needs_review"})

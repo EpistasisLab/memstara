@@ -105,7 +105,9 @@ def test_control_create_task_rejects_path_evidence_before_db(monkeypatch):
 
 def test_actual_agent_execution_receives_only_control_tools_and_no_corpus_metadata(monkeypatch):
     from memstara.pipeline import board
+    from memstara.pipeline.question_isolation import VERSION as QUESTION_VERSION
     p = plan()
+    p['question_input_policy'] = QUESTION_VERSION
     monkeypatch.setattr("memstara.evaluation.active_plan", lambda: p)
     monkeypatch.setattr(board, "require_ownership", lambda: None)
     monkeypatch.setattr(board, "_TRACE_DIR", None)
@@ -129,4 +131,5 @@ def test_actual_agent_execution_receives_only_control_tools_and_no_corpus_metada
     assert entry["allowed_tools"] == ["propose_questions"] and entry["knowledge_condition"] == "no_okf"
     assert [t["tool_name"] for t in execute.call_args.kwargs["available_tools"]] == ["propose_questions"]
     assert "Use only the selected corpus" not in create.call_args.kwargs["user_input"]
-    assert "No OKF corpus is attached" in create.call_args.kwargs["user_input"]
+    assert entry['dataset_access'] == 'none'
+    assert entry['question_input_policy'] == QUESTION_VERSION

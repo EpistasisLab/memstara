@@ -138,6 +138,8 @@ async def create_task(
         feature_mapping: For each selected column, supply concept (exact assigned predictor),
             column, source_id (one of okf_concept_ids), and clinical rationale.
             Every assigned concept and selected column must be covered for new runs.
+            With selection_search_policy, also copy retrieval_id and matcher_query
+            from the matcher result; rationale explains selection and alternative choices.
         path_uses: Actual paths used, each with source_id, path_id and rationale.
             Copy IDs from okf_read knowledge_provenance.paths. Never invent IDs.
             Optional for literature, random or no-knowledge workflows.
@@ -166,6 +168,10 @@ async def create_task(
     from memstara.evaluation import active_plan
 
     snapshot = active_plan()
+    from memstara.pipeline.mapping_feedback import reject as mapping_rejection
+
+    def reject_mapping(response):
+        return mapping_rejection(snapshot, trial, question_id, response)
     if snapshot and (y_column != snapshot["y_column"] or run_tag != snapshot["run_tag"]):
         return json.dumps({"error": "Task target or run differs from the immutable run configuration"})
     if isinstance(columns, list) and (
@@ -195,7 +201,7 @@ async def create_task(
         if (snapshot or {}).get("no_knowledge_condition") and (ids or path_uses):
             raise ValueError("No-knowledge tasks must not contain source IDs or knowledge paths")
     except ValueError as exc:
-        return json.dumps({"error": str(exc), "code": "invalid_feature_selection"})
+        return reject_mapping({"error": str(exc), "code": "invalid_feature_selection"})
     from memstara.pipeline.critic import review
 
     try:
@@ -208,7 +214,7 @@ async def create_task(
 
     column_error = predictor_column_error(cols, snapshot)
     if column_error:
-        return json.dumps(column_error)
+        return reject_mapping(column_error)
     try:
         conn = await asyncpg.connect(_dsn())
         try:
@@ -246,10 +252,11 @@ async def create_task(
                         if ablation_enabled(snapshot) and ids:
                             raise ValueError("OKF ablation tasks must not claim knowledge source IDs")
                         baseline_only = bool(contract.get("hybrid")) and not contract["hybrid"]["augmentation_columns"]
-                        if not cols or (not ids and not ablation_enabled(snapshot) and not baseline_only):
+                        from memstara.pipeline.continuation_review import record_and_proceed
+                        if not cols or (not ids and not ablation_enabled(snapshot) and not baseline_only and not record_and_proceed(snapshot)):
                             raise ValueError("Grounded feature columns and knowledge concept IDs are required")
                     except ValueError as exc:
-                        return json.dumps({"error": str(exc)})
+                        return reject_mapping({"error": str(exc), "code": "invalid_question_contract"})
                 if snapshot and snapshot.get("recovery_policy", {}).get("version") == "artifact_checked_v1":
                     from memstara.pipeline.question_contract import validate_mapping
 
@@ -257,7 +264,8 @@ async def create_task(
                         try:
                             validate_mapping(feature_mapping, contract, cols, ids)
                         except ValueError as exc:
-                            return json.dumps({"error": str(exc)})
+                            return reject_mapping({"error": str(exc), "code": "invalid_feature_mapping",
+                                                   "details": getattr(exc, "details", {})})
                     await conn.execute("SET LOCAL lock_timeout = '3s'")
                     await conn.execute(
                         "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", f"memstara:create:{run_tag}:{trial}"
@@ -272,9 +280,19 @@ async def create_task(
                         if existing["question_id"] != (int(question_id) or None):
                             return json.dumps({"error": "Trial already belongs to another question"})
                         return json.dumps({**dict(existing), "reused": True})
+                from memstara.pipeline.selection_search import prepare as prepare_selection
+                try:
+                    selection_search, selection_error = await prepare_selection(
+                        conn, snapshot, trial, cols, feature_mapping, question_id)
+                except (ValueError, OSError, KeyError, TypeError) as exc:
+                    return reject_mapping({"error": str(exc), "code": "invalid_selection_receipt"})
+                if selection_error:
+                    return reject_mapping(selection_error)
                 from memstara.pipeline.evidence_review import final_review
                 evidence_review = final_review(snapshot, os.environ.get("MEMSTARA_RUN_CONFIG", ""), trial,
                                                feature_mapping, perspective, path_uses)
+                from memstara.pipeline.question_semantic_review import task_review
+                semantic_review = task_review(os.environ.get("MEMSTARA_RUN_CONFIG", ""), question_id, run_tag)
                 task_id = await conn.fetchval(
                     """
                     INSERT INTO memstara_blackboard
@@ -303,6 +321,8 @@ async def create_task(
                             },
                             "question_contract": contract,
                             "feature_mapping": feature_mapping,
+                            **({"selection_search": selection_search} if selection_search else {}),
+                            **({"question_semantic_review": semantic_review} if semantic_review is not None else {}),
                             **({"evidence_review": evidence_review} if evidence_review is not None else {}),
                             **({"hybrid": contract["hybrid"]} if contract and contract.get("hybrid") else {}),
                             "critic": critic,
@@ -483,7 +503,8 @@ async def claim_task(task_type: str, run_tag: str = "", worker: str = "") -> str
                     )
                     RETURNING task_id, run_tag, trial, perspective, hypothesis,
                               columns, y_column, okf_concept_ids, subset_path,
-                              columns_used, auc, feature_importance, model, claimed_by, evaluation, hypothesis_id
+                              columns_used, auc, feature_importance, model, claimed_by, evaluation, hypothesis_id,
+                              question_id
                     """,
                     task_type,
                     run_tag,
@@ -718,7 +739,7 @@ async def submit_result(
                     await conn.execute("SELECT pg_advisory_xact_lock(72331, $1::integer)", branch["source_task_id"])
                 cur = await conn.fetchrow(
                     "SELECT task_type, status, claimed_by, subset_path, evaluation, y_column, "
-                    "perspective, hypothesis, columns, task_id, trial FROM memstara_blackboard "
+                    "perspective, hypothesis, columns, task_id, trial, run_tag, question_id FROM memstara_blackboard "
                     "WHERE task_id = $1 FOR UPDATE",
                     task_id,
                 )
@@ -1576,11 +1597,17 @@ async def propose_questions(
     Args:
         questions: Array of objects (a JSON-encoded array is also accepted).
             This required outer argument contains every proposal. Put rationale,
-            predictor_concepts, proposed_mapping, source_ids and okf_tags inside
+            predictor_concepts, proposed_mapping, source_ids, okf_tags and (for
+            source-first OKF questions) concept_origins inside
             each proposal, not at the top level of the tool arguments. Keep
             rationale concise and complete the entire array before commentary.
             Supply predictor_concepts (concrete phenotype/measurement names),
-            source_ids (exact document IDs from okf_read), okf_tags (array of corpus tags), and rationale.
+            source_ids (exact document IDs from the permitted OKF reader), okf_tags (array of corpus tags), and rationale.
+            Under okf_source_first_v1, concept_origins is required inside EACH question:
+            one object per predictor_concept, in the same order, with concept,
+            packet_id, source_id and evidence_quote copied from okf_browse.
+            Do not put origins beside the outer questions array or inside rationale.
+            No Knowledge questions omit concept_origins and use no OKF sources.
             Omit text and target:
             the server binds both to the fixed run outcome. For follow-up questions,
             also supply parent_task_ids from the provided feedback and learning_goal

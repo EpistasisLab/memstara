@@ -54,9 +54,15 @@ def write_progress(run_dir, iteration, stage, tasks=None, *, completed=False):
     if summary is not None:
         data["exploration"] = summary
     target = run_dir / "progress.json"
-    temporary = target.with_suffix(".tmp")
-    temporary.write_text(json.dumps(data))
-    temporary.replace(target)
+    # updated_at denotes a real state change, not a scheduler heartbeat.
+    try:
+        previous = json.loads(target.read_text())
+    except (OSError, ValueError):
+        previous = {}
+    if {k: v for k, v in previous.items() if k != "updated_at"} == {k: v for k, v in data.items() if k != "updated_at"}:
+        return
+    from memstara.pipeline.checkpoint import atomic_json
+    atomic_json(target, data)
 
 
 def record_round(run_dir, iteration, outcome, reason=""):
@@ -202,6 +208,20 @@ class ExecutionGate:
                 receipt = json.loads(saved.read_text())
                 if receipt["metadata"] != meta or receipt["digest"] != paused_recovery.digest(receipt["result"]):
                     raise RuntimeError("Completed agent output integrity mismatch")
+                from memstara.pipeline.continuation_review import record
+
+                identity = {k: meta[k] for k in ('run_tag', 'config_hash', 'stage', 'phase')}
+                wave = str(meta['phase']).split(':', 1)[0]
+                if wave.isdigit():
+                    identity.update(wave=int(wave), loop=int(wave) + 1)
+                cached = receipt['result']
+                original = cached[1] if isinstance(cached, list) and len(cached) == 2 else {}
+                record(self.run_dir, identity, 'completed_agent_reused',
+                       decision='reuse_verified_completed_agent_receipt',
+                       source_run_id=original.get('run_id') if isinstance(original, dict) else None,
+                       source_receipt=str(saved.relative_to(self.run_dir)),
+                       result_digest=receipt['digest'], new_model_request=False,
+                       notice='Agent response reuse does not establish question/task persistence')
                 return receipt["result"]
         call_key = uuid.uuid4().hex
         if self.checkpoint:

@@ -13,7 +13,7 @@ import run_artifacts as archive
 VERSION = 'hypothesis_generation_audit_v1'
 CATALOG_TOOLS = {'lookup_predictor_catalog', 'describe_dataset', 'list_columns', 'search_columns'}
 SUBMISSION_TOOLS = {'propose_questions', 'claim_question', 'create_task', 'review_candidate'}
-MATCH_TOOLS = {'match', 'match_many', 'match_features', 'match_concepts'}
+MATCH_TOOLS = {'match', 'match_many', 'match_features', 'match_concepts', 'match_concept'}
 NO_KNOWLEDGE_TOOLS = {'lookup_predictor_catalog', 'propose_questions', 'create_task', 'review_candidate'}
 
 
@@ -195,9 +195,11 @@ def assemble(row, config, context):
                 if isinstance(doc, dict) and doc.get('id') and not doc.get('error'):
                     read_ids.add(doc['id'])
     flags = []
+    csv_matcher_allowed = config.get('selection_search_policy') == 'cosine_ranked_unique_combinations_v1'
+    nk_tools = NO_KNOWLEDGE_TOOLS | ({'match_concepts', 'match_concept'} if csv_matcher_allowed else set())
     if no_knowledge:
         for e in events:
-            if e['tool'] not in NO_KNOWLEDGE_TOOLS:
+            if e['tool'] not in nk_tools:
                 flags.append({'code': 'non_catalog_tool_observed', 'tool': e['tool'], 'sequence': e['sequence']})
         if contract.get('source_ids') or row.get('okf_concept_ids') or any(obj(m).get('source_id') for m in (mapping if isinstance(mapping, list) else [])):
             flags.append({'code': 'knowledge_citation_in_no_knowledge_result'})
@@ -221,6 +223,9 @@ def assemble(row, config, context):
         'question_contract': safe(contract), 'selected_predictors': row.get('columns_used') or row.get('columns') or [],
         'predictor_evidence': predictor_evidence,
         'submission_review': safe(evaluation.get('evidence_review')),
+        'selection_search': safe(evaluation.get('selection_search')),
+        'selection_search_policy': config.get('selection_search_policy'),
+        'question_semantic_review': safe(evaluation.get('question_semantic_review')),
         'path_provenance': safe(obj(evaluation.get('knowledge_provenance')).get('path_reporting')),
         'path_disclosures': safe([i.get('path_disclosure') for i in evaluation.get('interpretations', []) if isinstance(i, dict) and i.get('path_disclosure')] or evaluation.get('path_disclosure')),
         'path_uses': [safe(obj(e['arguments']).get('path_uses', [])) for e in task_events],

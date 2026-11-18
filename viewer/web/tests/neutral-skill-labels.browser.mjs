@@ -28,6 +28,7 @@ try {
   for(const name of ['SHAP Interpretation','LIME Interpretation','Addiction Expert Explanation','HIV Expert Explanation']){
     await p.getByRole('button',{name:`Read ${name} skill`,exact:true}).click();
     const dialog=p.getByRole('dialog',{name,exact:true});await dialog.locator('.cs-markdown').waitFor();
+    await dialog.getByRole('button',{name:'Formatted',exact:true}).click();
     await expect(dialog).toContainText('Neutrophil');
     await dialog.getByText('File and version details',{exact:true}).click();await assertNeutral();
     await expect(dialog.getByRole('link',{name:'contributor reference'})).toHaveAttribute('href','https://example.org/anil_shared/SHAP.md');

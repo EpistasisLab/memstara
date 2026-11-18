@@ -13,6 +13,8 @@ PROFILES = {
     "hiv": {
         "label": "HIV / Addiction knowledge corpus",
         "hypothesis": [
+            "addiction-sdoh",
+            "hiv-psychiatric-or-substance-use",
             "addiction-psychiatric",
             "addiction-substance-use",
             "hiv-okf-whole-graph",
@@ -86,7 +88,7 @@ def corpus_profile(profile=None, *, knowledge_mode="okf"):
 
 def menu_bindings():
     from memstara.research_inputs import visible_inputs as list_inputs
-    from memstara.pipeline.prompts import RETIRED_HYPOTHESIS_SKILLS
+    from memstara.pipeline.prompts import HIDDEN_PLAYBOOKS
 
     return {
         "profiles": {
@@ -95,7 +97,7 @@ def menu_bindings():
                 "hypothesis": [
                     skill
                     for skill in profile["hypothesis"]
-                    if skill not in ("random_features", "heart-failure-all") and skill not in RETIRED_HYPOTHESIS_SKILLS
+                    if skill not in HIDDEN_PLAYBOOKS
                 ],
             }
             for key, profile in PROFILES.items()

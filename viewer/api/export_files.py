@@ -19,16 +19,19 @@ from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
 
+from public_evidence import public_evidence
+
+
 CHILDREN = ('agents', 'results', 'costs', 'artifacts')
 ENCODER = json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(',', ':'))
 PRETTY = json.JSONEncoder(ensure_ascii=False, allow_nan=False, indent=2)
 logger = logging.getLogger('uvicorn.error.viewer')
 _preparation_lock = asyncio.Lock()
-SUMMARY_HEADERS = ['Hypothesis Skill', 'Pipeline', 'Run Tag', 'Scheduled Replicate',
-    'Evaluation Replicate', 'Result ID', 'Task ID', 'Trial', 'Subjects', 'N Train', 'N Test',
+SUMMARY_HEADERS = ['Hypothesis Skill', 'Pipeline', 'Run Tag', 'Execution Loop',
+    'Model Fit within Result', 'Result ID', 'Analysis Task ID (internal)', 'Trial Index (internal, zero-based)', 'Subjects', 'N Train', 'N Test',
     'Seed', 'Model', 'AUROC', 'Average Precision', 'F1', 'Threshold', 'Sensitivity',
     'Specificity', 'Precision', 'TN', 'FP', 'FN', 'TP', 'Hypothesis', 'result_uid',
-    'Pipeline Number', 'Schedule Replicate', 'interpretation_output_ids',
+    'Pipeline Number', 'Pipeline Replicate', 'interpretation_output_ids',
     'explanation_output_ids', 'interpretation_status', 'explanation_status', 'generation_audit_id']
 EVIDENCE_HEADERS = ['schema_version', 'record_type', 'record_index', 'run_tag',
     'experiment_id', 'combination_id', 'pipeline_id', 'execution_status', 'synced_at',
@@ -166,8 +169,40 @@ def write_summary(target, results):
         write_row(target, row)
 
 
+def write_agent_summaries(target, bundle):
+    """Export recorded text, not newly generated summaries; retain unresolved links."""
+    target.write(b'\xef\xbb\xbf')
+    write_row(target, ['result_uid', 'Run Tag', 'Result ID', 'Pipeline Number',
+        'Pipeline Replicate', 'Stage', 'output_id', 'Link Status', 'Saved Text'])
+    for stage, documents_key, references_key, status_key in (
+        ('Interpretation', 'interpretations', 'interpretation_output_ids', 'interpretation_status'),
+        ('Explanation', 'explanations', 'explanation_output_ids', 'explanation_status'),
+    ):
+        documents = {d['output_id']: d for d in bundle[documents_key]}
+        emitted = set()
+        for result in bundle['results']:
+            prefix = [result.get(key) for key in (
+                'result_uid', 'run_tag', 'result_id', 'pipeline_number', 'replicate_number')]
+            references = result.get(references_key) or []
+            if not references:
+                write_row(target, prefix + [stage, '', result.get(status_key) or 'not_recorded', ''])
+            for identifier in references:
+                document = documents.get(identifier)
+                valid = (document is not None and document.get('run_tag') == result.get('run_tag')
+                    and result.get('result_uid') in document.get('result_uids', []))
+                write_row(target, prefix + [stage, identifier,
+                    'linked' if valid else 'unresolved_reference', document.get('text', '') if valid else ''])
+                if valid:
+                    emitted.add(identifier)
+        for identifier, document in documents.items():
+            if identifier not in emitted:
+                write_row(target, ['', document.get('run_tag'), '', '', '', stage,
+                    identifier, 'unlinked', document.get('text', '')])
+
+
 def evidence_rows(details):
-    for detail in details:
+    for original in details:
+        detail = public_evidence(original)
         base = {key: detail.get(key) for key in ('run_tag', 'experiment_id', 'combination_id', 'pipeline_id', 'synced_at')}
         base.update(schema_version='memstara_complete_evidence_csv_v1', execution_status=detail.get('status'))
         groups = [('execution', [{key: value for key, value in detail.items() if key not in CHILDREN}])]
@@ -207,12 +242,20 @@ def write_evidence(target, details):
         write_row(target, (row.get(key) for key in headers))
 
 
+def write_ml_inputs(target, results):
+    from ml_input_export import HEADERS, input_rows
+    target.write(b'\xef\xbb\xbf')
+    write_row(target, HEADERS)
+    for row in input_rows(results):
+        write_row(target, row)
+
+
 def manifest(bundle):
     return {key: bundle[key] for key in ('schema_version', 'generated_at', 'requested_run_tags', 'run_tags', 'warnings')} | {
         'counts': {key: len(bundle[key]) for key in ('results', 'interpretations', 'explanations')} | {
             'generation_audits': len(bundle.get('generation_audits', [])),
             'unlinked_explanations': sum(not item['result_uids'] for item in bundle['explanations'])},
-        'relationships': {'result_key': 'result_uid', 'output_key': 'output_id',
+        'relationships': {'ml_input_file': 'ml_input_features.csv', 'ml_input_key': 'result_uid', 'result_key': 'result_uid', 'output_key': 'output_id',
             'interpretation_foreign_keys': 'interpretation_output_ids', 'explanation_foreign_keys': 'explanation_output_ids',
             'generation_foreign_key': 'generation_audit_id', 'generation_file': 'generation_audits.json',
             'generation_key': 'audit_id'}}
@@ -228,12 +271,17 @@ def build_file(bundle, format, progress=None, cancelled=None):
                 raise InterruptedError('Export cancelled')
             return self.output.write(data)
 
+    bundle = public_evidence(bundle)
     target = tempfile.TemporaryFile()
     try:
         if format == 'table':
             write_summary(CheckedWriter(target), bundle['results'])
             if progress:
                 progress('Formatting summary CSV', 1, 1)
+        elif format == 'summaries':
+            write_agent_summaries(CheckedWriter(target), bundle)
+            if progress:
+                progress('Saved agent summaries formatted', 1, 1)
         elif format == 'complete':
             write_evidence(CheckedWriter(target), bundle['executions'])
         elif format == 'zip':
@@ -242,13 +290,14 @@ def build_file(bundle, format, progress=None, cancelled=None):
                 def put(name, writer, value):
                     nonlocal completed
                     if progress:
-                        progress('Preparing ZIP: ' + name, completed, 9)
+                        progress('Preparing ZIP: ' + name, completed, 10)
                     with archive.open(name, 'w', force_zip64=True) as entry:
                         writer(CheckedWriter(entry), value)
                     completed += 1
                     if progress:
-                        progress('Preparing ZIP: ' + name, completed, 9)
+                        progress('Preparing ZIP: ' + name, completed, 10)
                 put('results.csv', write_summary, bundle['results'])
+                put('ml_input_features.csv', write_ml_inputs, bundle['results'])
                 for name in ('results', 'interpretations', 'explanations'):
                     put(name + '.json', write_json, bundle[name])
                 put('generation_audits.json', write_json, bundle.get('generation_audits', []))
@@ -256,17 +305,27 @@ def build_file(bundle, format, progress=None, cancelled=None):
                 put('complete_evidence.json', write_json, bundle['executions'])
                 put('manifest.json', write_json, manifest(bundle))
                 archive.writestr('README.txt', 'Linked experiment results and agent outputs\n\n'
-                    'All original execution IDs, saved result metadata and complete evidence are included.\n'
+                    'ML Performance (CSV): results.csv; one row per recorded model fit.\n'
+                    'ml_input_features.csv: saved raw ML columns and transformed estimator features per fit.\n'
+                    'Join by result_uid and Model Fit within Result. Input Position is one-based within Input Stage.\n'
+                    'Transformed rows do not guess a source CSV column. Not recorded means unavailable, not unused.\n'
+                    'No patient rows or feature values are included in this feature inventory.\n'
+                    'Execution Loop (formerly Scheduled Replicate): saved execution iteration, not a schedule replicate.\n'
+                    'Model Fit within Result (formerly Evaluation Replicate): one-based fit position inside a result.\n'
+                    'Pipeline Number and Pipeline Replicate: recorded schedule position; missing remains unknown.\n'
+                    'Analysis Task ID (internal): task identifier linking hypothesis/predictors to the analysis.\n'
+                    'Trial Index (internal, zero-based): internal trial index. Run Tag identifies the execution.\n'
+                    'User-facing evidence excludes developer diagnostics; original records remain in the system.\n'
                     'Join results.csv/result_uid to output_id in interpretations.json and explanations.json using\n'
                     'interpretation_output_ids and explanation_output_ids; reverse links are result_uids.\n'
                     'Join generation_audit_id to audit_id in generation_audits.json for recorded question,\n'
                     'hypothesis and predictor-mapping evidence. Missing evidence remains explicit.\n'
                     'Recorded reads do not prove claim support or reveal the model\'s internal reasoning.\n'
-                    'Narratives are verbatim JSON strings. Missing/ambiguous links remain explicit in the manifest.\n'
+                    'Developer diagnostics are omitted from exported narratives. Missing/ambiguous links remain explicit in the manifest.\n'
                     'Multiple model fits can share one saved result and its agent output IDs.\n'
                     'No new model calls or experiments were started. CSV has formula-safe quoted cells.\n')
                 if progress:
-                    progress('ZIP files assembled', 9, 9)
+                    progress('ZIP files assembled', 10, 10)
         else:
             raise ValueError('Unsupported linked download format')
         size = target.tell()

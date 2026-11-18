@@ -58,6 +58,11 @@ async def test_actual_model_boundary_receives_rules_after_long_catalog(monkeypat
         raise Captured
     monkeypatch.setattr(board, 'create_run', create)
     catalog = 'AVAILABLE PREDICTORS\n' + 'feature metadata\n' * 10000
+    if stage.startswith('question'):
+        with pytest.raises(ValueError, match='Historical dataset-visible'):
+            await board._call_agent_uncontrolled('agent', catalog, stage=stage, tools=[], registry=None)
+        assert captured == {}
+        return
     with pytest.raises(Captured):
         await board._call_agent_uncontrolled('agent', catalog, stage=stage, tools=[], registry=None)
     text = captured['user_input']

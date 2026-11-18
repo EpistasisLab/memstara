@@ -16,41 +16,30 @@ import csv
 import json
 import logging
 import os
-import re
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
 from memstara.matcher import config as cfg_mod
-from memstara.matcher.catalog import CatalogEntry, catalog_fingerprint
+from memstara.matcher.catalog import catalog_fingerprint
 from memstara.matcher.config import RunConfig
 from memstara.matcher.rules import load_rules
-from memstara.matcher.embedder import sentence_transformer_encoder
+from memstara.matcher.embedder import l2_normalize, sentence_transformer_encoder
 from memstara.matcher.matcher import Match, Matcher, MatchResult
 
 log = logging.getLogger(__name__)
 
-#: Every feature_type `_parse_column` can produce. Filtering on a type outside
-#: this set makes the matcher return an empty result whose note says "reword" —
-#: which is the wrong advice. The tool wrapper screens against this list first.
+# Catalog metadata only: candidate ranking does not filter by these types.
 FEATURE_TYPES = ("diagnosis", "medication", "lab", "demographic")
 
 
-def medication_name(value: str) -> str:
-    """Normalise spelling separators only; never infer brands, salts or synonyms."""
-    value = value.strip().casefold()
-    if value.startswith("med__"):
-        value = value[5:]
-    return re.sub(r"[\s_-]+", " ", value).strip()
-
-
 class VerifiedMatcher(Matcher):
-    """Keep the ported ranking intact, then require medication name identity.
+    """Validate cached vectors and rank all columns by cosine similarity only.
 
-    A semantic score cannot establish that two drugs are the same. Medication
-    classes and unregistered synonyms require an explicit mapping, not a guess.
-    Diagnosis/lab/demographic candidate ranking is unchanged.
+    The historical class name remains compatible with existing callers. The
+    upstream port is retained unchanged; its code injection, type filtering and
+    family expansion are bypassed here. Scores are not evidence of equivalence.
     """
 
     def __init__(self, entries, embeddings, *, encoder, config=None):
@@ -60,38 +49,26 @@ class VerifiedMatcher(Matcher):
                 "Invalid matcher embedding matrix: expected finite two-dimensional vectors. "
                 "Rebuild the matcher cache before running."
             )
-        super().__init__(entries, matrix, encoder=encoder, config=config)
+        super().__init__(entries, l2_normalize(matrix), encoder=encoder, config=config)
 
-    def match_many(self, concepts, *, feature_type=None, top_k=None, threshold=None):
-        results = super().match_many(
-            concepts,
-            feature_type=feature_type,
-            top_k=top_k,
-            threshold=threshold,
-        )
-        medications: dict[str, list[CatalogEntry]] = {}
-        for entry in self.entries:
-            if entry.feature_type == "medication":
-                medications.setdefault(medication_name(entry.feature_name), []).append(entry)
-        verified = []
-        for result in results:
-            exact = medications.get(medication_name(result.concept), [])
-            if exact and feature_type in (None, "medication"):
-                # Name identity must not be lost to top-k or embedding thresholds.
-                matches = tuple(Match(e.feature_name, "medication", 1.0) for e in exact)
-                verified.append(MatchResult(result.concept, matches))
-                continue
-            matches = tuple(m for m in result.matches if m.feature_type != "medication")
-            rejected = len(matches) != len(result.matches) or feature_type == "medication"
-            note = result.note
-            if rejected:
-                note = (
-                    "No exact medication name is present in this cohort catalog. "
-                    "Semantically similar drugs were not substituted. This does not establish "
-                    "absence of a brand, synonym or drug class; those require a verified mapping."
-                )
-            verified.append(MatchResult(result.concept, matches, note))
-        return verified
+    def _match_one(self, concept, query_vector, *, feature_type, top_k, threshold):
+        # Accept the old feature_type argument for replay compatibility, but never
+        # let it restrict the candidate pool under the cosine-only policy.
+        # The legacy threshold argument is also ignored: even low/negative scores
+        # remain eligible. top_k limits response size, not semantic eligibility.
+        if not concept or query_vector is None:
+            return MatchResult(concept, (), note="no concept was given, so nothing was looked up")
+        if top_k < 1:
+            raise ValueError("top_k must be positive")
+        cos = self.embeddings @ query_vector
+        ranked = sorted(
+            ((i, float(score)) for i, score in enumerate(cos)),
+            key=lambda item: (-item[1], self.entries[item[0]].feature_name),
+        )[:top_k]
+        matches = tuple(Match(self.entries[i].feature_name, self.entries[i].feature_type, score)
+                        for i, score in ranked)
+        note = "" if matches else "The catalog contains no candidate columns."
+        return MatchResult(concept, matches, note=note)
 
 
 def valid_feature_types() -> tuple[str, ...]:
@@ -217,9 +194,8 @@ def _get_matcher_cached(fingerprint_json, rules_json) -> Matcher:
             "feature. Rebuild: `python scripts/build_matcher_cache.py`."
         )
     log.info(
-        "matcher ready: %d entries, sim_threshold=%.2f, top_k=%d",
+        "matcher ready: %d entries, policy=cosine_only_no_floor_v1, top_k=%d",
         len(matcher.entries),
-        run_config.matcher.sim_threshold,
         run_config.matcher.top_k,
     )
     return matcher

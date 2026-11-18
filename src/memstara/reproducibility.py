@@ -91,6 +91,16 @@ def save_bundle(
         np.savez_compressed(directory / f"split-{index}.npz", **arrays)
         if cv_artifacts and cv_artifacts[index] is not None:
             np.savez_compressed(directory / f"cv-predictions-{index}.npz", training_rows=train, **cv_artifacts[index])
+        from memstara.precision_recall_evidence import build as build_pr_evidence, write as write_pr_evidence
+
+        measured = recorded.get("performance", {}).get("test", {}).get("metrics", {})
+        curve = build_pr_evidence(y.iloc[test].to_numpy(), probability,
+                                 recorded_ap=measured.get("average_precision", recorded.get("average_precision")),
+                                 prediction_sha256=recorded.get("prediction_sha256"))
+        curve.update(fit=index, model=result.get("model"), seed=recorded.get("seed"),
+                     source_split_sha256=digest(directory / f"split-{index}.npz"), origin="evaluation")
+        curve_file = directory / f"precision-recall-{index}.json"
+        write_pr_evidence(curve_file, curve)
         # Verify fresh fitting, not merely loading the already-fitted estimator.
         try:
             repeated = clone(model).fit(X.iloc[train], y.iloc[train]).predict_proba(X.iloc[test])[:, 1]
@@ -104,7 +114,7 @@ def save_bundle(
 
         save(directory, X, artifacts, result, xai_request)
     code = {}
-    sources: tuple[str, ...] = ("evaluation.py", "reproducibility.py", "missing_values.py", "preprocessing_policy.py")
+    sources: tuple[str, ...] = ("evaluation.py", "reproducibility.py", "missing_values.py", "preprocessing_policy.py", "precision_recall_evidence.py")
     if agent_plan:
         sources += ("ml_configuration.py", "paired_ml.py", "comparisons.py", "data_allocation.py")
     if result["evaluation"].get("metrics_policy"):
@@ -181,6 +191,7 @@ def replay(directory: Path) -> dict:
             "missing_values.py",
             "preprocessing_policy.py",
             "performance_metrics.py",
+            "precision_recall_evidence.py",
         )
         if name not in allowed or digest(Path(__file__).with_name(name)) != expected:
             return {"status": "code_mismatch"}

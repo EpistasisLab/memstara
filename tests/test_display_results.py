@@ -56,3 +56,16 @@ def test_display_does_not_mutate_complete_detail_or_export_records(monkeypatch):
     full = asyncio.run(scene._results('original'))
     assert len(full[0]['evaluation']['evaluation']['replicates'][0]['predictions']) == 5000
     assert 'predictions' not in shown[0]['evaluation']['evaluation']['replicates'][0]
+
+
+def test_selected_matcher_receipts_survive_display_projection():
+    from viewer.api.display_results import results
+    mappings = [{"column": "x", "concept": "concept", "matcher_query": "query",
+                 "similarity_score": 0.79, "rank": 2, "retrieval_id": "receipt",
+                 "rationale": "Recorded reason"}]
+    receipt = {"version": "cosine_ranked_unique_combinations_v1", "question_id": 9,
+               "attempt_id": "attempt", "mappings": mappings}
+    row = {"result_id": 1, "task_id": 2, "columns_used": ["x"],
+           "evaluation": {"selection_search": receipt}}
+    assert results([row])[0]["evaluation"]["selection_search"] == receipt
+    assert "selection_search" not in results([{"evaluation": {}}])[0]["evaluation"]

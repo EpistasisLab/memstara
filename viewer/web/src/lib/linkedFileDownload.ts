@@ -8,7 +8,7 @@ function downloadFailure(error:unknown):Error {
 }
 
 /** Receive a binary file, never turn the complete evidence into one JS string. */
-export async function readLinkedFile(tags:string[],kind:'zip'|'complete'|'table',onProgress?:(message:string,progress?:ExportProgress)=>void,signal?:AbortSignal,preparedUrl?:string):Promise<PreparedExport>{
+export async function readLinkedFile(tags:string[],kind:'zip'|'complete'|'table'|'summaries',onProgress?:(message:string,progress?:ExportProgress)=>void,signal?:AbortSignal,preparedUrl?:string):Promise<PreparedExport>{
  const selected=[...new Set(tags.filter(Boolean))];
  if(!selected.length)throw Error('Choose a recorded execution first.');
  const query=new URLSearchParams({run_tags:selected.join(','),format:kind});

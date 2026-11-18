@@ -5,9 +5,10 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.PL
 try {
   const page=await browser.newPage({viewport:{width:1440,height:1000}});
   page.setDefaultTimeout(15000);
+  const fullContent=label=>`# Instruction document\n\n${label}\n\n<!-- preserved comment -->\n<instruction>Literal source content</instruction>\n\n`+Array.from({length:80},(_,i)=>`Paragraph ${i}: ${'Full instruction text. '.repeat(12)}`).join('\n\n')+'\n\n'+('unbroken_identifier_'.repeat(100))+'\n\nEND_OF_DOCUMENT';
   const roles=['hypothesis','data','ml','interpreter','report'];
   const catalog=roles.map(stage=>({id:`${stage}-fixture`,stage,title:`${stage} fixture`,hash:`current-${stage}`,
-    description:`Description for ${stage}`,content:`# Current ${stage}\nCURRENT_ONLY_${stage}`,source:'fixture'}));
+    description:`Description for ${stage}`,content:fullContent(`CURRENT_ONLY_${stage}`),source:'fixture'}));
   const agents=catalog.map(s=>({...s,hash:`recorded-${s.stage}`}));
   const pipeline={id:'skill-inspection',number:1,name:'Skill inspection fixture',
     configuration:{combination_skills:Object.fromEntries(catalog.map(s=>[s.stage,[s.id]])),combination_repetitions:1},
@@ -25,7 +26,7 @@ try {
       const stage=u.searchParams.get('stage');
       assert.equal(u.searchParams.get('hash'),`recorded-${stage}`);
       return r.fulfill({json:{run_tag:'saved-run',stage,id:`${stage}-fixture`,hash:`recorded-${stage}`,
-        prompt_hash:'saved-prompt-hash',content:`# Recorded ${stage}\nORIGINAL_ONLY_${stage}`}});
+        prompt_hash:'saved-prompt-hash',content:fullContent(`ORIGINAL_ONLY_${stage}`)}});
     }
     if(u.pathname.endsWith('/combinations'))return r.fulfill({json:{run_tag:'saved-run',planned:{combination:1,repetition:1,agents},calls:[]}});
     if(u.pathname==='/control/pipelines')return r.fulfill({json:{pipelines:[pipeline]}});
@@ -40,10 +41,12 @@ try {
     await studio.getByRole('combobox',{name:'Focus floor plan agent',exact:true}).selectOption(stage);
     await studio.getByRole('button',{name:`Inspect ${stage} fixture instructions`,exact:true}).click();
     const dialog=page.getByRole('dialog',{name:`${stage} fixture`,exact:true});
+    await expect(dialog.getByLabel('Full instruction source').first()).toHaveText(fullContent(`ORIGINAL_ONLY_${stage}`));
+    await dialog.getByRole('button',{name:'Formatted',exact:true}).click();
     await expect(dialog.getByText(`ORIGINAL_ONLY_${stage}`,{exact:true})).toBeVisible();
     await expect(dialog.getByText(`CURRENT_ONLY_${stage}`,{exact:true})).not.toBeVisible();
     await dialog.getByText('View current library instructions',{exact:true}).click();
-    await expect(dialog.getByText(`CURRENT_ONLY_${stage}`,{exact:true})).toBeVisible();
+    await expect(dialog.getByLabel('Full instruction source')).toHaveText(fullContent(`CURRENT_ONLY_${stage}`));
     await page.keyboard.press('Escape');
   }
   unavailable=true;
@@ -51,16 +54,27 @@ try {
   const dialog=page.getByRole('dialog',{name:'report fixture',exact:true});
   await expect(dialog.getByRole('alert')).toContainText('Recorded instructions unavailable');
   await dialog.getByText('View current library instructions',{exact:true}).click();
-  await expect(dialog.getByText('CURRENT_ONLY_report',{exact:true})).toBeVisible();
+  await expect(dialog.getByLabel('Full instruction source')).toHaveText(fullContent('CURRENT_ONLY_report'));
   unavailable=false;await dialog.getByRole('button',{name:'Retry',exact:true}).click();
-  await expect(dialog.getByText('ORIGINAL_ONLY_report',{exact:true})).toBeVisible();
+  await expect(dialog.getByLabel('Full instruction source').first()).toHaveText(fullContent('ORIGINAL_ONLY_report'));
+  for(const [width,height] of [[1440,1000],[390,844],[667,375]]) {
+    await page.setViewportSize({width,height});
+    const source=dialog.getByLabel('Full instruction source').first();
+    assert.equal(await source.textContent(),fullContent('ORIGINAL_ONLY_report'));
+    await source.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);range.collapse(false);const marker=document.createElement('span');marker.textContent='END_VISIBLE';el.appendChild(marker);marker.scrollIntoView({block:'center'});});
+    await expect(source.getByText('END_VISIBLE',{exact:true})).toBeInViewport();
+    await source.getByText('END_VISIBLE',{exact:true}).evaluate(e=>e.remove());
+    const bounds=await dialog.evaluate(d=>({width:d.clientWidth,scroll:d.scrollWidth,body:d.querySelector('.floor-detail-dialog-body').clientWidth,bodyScroll:d.querySelector('.floor-detail-dialog-body').scrollWidth}));
+    assert.ok(bounds.scroll<=bounds.width+1 && bounds.bodyScroll<=bounds.body+1,JSON.stringify(bounds));
+  }
+  await page.setViewportSize({width:1440,height:1000});
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Skill architecture',exact:true}).click();
   const before=requests;
   for(const stage of roles) {
     await page.getByRole('combobox',{name:'Filter agent role',exact:true}).selectOption(stage);
     await studio.getByRole('button',{name:`Read ${stage} fixture skill`,exact:true}).click();
-    await expect(page.getByRole('dialog').getByText(`CURRENT_ONLY_${stage}`,{exact:true})).toBeVisible();
+    await expect(page.getByRole('dialog').getByLabel('Full instruction source')).toHaveText(fullContent(`CURRENT_ONLY_${stage}`));
     await page.keyboard.press('Escape');
   }
   assert.equal(requests,before,'Current catalog inspection must not request historical instructions');

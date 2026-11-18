@@ -6,18 +6,23 @@ from uuid import uuid4
 
 from memstara.pipeline.checkpoint import atomic_json
 
-VERSION = "same_item_bounded_feedback_v2"
+VERSION = "record_and_proceed_v3"
+SAME_ITEM_VERSION = "same_item_bounded_feedback_v2"
 LEGACY_VERSION = "independent_review_continuation_v1"
 
 
 def enabled(plan):
     from memstara.pipeline.experiment_policy import enabled as independent
 
-    return independent(plan) and (plan or {}).get("continuation_review_policy") in (VERSION, LEGACY_VERSION)
+    return independent(plan) and (plan or {}).get("continuation_review_policy") in (VERSION, SAME_ITEM_VERSION, LEGACY_VERSION)
 
 
 def same_item(plan):
-    return enabled(plan) and plan.get("continuation_review_policy") == VERSION
+    return enabled(plan) and plan.get("continuation_review_policy") in (VERSION, SAME_ITEM_VERSION)
+
+
+def record_and_proceed(plan):
+    return enabled(plan) and plan.get("continuation_review_policy") == VERSION and not plan.get("controlled_comparison")
 
 
 def record(root, identity, event, **details):

@@ -877,6 +877,49 @@ def okf_read(refs: str, section: str = "", max_chars: int = 0) -> str:
     return result
 
 
+@mcp.tool()
+def okf_browse(origin_wave: int, domain: str = "", offset: int = 0, text_offset: int = 0) -> str:
+    """Read OKF in catalog order before extracting question concepts; no topic query.
+
+    domain: exact slug from okf_list_domains, or empty for all permitted domains.
+    offset: document page offset (next_offset is returned); two documents per page.
+    text_offset: character offset within each document for reading later source text.
+    origin_wave: controller-supplied zero-based Pipeline/Replicate position.
+    Cite returned packet_id and exact source text in concept_origins at submission.
+    """
+    config = os.environ.get('MEMSTARA_RUN_CONFIG', '')
+    if not config:
+        return json.dumps({'error': 'Source-first browsing requires an execution configuration'})
+    if any(type(n) is not int or n < 0 for n in (origin_wave, offset, text_offset)):
+        return json.dumps({'error': 'origin_wave, offset and text_offset must be nonnegative integers'})
+    try:
+        plan = json.loads(pathlib.Path(config).read_text())
+        from memstara.pipeline.no_knowledge import scope
+        from memstara.pipeline.okf_concept_origin import enabled, save_packet
+        if not enabled(scope(plan, origin_wave)):
+            return json.dumps({'error': 'Source-first OKF browsing is not enabled for this condition'})
+        docs, skipped = _load(_bundle_root())
+        docs = [doc for doc in docs if matches(doc.fields, _locked_filter())]
+        domains = sorted({doc.domain for doc in docs})
+        if domain and domain not in domains:
+            return json.dumps({'error': 'Use an existing domain slug', 'domains': domains})
+        docs = sorted((doc for doc in docs if not domain or doc.domain == domain), key=lambda doc: doc.address)
+        page = []
+        for doc in docs[offset:offset + 2]:
+            text = doc.body[text_offset:text_offset + 8000]
+            page.append({'id': doc.address, 'title': _text(doc.fields.get('title')), 'domain': doc.domain,
+                         'text': text, 'text_offset': text_offset, 'truncated': text_offset > 0 or text_offset + len(text) < len(doc.body),
+                         'next_text_offset': text_offset + len(text) if text_offset + len(text) < len(doc.body) else None})
+        payload = {'documents': page, 'offset': offset, 'next_offset': offset + 2 if offset + 2 < len(docs) else None,
+                   'total_documents': len(docs), 'domain': domain, 'ordering': 'source_id_not_relevance', 'skipped': skipped}
+        packet = save_packet(config, origin_wave, payload)
+        from memstara.pipeline.evidence_review import record_reads
+        record_reads(config, page)
+        return json.dumps({**payload, 'packet_id': packet}, ensure_ascii=False)
+    except (OSError, ValueError, OKFError) as exc:
+        return json.dumps({'error': str(exc), 'action': 'No concept origin receipt was returned; resolve the source error before submission'})
+
+
 def register_search_schema() -> None:
     """Publish corpus-derived branch enums for this server's pinned bundle.
 

@@ -3,6 +3,7 @@ import {ArrowDownToLine, ArrowUpFromLine, Activity, ChevronRight, CircleCheck, C
 import '../index.css';
 import './execution-replay.css';
 import ContinuationReview from './ContinuationReview';
+import ExecutionEvidenceMap from './ExecutionEvidenceMap';
 
 type Obj = Record<string, unknown>;
 type Call = {run_id?: string; stage: string; loop?: number; pipeline_number?: number; replicate_number?: number; status?: string; started_at?: number; skill?: {title?: string}};
@@ -30,7 +31,8 @@ const payloadHelp: Record<string, string> = {
   'Request event and verified input/output receipts': 'Individual request lifecycle record. Verified receipts match saved file hashes and identities, not semantic correctness. Recorded messages are application-service inputs, not a capture of the provider’s HTTP request.',
 };
 function agentGuide(stage: string) {
-  if (stage.startsWith('question')) return {name: 'Question generation', input: 'Study contract, selected hypothesis skill and permitted predictor/evidence context.', output: 'A proposed research question and concept-to-column mappings, submitted through the question tool.'};
+  if (stage.startsWith('question-review-')) return {name: 'Question evidence review', input: 'Proposed concepts and verified OKF excerpts returned before question submission; no CSV or tools.', output: 'Advisory semantic support assessments, evidence quotes and reasons. Findings do not block analysis.'};
+  if (stage.startsWith('question')) return {name: 'Question generation', input: 'Current policy: study contract, selected hypothesis skill and permitted knowledge; the question phase cannot inspect CSV columns. Historical runs may use older policies; inspect their frozen prompts.', output: 'A proposed question, concepts and their stated origins. CSV feature selection belongs to the later hypothesis mapping stage.'};
   if (stage.startsWith('hypothesis')) return {name: 'Hypothesis mapping', input: 'Assigned question, study contract and permitted evidence/catalog tools.', output: 'Selected CSV predictors, their rationale and source attribution, recorded as a task.'};
   if (stage.startsWith('data')) return {name: 'Data preparation', input: 'The selected columns and task allocation settings.', output: 'Extracted data references and recorded allocation information for ML.'};
   if (stage.startsWith('ml')) return {name: 'Model training', input: 'Task data references, selected model and evaluation settings.', output: 'Model artifacts, accepted parameters and measured performance.'};
@@ -201,9 +203,9 @@ export default function ExecutionReplay() {
   const currentPhase = event?.kind === 'input' ? 'input' : event?.kind === 'output' ? 'output' : 'processing';
   const loops = [...new Map(calls.filter(c => c.loop != null).map(c => [c.loop, c])).values()];
   return <main className="execution-replay min-h-screen bg-paper p-4 text-ink md:p-8"><div className="mx-auto max-w-[1500px] space-y-4">
-    <header><p className="text-xs text-ink-soft">MEMSTARA / DEVELOPER</p><h1 className="text-2xl font-bold">Execution replay</h1>
-      <p>Follow what each agent received, what it did, and what it saved.</p>
-      <nav className="flex gap-4 text-sm underline"><a href="/developer.html?view=generation-review">Experiment inspector</a><a href="/">Workspace</a></nav></header>
+    <header><p className="text-xs text-ink-soft">MEMSTARA / DEVELOPER</p><h1 className="text-2xl font-bold">Trace one real execution</h1>
+      <p>Choose an experiment and Pipeline / Replicate. Follow the saved instructions, model requests, tools and outputs — with their implementation references.</p>
+      <nav className="flex gap-4 text-sm underline"><a href="/developer.html?view=walkthrough">Architecture reference</a><a href="/developer.html?view=generation-review">Experiment inspector</a><a href="/">Workspace</a></nav></header>
     <div className="replay-intro"><Workflow size={28}/><div><strong>Your experiment, one handoff at a time.</strong><p>Choose a replicate → select an agent → explore its input, processing and output.</p></div><span className="replay-badge">Read-only playback</span></div>
     <div className="grid gap-3 md:grid-cols-3"><label>Experiment<select aria-label="Experiment" className="block w-full bg-paper-panel p-2" value={tag} onChange={e => {setTag(e.target.value); const u = new URL(location.href); u.searchParams.set('run_tag', e.target.value); history.replaceState(null, '', u);}}><option value="">Select an experiment</option>{choices.map(c => <option key={c.run_tag} value={c.run_tag}>{c.name}</option>)}</select></label>
       <label>Execution segment<select aria-label="Execution segment" className="block w-full bg-paper-panel p-2" value={segment} onChange={e => setSegment(e.target.value)}>{segments.map(t => <option key={t}>{t}</option>)}</select></label>
@@ -213,6 +215,7 @@ export default function ExecutionReplay() {
       <button className={btn} disabled={!position} onClick={() => jump(position - 1)}>Previous event</button><button className={btn} disabled={position >= events.length - 1} onClick={() => jump(position + 1)}>Next event</button>
       <label>Playback interval <select className="bg-paper-panel p-2" value={speed} onChange={e => setSpeed(Number(e.target.value))}><option value={4000}>4 seconds</option><option value={2000}>2 seconds</option><option value={750}>0.75 seconds</option></select></label>
       <span role="status">{indexing || (events.length ? `Event ${position + 1} / ${events.length} · ${events.filter(e => e.kind === 'step').length} saved steps indexed` : 'No indexed events')}</span></div>
+    {!tag && <section className="rounded border border-paper-line bg-paper-panel p-6"><h2 className="text-xl font-semibold">Start with a real experiment</h2><p>Select an experiment above, then its execution segment and Pipeline / Replicate. No example data is substituted.</p><ol className="mt-4 space-y-2"><li>1. Choose an agent from the recorded invocation sequence.</li><li>2. Open its instructions and task, then a model request or tool operation.</li><li>3. Read the exact response and compare the saved output with the next invocation.</li></ol><p className="mt-4 text-sm">Source code links explain the implementation. Dotted connectors do not claim unrecorded data transfers or Python calls.</p></section>}
     {error && <p role="alert">{error}</p>}
     {segment && <ContinuationReview key={`${segment}:${loop}`} runTag={segment} loop={loop}/>}
     {!!events.length && <><input aria-label="Event position" className="w-full" type="range" min={0} max={events.length - 1} value={position} onChange={e => jump(Number(e.target.value))}/>
@@ -231,9 +234,13 @@ export default function ExecutionReplay() {
           </button>{i < agentEvents.length - 1 && <span className={`replay-connector ${playing && i === currentAgent ? 'is-moving' : ''}`} aria-hidden="true"><ChevronRight size={20}/></span>}</div>;
         })}</div>
       </section>
+      {payload && event && <ExecutionEvidenceMap key={`${segment}:${position}`} stage={event.call.stage} kind={event.kind} skill={event.call.skill?.title} runId={event.call.run_id} payload={payload} playing={playing} dwell={speed} links={callEvents} onEvent={jump} onInspect={()=>setPlaying(false)}/>}
+      {!payload && <p role="status">{payloadError || 'Loading the selected record before drawing the evidence map…'}</p>}
+      {payloadError && <button className={btn} onClick={()=>setPayloadRevision(v=>v+1)}>Retry loading evidence map</button>}
+      <details className="replay-raw-details"><summary className="cursor-pointer rounded border border-paper-line p-4">Advanced archive: all events, raw records, errors and recovery details</summary>
       <section className="replay-workbench" aria-label="Input processing output map">
         <div className="replay-section-heading"><div><span className="replay-eyebrow">AGENT {currentAgent + 1} / {agentEvents.length}</span><h2>{guide?.name}</h2></div><span className="replay-badge">{playing ? 'Playing saved records' : 'Inspecting saved records'}</span></div>
-        <div className="replay-stages">{stageNodes.map(({kind, name, subtitle, icon: Icon, target}, i) => <div className="replay-stage-wrap" key={kind}>
+        <div className={`replay-stages ${playing ? "is-playing" : ""}`}>{stageNodes.map(({kind, name, subtitle, icon: Icon, target}, i) => <div className="replay-stage-wrap" key={kind}>
           <button disabled={!target} aria-pressed={currentPhase === kind} className={`replay-stage ${currentPhase === kind ? 'is-selected' : ''}`} onClick={() => target && jump(target.index)}><Icon size={24}/><span><strong>{name}</strong><small>{subtitle}</small></span><span className="replay-stage-index">0{i + 1}</span></button>
           {i < 2 && <ChevronRight className="replay-stage-arrow" size={20}/>}</div>)}</div>
         <div className="replay-position"><span className={playing ? 'replay-live-dot is-moving' : 'replay-live-dot'}/><strong>{label(event)}</strong><span>Event {position + 1} of {events.length}</span></div>
@@ -244,13 +251,26 @@ export default function ExecutionReplay() {
         <div key={`${position}:${playing}`} className={`replay-card rounded border border-paper-line bg-paper-panel p-4 ${playing ? 'replay-active' : ''}`}><span className="replay-eyebrow">SELECTED RECORD</span><h2 className="text-xl font-bold">{label(event)}</h2><p>{event.call.skill?.title ?? 'Skill title not recorded'} · Recorded status: {event.call.status ?? 'Unknown'}</p><details className="mt-2 text-xs"><summary>Execution identifiers</summary><p className="break-all">{event.call.stage} · {segment} / {event.call.run_id ?? 'Invocation ID missing'}</p></details></div>
         {guide && <section className="rounded border border-paper-line bg-paper-panel p-4" aria-label="Agent role guide"><p className="mb-3 text-xs text-ink-soft">ROLE GUIDE — describes the expected workflow, not a generated summary or a claim that this invocation succeeded.</p><div className="grid gap-4 md:grid-cols-2"><div><h3 className="font-semibold">Receives</h3><p className="text-sm">{guide.input}</p></div><div><h3 className="font-semibold">Produces</h3><p className="text-sm">{guide.output}</p></div></div></section>}
         {payloadError && <div><p role="alert">{payloadError}</p><button className={btn} onClick={() => setPayloadRevision(v => v + 1)}>Retry this event</button></div>}{!payload && !payloadError && <p role="status">Loading recorded payload… Playback waits for this event.</p>}
-        {payload && <><button className={btn} onClick={download}>Download this event JSON</button>
+        {payload && <><section className="rounded border border-paper-line bg-paper-panel p-4" aria-label="Invocation evidence index">
+          <h3 className="font-semibold">Everything recorded for this agent</h3>
+          <p className="text-sm text-ink-soft">These links cover every indexed step and request event for this invocation, including later pages. Counts describe saved records, not every internal Python function call.</p>
+          <details><summary>Browse all recorded events for this invocation</summary><div className="my-3 flex flex-wrap gap-2">{callEvents.map(e => <button key={e.index} className={btn} aria-current={e.index === position ? 'true' : undefined} onClick={() => jump(e.index)}>{label(e)}</button>)}</div></details>
+          <details><summary>Always available here: initial input, frozen instructions and final output</summary>
+            <Payload title="Invocation input snapshot" value={payload.record.input ?? payload.record.input_data}/>
+            <Payload title="Invocation configuration snapshot" value={payload.record.config_snapshot}/>
+            <Payload title="Invocation output snapshot" value={payload.record.output ?? payload.record.output_data}/>
+            <Payload title="Invocation usage snapshot" value={payload.record.token_usage}/>
+            <Payload title="Invocation error snapshot" value={payload.record.error}/>
+          </details>
+          <p className="mt-3 text-sm">Python function trace: complete call tracing is not recorded by this viewer. Tool names identify recorded tool calls; source links describe implementation, not proof that every function ran. Missing inputs, prompts or outputs remain “Not recorded”.</p>
+          <a className="underline text-sm" href="/developer.html?view=dependencies&file=src%2Fmemstara%2Fpipeline%2Fboard.py">Inspect source functions and dependencies</a>
+        </section><button className={btn} onClick={download}>Download this event JSON</button>
           {event.kind === 'input' && <><Payload title="Recorded input" value={payload.record.input ?? payload.record.input_data}/><Payload title="Frozen configuration / system prompt" value={payload.record.config_snapshot}/></>}
           {event.kind === 'request' && <Payload title="Request event and verified input/output receipts" value={payload.request ?? event.step}/>}
           {event.kind === 'step' && <><div className="grid gap-3 xl:grid-cols-2"><Payload title="Step input" value={payload.step?.input_data ?? payload.step?.input}/><Payload title="Step output" value={payload.step?.output_data ?? payload.step?.output}/></div><Payload title="Tool arguments and returned results" value={payload.step?.tool_call}/><Payload title="LLM call record" value={payload.step?.llm_call}/><Payload title="Step error" value={payload.step?.error}/></>}
           {event.kind === 'output' && <><Payload title="Recorded agent output" value={payload.record.output ?? payload.record.output_data}/><Payload title="Execution error" value={payload.record.error}/><p className="text-sm">Next recorded invocation: compare its actual input below. This is not a verified causal handoff; the controller may transform, combine or omit outputs.</p><Payload title="Next invocation input" value={payload.next?.input ?? payload.next?.input_data}/><Payload title="Next invocation frozen prompt / configuration" value={payload.next?.config_snapshot}/></>}
           <details><summary className="cursor-pointer">Complete returned record — all available fields</summary><Payload title="Invocation record" value={payload.record}/>{payload.step && <Payload title="Step record" value={payload.step}/>}</details>
         </>}
-      </section></div></>}
+      </section></div></details></>}
   </div></main>;
 }

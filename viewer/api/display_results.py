@@ -46,6 +46,8 @@ def evaluation(value):
         'interpretations_complete', 'interpretations', 'interpretation_limitations',
         'interpreter', 'explanation', 'specialist_xai', 'knowledge_provenance',
     ))
+    if isinstance(value.get('selection_search'), dict):
+        result['selection_search'] = pick(value['selection_search'], ('version', 'question_id', 'attempt_id', 'mappings'))
     if 'evaluation' in value:
         result['evaluation'] = fits(value['evaluation'])
     if isinstance(value.get('model_results'), dict):

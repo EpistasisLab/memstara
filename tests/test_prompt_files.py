@@ -23,6 +23,7 @@ from memstara.pipeline.prompts import load_prompt, playbook_names
 AGENTS = [
     "mvp/hypothesis", "mvp/data", "mvp/ml", "mvp/interpreter",
     "board/hypothesis", "board/data", "board/ml", "board/interpreter",
+    "board/question", "board/question_review",
     "board/report", "pilot/hypothesis", "pilot/data", "pilot/ml",
     "board/hypothesis_hybrid", "board/hypothesis_no_knowledge",
 ]

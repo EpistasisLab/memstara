@@ -216,7 +216,9 @@ async def prepare_baseline(plan, wave, registry, tools, invoke):
 
     prompt = (
         f"Write exactly one model-knowledge candidate for run {plan['run_tag']!r}, wave {wave}. "
-        "Use only CSV metadata and general biomedical knowledge. Call freeze_hybrid_candidate "
+        "Form concepts using only the fixed study contract and general biomedical knowledge. "
+        "Use semantic matcher results for column mappings when supplied; report missing mappings "
+        "rather than inventing them or deriving concepts from a predictor catalog. Call freeze_hybrid_candidate "
         "with questions=[one proposal], origin_run and origin_wave. Supply predictor_concepts, "
         'rationale, source_ids=[], okf_tags=[] and exact proposed_mapping with source_id="". '
         "Use 4–20 eligible distinct columns for one association; leave room for additions when "

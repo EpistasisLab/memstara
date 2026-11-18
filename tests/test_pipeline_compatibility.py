@@ -105,7 +105,17 @@ def isolated_board(tmp_path, monkeypatch):
     monkeypatch.setattr(board, '_TRACE_DIR', trace)
     monkeypatch.setattr(board, '_CALLS', [])
     monkeypatch.setattr(board, '_EXECUTION_GATE', None)
-    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: None)
+    from memstara.pipeline import core, question_isolation
+    question_plan = {
+        'question_input_policy': question_isolation.VERSION,
+        'y_column': 'Y',
+        'books': {'hypothesis': ['']},
+        'prompts': {'board/question:': {'goal': 'Synthetic question', 'system_prompt': 'Synthetic instructions'}},
+    }
+    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: question_plan)
+    monkeypatch.setattr('memstara.stage_models.for_stage', lambda *a: {})
+    monkeypatch.setattr(core, 'ModelConfig', lambda **kw: {})
+    monkeypatch.setattr(core, '_ensure_agent', AsyncMock(return_value=NS(id='synthetic-question-agent')))
     monkeypatch.setattr(board, 'create_run', AsyncMock(return_value=NS(id=uuid4(), owner_id=None)))
     monkeypatch.setattr(board, 'execute_run', AsyncMock(return_value=NS(
         status='failed', error='BadRequestError: System message must be at the beginning. secret-key', output='')))

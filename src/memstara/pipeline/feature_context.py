@@ -1,7 +1,6 @@
 """Frozen predictor metadata, with safe eligibility for selected-model combinations."""
 
 import csv
-import json
 from pathlib import Path
 
 from memstara.matcher.catalog import build_catalog
@@ -71,45 +70,11 @@ def instructions(snapshot: dict | None) -> str:
     target = snapshot.get("y_column")
     if any(row.get("column") == target for row in features):
         raise ValueError("Outcome leaked into predictor context")
-    if snapshot.get("no_knowledge_condition"):
-        return (
-            f"\nThere are {len(features)} eligible original predictors. Use lookup_predictor_catalog "
-            "to search or page the complete frozen metadata; no outcome values are returned. "
-            "Every concept needs an exact CSV column in proposed_mapping with an empty source_id "
-            "and a measurement rationale. A column name is not evidence of association. "
-            "Timing, units and undocumented coding must not be assumed. No retrieved knowledge "
-            "or previous experiment results may inform selection.\n"
-        )
     return (
-        "\nAVAILABLE PREDICTORS (frozen for this run; metadata only):\n"
-        + json.dumps(context, ensure_ascii=False, separators=(",", ":"))
-        + (
-            "\nFIXED BASELINE PREDICTORS (added separately by extraction): "
-            + json.dumps(snapshot["comparison_policy"].get("baseline_columns", []))
-            + ". Propose justified predictor concepts whose incremental value can be tested beyond this baseline. "
-            "An empty list means no clinical baseline is configured. "
-            if snapshot.get("comparison_policy")
-            else ""
-        )
-        + "\nBefore proposing a question, check every required predictor concept against this list. "
-        + (
-            "Use lookup_predictor_catalog to search the FULL frozen catalog when this message contains "
-            "a partial context index. Do not infer absence from the index sample. "
-            "Supply proposed_mapping entries (concept, exact column, source_id, rationale) for EVERY "
-            "predictor concept in propose_questions. For no-knowledge controls source_id must be empty. "
-            "Explain what the column measures; similarity rank is not proof. If only a defensible proxy "
-            "exists, make the measured concept and its limitation explicit in the question. "
-            if snapshot.get("question_feasibility_policy") == "explicit_columns_v1"
-            else ""
-        )
-        + "Choose a KG/OKF-supported mechanism whose necessary predictors have clinically defensible "
-        "representations here. State the intended concept-to-column correspondence in the rationale. "
-        "If a necessary concept is absent or its meaning is uncertain, choose another supported "
-        "mechanism; do not invent a column, assume an unlisted measurement, drop an essential "
-        "concept, or replace it with a merely similar diagnosis or drug. If no grounded question "
-        "is feasible, propose none. Keep question concepts in clinical language. These meanings "
-        "come from column labels, not patient values; units, timing and undocumented coding are "
-        "unknown. Availability is not evidence of association. This context contains no ML "
-        "scores or importance; the separately specified feedback policy remains in force. "
-        "The answering stage must still verify mappings with the matcher and create_task contract.\n"
+        "\nGenerate concepts from the fixed research contract and the skill's permitted knowledge. "
+        "Variable availability is not evidence of association. Do not use a predictor catalog "
+        "to originate or replace question concepts. A later mapping stage uses semantic matcher "
+        "results for exact column names and measurement descriptions; these are not a validated "
+        "clinical data dictionary. Report unsupported mappings and unknown timing, units or coding "
+        "without inventing measurements. Preserve the driver's assigned stage and output schema.\n"
     )

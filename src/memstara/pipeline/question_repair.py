@@ -92,6 +92,11 @@ def retry_instructions(plan, wave, writer):
 
 async def preflight_mapping(contract, plan):
     """Candidate existence is necessary, never sufficient, for clinical equivalence."""
+    from memstara.pipeline.question_isolation import enabled as blind_enabled
+    if blind_enabled(plan):
+        # No CSV validation, matcher output, or availability feedback may return
+        # to the writer. The answering stage validates real columns later.
+        return None
     from memstara.pipeline.feature_selection import context
 
     selection = context(plan, contract.get("origin_wave"))
@@ -118,11 +123,21 @@ async def preflight_mapping(contract, plan):
             return {
                 "code": "unmapped_predictor_concepts",
                 "why": str(exc),
-                "action": "Read the full catalog and declare exact columns "
+                "action": "Review semantic matcher results and declare exact returned columns "
                 "with a defensible rationale for every concept. If the feature count is insufficient, "
                 "reformulate the question using additional concepts supported by the permitted knowledge "
-                "and measurements. Do not pad the mapping with unsupported predictors or lower the frozen minimum.",
+                "sources. Do not pad the mapping with unsupported predictors or lower the frozen minimum.",
             }
+        from memstara.pipeline.continuation_review import record_and_proceed, record
+        if record_and_proceed(plan):
+            config = os.environ.get("MEMSTARA_RUN_CONFIG")
+            if config:
+                record(Path(config).parent, {"run_tag": plan.get("run_tag"), "wave": contract.get("origin_wave", 0)},
+                       "question_feasibility_verified", selected_columns=columns,
+                       decision="continue_with_unresolved_evidence_review",
+                       reason="Explicit mappings refer to eligible columns and cover the proposed concepts. "
+                              "Semantic equivalence and source support are not certified; they remain review findings.")
+            return None
     import asyncio
     import re
 

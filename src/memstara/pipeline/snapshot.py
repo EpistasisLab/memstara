@@ -47,6 +47,13 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     from memstara.pipeline.runtime import provider_policy
 
     resolved = {}
+    from memstara.pipeline.question_isolation import VERSION as question_input_version
+    blind_questions = previous is None or previous.get("question_input_policy") == question_input_version
+    from memstara.pipeline.question_semantic_review import VERSION as semantic_review_version
+    semantic_review = previous is None or previous.get("question_semantic_review_policy") == semantic_review_version
+    if semantic_review:
+        key = "board/question_review:"
+        resolved[key] = dict(previous["prompts"][key]) if previous else load_prompt("board/question_review")
     for stage in ("hypothesis", "data", "ml", "interpreter", "report"):
         for book in books.get(stage) or [""]:
             key = f"board/{stage}:{book}"
@@ -54,6 +61,11 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
             resolved[key] = dict(stored) if stored else load_prompt(f"board/{stage}", book)
             if stage == "report" and not stored:
                 resolved[key]["system_prompt"] += instruction(explanation_words)
+    if blind_questions:
+        for book in books.get("hypothesis") or [""]:
+            key = f"board/question:{book}"
+            stored = (previous or {}).get("prompts", {}).get(key)
+            resolved[key] = dict(stored) if stored else load_prompt("board/question", book)
     if two_way and previous is None:
         from memstara.paths import PROMPTS_DIR
 
@@ -122,7 +134,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
         from memstara.pipeline.ablation import INSTRUCTIONS
 
         for key, prompt in resolved.items():
-            if not key.startswith(("board/interpreter:", "board/report:")):
+            if not key.startswith(("board/interpreter:", "board/report:", "board/question:", "board/question_review:")):
                 prompt["system_prompt"] = INSTRUCTIONS + "\n\n" + prompt["system_prompt"]
     digest = hashlib.sha256()
     with dataset.open("rb") as stream:
@@ -200,8 +212,20 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
         "waves": args.waves,
         "continuous": getattr(args, "continuous", False),
     }
+    from memstara.pipeline.selection_search import frozen_policy as selection_search_policy
+    search_policy = selection_search_policy(previous)
+    if search_policy:
+        state["selection_search_policy"] = search_policy
+    from memstara.pipeline.okf_concept_origin import frozen_policy as concept_origin_policy
+    origin_policy = concept_origin_policy(previous)
+    if origin_policy:
+        state['question_concept_origin_policy'] = origin_policy
     if bindings:
         state["skill_bindings"] = bindings
+    if blind_questions:
+        state["question_input_policy"] = question_input_version
+    if semantic_review:
+        state["question_semantic_review_policy"] = semantic_review_version
     from memstara.pipeline.context_payloads import VERSION as context_version
 
     if previous is None:
@@ -216,6 +240,11 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
         state["question_feasibility_policy"] = previous["question_feasibility_policy"]
     if previous is not None and "continuation_review_policy" in previous:
         state["continuation_review_policy"] = previous["continuation_review_policy"]
+    if previous is None:
+        from memstara.pipeline.repair_pause import DEFAULT
+        state['repair_pause_policy'] = dict(DEFAULT)
+    elif 'repair_pause_policy' in previous:
+        state['repair_pause_policy'] = previous['repair_pause_policy']
     if previous is None:
         from memstara.pipeline.evidence_review import VERSION as evidence_version
         state["evidence_review_policy"] = evidence_version

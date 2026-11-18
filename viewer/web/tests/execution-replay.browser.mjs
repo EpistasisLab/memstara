@@ -32,30 +32,40 @@ try {
  await page.getByLabel('Experiment',{exact:true}).selectOption('new');
  await expect(page.getByText(/52 saved steps indexed/)).toBeVisible();
  assert(reads.some(u=>u.pathname.endsWith('/steps')&&u.searchParams.get('offset')==='50'));
- await expect(page.getByText('input-new-q',{exact:true})).toBeVisible();
+ await page.getByText('Advanced archive: all events, raw records, errors and recovery details',{exact:true}).click();
+ await expect(page.locator('.replay-raw-details').getByText('input-new-q',{exact:true}).locator('visible=true')).toBeVisible();
  await expect(page.getByRole('region',{name:'Input processing output map'})).toBeVisible();
+ await expect(page.getByRole('region',{name:'Invocation evidence index'})).toBeVisible();
+ await expect(page.getByText(/complete call tracing is not recorded/)).toBeVisible();
  await page.getByText('Problems, recovery attempts and continuation decisions',{exact:true}).click();
  await page.getByText(/review pending · Loop 1/).click();
  await expect(page.getByText(/Insufficient predictors; preserved for review/)).toBeVisible();
  await mkdir('.private-tmp/replay-visuals',{recursive:true,mode:0o700});
  await page.screenshot({path:'.private-tmp/replay-visuals/desktop.png',fullPage:true});
  await page.getByRole('button',{name:/Request · input_saved/}).first().click();
- await expect(page.getByText(/actual request prompt/)).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Recorded event detail'}).locator('section')
+   .filter({has: page.getByRole('heading', {name: 'Request event and verified input/output receipts', exact: true})})
+   .locator('pre')).toContainText('actual request prompt');
  await page.getByLabel('Find event').fill('Step 51');
- await page.getByRole('button',{name:/Step 51/}).click();
- await expect(page.getByText('exact step output',{exact:true})).toBeVisible();
+ await page.getByRole('complementary').getByRole('button',{name:/Step 51/}).click();
+ await expect(page.getByRole('region', {name: 'Recorded event detail'})
+   .getByText('exact step output',{exact:true})).toBeVisible();
  await page.getByLabel('Find event').fill('');
  await page.getByRole('button',{name:/Output and next input/}).first().click();
- await expect(page.getByText('output-q',{exact:true})).toBeVisible();
- await expect(page.getByText('input-new-h',{exact:true})).toBeVisible();
+ await expect(page.locator('.replay-raw-details').getByText('output-q',{exact:true}).locator('visible=true')).toBeVisible();
+ await expect(page.getByText('input-new-h',{exact:true}).locator('visible=true')).toBeVisible();
  await page.getByRole('button',{name:'Play records'}).click();
  await expect(page.getByRole('button',{name:'Pause playback'})).toBeVisible();
  await page.getByRole('button',{name:'Pause playback'}).click();
  await page.getByLabel('Pipeline / replicate',{exact:true}).selectOption('2');
- await expect(page.getByText('input-new-m',{exact:true})).toBeVisible();
+ await expect(page.locator('.replay-raw-details')).toContainText('input-new-m');
+ await page.getByText('Advanced archive: all events, raw records, errors and recovery details',{exact:true}).click();
+ await expect(page.locator('.replay-raw-details').getByText('input-new-m',{exact:true}).locator('visible=true')).toBeVisible();
  await expect(page.getByText('output-q',{exact:true})).toHaveCount(0);
  await page.getByLabel('Execution segment',{exact:true}).selectOption('old');
- await expect(page.getByText('input-old-q',{exact:true})).toBeVisible();
+ await expect(page.locator('.replay-raw-details')).toContainText('input-old-q');
+ await page.getByText('Advanced archive: all events, raw records, errors and recovery details',{exact:true}).click();
+ await expect(page.locator('.replay-raw-details').getByText('input-old-q',{exact:true}).locator('visible=true')).toBeVisible();
  for (const width of [1440,390]) {await page.setViewportSize({width,height:1000});for(const theme of ['light','dark']) {await page.evaluate(v=>document.documentElement.dataset.theme=v,theme);await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth+2);}}
  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
  console.log('PASS: all 51 steps, request receipts, handoff comparison, playback, isolation, themes, read-only');

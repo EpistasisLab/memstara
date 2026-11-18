@@ -63,6 +63,9 @@ def test_snapshot_freezes_prompt_and_forces_model_and_seed(clean_data, tmp_path,
         waves=1,
     )
     snapshot = freeze(args, tmp_path, {"hypothesis": ["treatment-toxicity"]})
+    assert snapshot['question_semantic_review_policy'] == 'question_semantic_review_v1'
+    assert snapshot['selection_search_policy'] == 'cosine_ranked_unique_combinations_v1'
+    assert 'board/question_review:' in snapshot['prompts']
     monkeypatch.setattr(catalog.prompts, "PLAYBOOKS_DIR", tmp_path / "no-longer-present")
     assert (
         load_prompt("board/hypothesis", "treatment-toxicity")

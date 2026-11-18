@@ -1,3 +1,6 @@
+import {publicEvidence} from './publicEvidence.ts';
+import {similarityExport} from './lowSimilarity.ts';
+import type {Result} from '../types.ts';
 type UnknownRecord = Record<string, unknown>;
 
 export interface HypothesisSummaryRow {
@@ -15,6 +18,8 @@ export interface HypothesisSummaryRow {
   seed: number | null;
   model: string;
   auroc: number | null;
+  balancedAccuracy: number | null;
+  prAuc: number | null;
   averagePrecision: number | null;
   f1: number | null;
   threshold: number | null;
@@ -34,9 +39,12 @@ export interface HypothesisSummaryRow {
   interpretationStatus: string;
   explanationStatus: string;
   generationAuditId: string;
+  hasLowSimilarity?: number | null; similarityStatus?: string; lowSimilarityCount?: number; minimumSimilarity?: number | null;
+  similarity?: ReturnType<typeof similarityExport>;
 }
 
-export type HypothesisSortColumn = 'hypothesisSkill' | 'pipeline' | 'seed' | 'model' | 'auroc'
+export type HypothesisSortColumn = 'hypothesisSkill' | 'pipeline' | 'seed' | 'model' | 'auroc' | 'balancedAccuracy'
+  | 'hasLowSimilarity' | 'similarityStatus' | 'lowSimilarityCount' | 'minimumSimilarity'
   | 'trueNegative' | 'falsePositive' | 'falseNegative' | 'truePositive';
 export type HypothesisTableSort = {column: HypothesisSortColumn; direction: 'ascending' | 'descending'};
 const tableCollator = new Intl.Collator('en', {numeric: true, sensitivity: 'base'});
@@ -44,7 +52,7 @@ const tableCollator = new Intl.Collator('en', {numeric: true, sensitivity: 'base
 /** Sort display rows only. Missing measurements stay last in either direction. */
 export function sortHypothesisSummaryRows(rows: readonly HypothesisSummaryRow[], sort: HypothesisTableSort | null) {
   if (!sort) return [...rows];
-  const missing = (value: string | number | null) => value === null
+  const missing = (value: string | number | null | undefined) => value == null
     || (typeof value === 'number' ? !Number.isFinite(value) : !value.trim() || value === 'Not recorded');
   const direction = sort.direction === 'ascending' ? 1 : -1;
   return rows.map((row, index) => ({row, index})).sort((a, b) => {
@@ -82,12 +90,21 @@ export function hypothesisSummaryRows(results: readonly unknown[]): HypothesisSu
     const hypothesisSkill = hypotheses.map(text).filter(Boolean).join(', ') || text(result.hypothesis_id) || 'Not recorded';
     const recorded = Array.isArray(evaluation.replicates) ? evaluation.replicates : [];
     const replicates = recorded.length ? recorded : [{auc: result.auc, seed: measured.seed, n_train: measured.n_train, n_test: measured.n_test}];
+    const similarity = similarityExport(result as unknown as Result);
     return replicates.map((rawReplicate, index) => {
       const replicate = object(rawReplicate), performance = object(object(replicate.performance).test);
       const metrics = object(performance.metrics), matrix = object(performance.confusion_matrix), point = object(replicate.operating_point);
       const nTrain = number(replicate.n_train), nTest = number(replicate.n_test);
       const threshold = number(performance.threshold) ?? number(point.probability_cutoff);
+      const counts = [number(matrix.tn) ?? number(point.true_negative), number(matrix.fp) ?? number(point.false_positive),
+        number(matrix.fn) ?? number(point.false_negative), number(matrix.tp) ?? number(point.true_positive)];
+      const validCounts = counts.every(v => v !== null && Number.isInteger(v) && v >= 0);
+      const [tn, fp, fn, tp] = counts as number[];
+      const balancedAccuracy = validCounts && tp + fn > 0 && tn + fp > 0
+        ? (tp / (tp + fn) + tn / (tn + fp)) / 2 : null;
       return {
+        balancedAccuracy,
+        prAuc: number(metrics.pr_auc),
         runTag: text(result.run_tag), pipeline: text(result.pipeline_name) || text(result.run_tag) || 'Analysis',
         hypothesisSkill, scheduledReplicate: number(result.iteration), evaluationReplicate: index + 1,
         resultId: number(result.result_id), taskId: number(result.task_id), trial: number(result.trial),
@@ -110,6 +127,8 @@ export function hypothesisSummaryRows(results: readonly unknown[]): HypothesisSu
         explanationOutputIds: Array.isArray(result.explanation_output_ids)?result.explanation_output_ids.map(text).filter(Boolean):[],
         interpretationStatus: text(result.interpretation_status)||'not_loaded', explanationStatus: text(result.explanation_status)||'not_loaded',
         generationAuditId: text(result.generation_audit_id),
+        hasLowSimilarity: similarity.has_low_similarity, similarity, similarityStatus: similarity.similarity_status,
+        lowSimilarityCount: similarity.low_similarity_feature_count, minimumSimilarity: similarity.minimum_selected_similarity,
       };
     });
   });
@@ -120,23 +139,25 @@ export function hypothesisSummaryRows(results: readonly unknown[]): HypothesisSu
 }
 
 function quote(value: unknown): string {
-  let rendered = value === null || value === undefined ? '' : String(value);
+  let rendered = value === null || value === undefined ? '' : String(publicEvidence(value));
   if (/^[\t\r ]*[=+\-@]/.test(rendered)) rendered = `'${rendered}`;
   return `"${rendered.replaceAll('"', '""')}"`;
 }
 
 export function hypothesisSummaryCsv(rows: readonly HypothesisSummaryRow[]): string {
   const fields: [string, keyof HypothesisSummaryRow][] = [
-    ['Hypothesis Skill','hypothesisSkill'],['Pipeline','pipeline'],['Run Tag','runTag'],['Scheduled Replicate','scheduledReplicate'],
-    ['Evaluation Replicate','evaluationReplicate'],['Result ID','resultId'],['Task ID','taskId'],['Trial','trial'],
-    ['Subjects','subjects'],['N Train','nTrain'],['N Test','nTest'],['Seed','seed'],['Model','model'],['AUROC','auroc'],
+    ['Hypothesis Skill','hypothesisSkill'],['Pipeline','pipeline'],['Run Tag','runTag'],['Execution Loop','scheduledReplicate'],
+    ['Model Fit within Result','evaluationReplicate'],['Result ID','resultId'],['Analysis Task ID (internal)','taskId'],['Trial Index (internal, zero-based)','trial'],
+    ['Subjects','subjects'],['N Train','nTrain'],['N Test','nTest'],['Seed','seed'],['Model','model'],['AUROC','auroc'],['Balanced Accuracy','balancedAccuracy'],
     ['Average Precision','averagePrecision'],['F1','f1'],['Threshold','threshold'],['Sensitivity','sensitivity'],
     ['Specificity','specificity'],['Precision','precision'],['TN','trueNegative'],['FP','falsePositive'],['FN','falseNegative'],
     ['TP','truePositive'],['Hypothesis','hypothesis'],
-    ['result_uid','resultUid'],['Pipeline Number','pipelineNumber'],['Schedule Replicate','replicateNumber'],
+    ['result_uid','resultUid'],['Pipeline Number','pipelineNumber'],['Pipeline Replicate','replicateNumber'],
     ['interpretation_output_ids','interpretationOutputIds'],['explanation_output_ids','explanationOutputIds'],
     ['interpretation_status','interpretationStatus'],['explanation_status','explanationStatus'],
     ['generation_audit_id','generationAuditId'],
   ];
-  return '\uFEFF' + [fields.map(([label])=>quote(label)).join(','), ...rows.map(row=>fields.map(([,key])=>quote(Array.isArray(row[key])?JSON.stringify(row[key]):row[key])).join(','))].join('\r\n') + '\r\n';
+  const cell = (v: unknown) => quote(Array.isArray(v) ? JSON.stringify(v) : v);
+  return '\uFEFF' + [fields.map(([label])=>quote(label)).join(','),
+    ...rows.map(row=>fields.map(([,key])=>cell(row[key])).join(','))].join('\r\n') + '\r\n';
 }

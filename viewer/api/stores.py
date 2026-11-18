@@ -16,28 +16,24 @@ def _pipeline_definitions() -> tuple[
 ]:
     """BOARD_TOOLS / BOARD_SERVERS / BOARD_AGENT_NAMES / QUESTION_TOOLS from the pipeline.
 
-    Imported lazily and defensively: `memstara.pipeline.core` pulls in motoro, which needs
-    its own environment. If that fails the viewer must still start — it just falls back
+    Imported from the dependency-light stage inventory, without loading Motoro. If that fails the viewer must still start — it just falls back
     to the same tables written out, and says so (`IMPORTED_FROM_PIPELINE`, which
     `/api/health` carries out to the screen).
 
-    `QUESTION_TOOLS` is the fourth because it is not a stage and has no entry in the
-    other three: it is the tool list the hypothesis agent is handed when it writes the
-    wave's questions rather than answering one. The screen has to know about it or the
-    hypothesis character's window list loses three windows it really can open.
+    `QUESTION_TOOLS` retains the historical access-map definition, separate from
+    the five scheduled worker roles. New question calls have their own isolated
+    identity and policy-specific tool set; actual call receipts are authoritative.
     `QUESTION_SERVERS` is deliberately not fetched — nothing here draws servers per
     stage, and a copied table nothing reads is a table that goes stale unnoticed.
     """
     try:
-        from memstara.pipeline.core import (  # type: ignore
-            BOARD_AGENT_NAMES,
-            BOARD_SERVERS,
-            BOARD_TOOLS,
-            QUESTION_TOOLS,
+        from memstara.pipeline.stage_contracts import CONTRACTS, WORKER_KEYS, LEGACY_QUESTION_TOOLS
+        return (
+            {key: set(CONTRACTS[key].tools) for key in WORKER_KEYS},
+            {key: set(CONTRACTS[key].servers) for key in WORKER_KEYS},
+            {key: f"memstara-board-{key}" for key in WORKER_KEYS},
+            set(LEGACY_QUESTION_TOOLS),
         )
-
-        return (dict(BOARD_TOOLS), dict(BOARD_SERVERS), dict(BOARD_AGENT_NAMES),
-                set(QUESTION_TOOLS))
     except Exception:  # noqa: BLE001 - any import failure has the same fallback
         # Whatever the import failed for, the outcome is the same: use the tables
         # below. These three blocks are a COPY. A copy is fine; a copy nobody checks is
@@ -50,7 +46,7 @@ def _pipeline_definitions() -> tuple[
                                "describe_dataset", "match_concepts", "match_concept",
                                "claim_question", "create_task"},
                 "data": {"describe_dataset", "slice_columns", "claim_task", "submit_result"},
-                "ml": {"train_and_score", "claim_task", "submit_result"},
+                "ml": {"get_ml_configuration", "train_and_score", "claim_task", "submit_result"},
                 "interpreter": {"claim_task", "submit_result"},
                 "report": {"read_results", "okf_search", "okf_read"},
             },
@@ -93,7 +89,7 @@ STAGE_WINDOWS["hypothesis"] = STAGE_WINDOWS["hypothesis"] | QUESTION_TOOLS
 # True if the real definitions were read, False if the written fallback was used.
 # `/api/health` passes this straight through, so someone looking at the screen can tell
 # whether the picture is drawn against the real pipeline.
-IMPORTED_FROM_PIPELINE = "memstara.pipeline.core" in sys.modules
+IMPORTED_FROM_PIPELINE = "memstara.pipeline.stage_contracts" in sys.modules
 
 # Reverse of BOARD_AGENT_NAMES, so a row from core's `agents` table becomes a scene
 # character — "memstara-board-ml" -> "ml". The legacy names are in it too: a historical
@@ -272,6 +268,7 @@ TOOL_STORE: dict[str, str] = {
     "match_concept": "matcher",
     "describe_dataset": "dataset",
     "slice_columns": "dataset",
+    "get_ml_configuration": "ml",
     "train_and_score": "ml",
     "create_task": "board",
     "claim_task": "board",

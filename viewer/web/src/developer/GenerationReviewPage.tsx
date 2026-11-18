@@ -1,9 +1,11 @@
+import ConceptFeatureMappings from './ConceptFeatureMappings';
 import PathProvenance from '../components/PathProvenance';
 import {useEffect, useRef, useState} from 'react';
 import type {Audit} from '../components/HypothesisGenerationAudit';
 import {GenerationReviewSummary, PredictorReview, SubmissionReview} from '../components/GenerationReview';
 import '../index.css';
 import AgentTimeline from './AgentTimeline';
+import QuestionSemanticReview from '../components/QuestionSemanticReview';
 
 type Choice = {name: string; run_tag: string};
 type Row = {result_id: number; task_id?: number; question_id?: number; run_tag: string;
@@ -160,9 +162,11 @@ export default function GenerationReviewPage() {
         <h2 className="text-xl font-semibold">Pipeline {selected.pipeline_number ?? '?'} · Replicate {selected.replicate_number ?? '?'} · Result {selected.result_id}</h2>
         {selectedAudit ? <>
           <p>{selectedAudit.hypothesis}</p><button className={button} onClick={download}>Download review JSON</button>
+          <ConceptFeatureMappings audit={selectedAudit}/>
           <GenerationReviewSummary review={selectedAudit.review}/>
           <SubmissionReview review={selectedAudit.submission_review}/>
           <PathProvenance record={selectedAudit.path_provenance} disclosures={selectedAudit.path_disclosures}/>
+          <QuestionSemanticReview review={selectedAudit.question_semantic_review}/>
           {selectedAudit.predictor_evidence.map((m, i) => <section key={i} className="rounded border border-paper-line p-3">
             <h3 className="break-words font-semibold">{m.concept} → {m.column}</h3><p>{m.rationale}</p>
             <PredictorReview review={selectedAudit.review} column={m.column}/>

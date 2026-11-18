@@ -107,6 +107,13 @@ def test_cv_predictions_persist_reconstruct_metrics_and_replay(clean_data, bound
     bundle = Path(result['evaluation']['reproducibility']['bundle_path'])
     saved = json.loads((bundle / 'result.json').read_text())
     assert saved['evaluation']['replicates'][0]['performance'] == partitions
+    curve = json.loads((bundle / 'precision-recall-0.json').read_text())
+    manifest = json.loads((bundle / 'manifest.json').read_text())
+    assert 'precision-recall-0.json' in manifest['files']
+    assert curve['origin'] == 'evaluation'
+    assert curve['stored_ap_matches'] is True
+    assert sum(row['ap_contribution'] for row in curve['rows']) == pytest.approx(
+        partitions['test']['metrics']['average_precision'])
     split = np.load(bundle / 'split-0.npz')
     evidence = np.load(bundle / 'cv-predictions-0.npz')
     assert set(evidence['training_rows']) == set(split['train'])

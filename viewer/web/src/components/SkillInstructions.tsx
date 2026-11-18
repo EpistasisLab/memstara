@@ -8,7 +8,7 @@ type Saved = {id:string;stage:string;run_tag:string;hash?:string;content:string;
 
 function Instructions({content}:{content:string}) {
   return <div className="cs-markdown"><Suspense fallback={<p>Loading instructions…</p>}>
-    <SkillMarkdown content={content}/>
+    <SkillMarkdown content={content} initialSource/>
   </Suspense></div>;
 }
 

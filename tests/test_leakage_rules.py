@@ -22,7 +22,9 @@ def fingerprint(rules):
 def test_blocked_exact_feature_cannot_return_through_matching():
     entries = build_catalog(COLS, 'Y', rules=policy('MED__BIKTARVY'))
     matcher = VerifiedMatcher.build(entries, encoder=lambda texts: np.ones((len(texts), 2)))
-    assert matcher.match('BIKTARVY', feature_type='medication').matches == ()
+    matches = matcher.match('BIKTARVY', feature_type='medication').matches
+    assert matches  # Other eligible types remain visible under cosine-only retrieval.
+    assert all(m.feature_name not in ('Y', 'MED__BIKTARVY') for m in matches)
     assert all(e.feature_name not in ('Y','MED__BIKTARVY') for e in entries)
     assert 'LAB__CD4' in [e.feature_name for e in entries]
 

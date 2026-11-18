@@ -124,7 +124,7 @@ async def linked_download(request: Request, run_tags: str = Query(min_length=1, 
 
 
 @app.get('/api/experiments/prepare-download')
-async def prepare_download(run_tags: str = Query(min_length=1, max_length=6000), format: Literal['table', 'zip'] = 'zip'):
+async def prepare_download(run_tags: str = Query(min_length=1, max_length=6000), format: Literal['table', 'summaries', 'zip'] = 'zip'):
     from prepared_exports import prepare
     return await prepare(run_tags.split(','), format)
 
@@ -340,6 +340,23 @@ async def result(result_id: int) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=f"no result {result_id}")
 
     return {"result": found, "health": pools.health.as_dict()}
+
+
+@app.get('/api/result/{result_id}/precision-recall')
+async def precision_recall(result_id: int, run_tag: str = Query(min_length=1, max_length=180),
+                           fit: int = Query(default=0, ge=0), offset: int = Query(default=0, ge=0),
+                           limit: int = Query(default=50, ge=1, le=100), model: str = Query(default='', max_length=100)):
+    from precision_recall import for_result, EvidenceUnavailable
+    from fastapi.responses import JSONResponse
+
+    found = (await result(result_id))['result']
+    if found['run_tag'] != run_tag:
+        raise HTTPException(404, 'The result does not belong to this execution')
+    try:
+        value = await asyncio.to_thread(for_result, found, fit, offset, limit, model)
+    except EvidenceUnavailable as exc:
+        value = {'status': 'unavailable', 'reason': str(exc)}
+    return JSONResponse(value, headers={'Cache-Control': 'no-store'})
 
 
 @app.get('/api/result/{result_id}/generation-audit')

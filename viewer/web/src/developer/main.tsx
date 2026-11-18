@@ -5,7 +5,8 @@ const Atlas = lazy(() => import('./Atlas'));
 const PerformanceTrends = lazy(() => import('./PerformanceTrends'));
 const GenerationReviewPage = lazy(() => import('./GenerationReviewPage'));
 const ExecutionReplay = lazy(() => import('./ExecutionReplay'));
-const replay = new URLSearchParams(location.search).get('view') === 'execution-replay';
+const requested = new URLSearchParams(location.search).get('view');
+const replay = !requested || ['overview','execution-replay'].includes(requested);
 const performance = new URLSearchParams(location.search).get('view') === 'performance';
 const generation = new URLSearchParams(location.search).get('view') === 'generation-review';
 createRoot(document.getElementById('root')!).render(<StrictMode>

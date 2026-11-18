@@ -1,3 +1,4 @@
+import {publicEvidence} from '../lib/publicEvidence';
 import { lazy, Suspense, useState } from 'react';
 import { Download } from 'lucide-react';
 import { displayText } from '../lib/displayText';
@@ -24,7 +25,7 @@ export default function ReportPanel() {
   const context = useExecutionContext();
   const labelLoop = useLoopLabel();
   const tag = snapshot?.run_tag;
-  const report = snapshot?.report;
+  const report = publicEvidence(snapshot?.report);
   const [outputKey, setOutputKey] = useState('');
   const outputs = report?.explanation_outputs ?? [];
   const reports = pipelineReports(outputs,snapshot?.results??[],tag??'',snapshot?.run_configuration?.combination_plan,snapshot?.run_configuration?.trials??1);

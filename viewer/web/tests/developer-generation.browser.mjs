@@ -33,6 +33,9 @@ try {
         run_tag: tag, question_ids: [id + 20], task_id: id + 10, hypothesis: `Hypothesis ${id}`, condition: 'okf_based',
         status: 'recorded', missing: [], limitations: [], calls: [], boundary_review: {flags: [], status: 'no_recorded_violation_found'},
         predictor_evidence: [{column: 'marker', concept: 'Marker', source_id: 'doc', rationale: 'Recorded proxy rationale'}],
+        question_semantic_review: {version: 'question_semantic_review_v1', status: 'reviewed', question_id: id + 20,
+          reviewer_run_id: 'semantic-review-call', concepts: [{concept: 'Named drug member', status: 'not_supported',
+            reason: 'The retrieved class statement does not identify an individual member.', evidence: []}]},
         submission_review: {version: 'nonblocking_evidence_v1', execution_effect: 'none',
           findings: [{code: 'proxy_mapping', column: 'marker', reason: 'Recorded approximate measurement.', status: 'review_needed'}],
           mappings: [{column: 'marker', declared_mapping_kind: 'proxy', evidence_quote: 'Exact recorded quote', quote_status: 'literal_match_only'}]},
@@ -60,6 +63,8 @@ try {
   await page.getByRole('button', {name: 'View reasons', exact: true}).first().click();
   await expect(page.getByRole('region', {name: 'Selected result review'})).toContainText('Pipeline 1 · Replicate 2 · Result 1');
   await expect(page.getByRole('region', {name: 'Recorded submission review'})).toContainText('Recorded approximate measurement.');
+  await expect(page.getByRole('region', {name: 'Question semantic evidence review'})).toContainText('not supported');
+  await expect(page.getByRole('region', {name: 'Question semantic evidence review'})).toContainText('does not identify an individual member');
   await page.getByText('Recorded concept-to-feature links', {exact: true}).click();
   await expect(page.getByText('Recorded similarity: 0.94', {exact: true})).toBeVisible();
   await expect(page.getByText('The submitted path ID was not returned.', {exact: true})).toBeVisible();

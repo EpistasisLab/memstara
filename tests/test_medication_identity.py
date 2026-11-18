@@ -14,25 +14,25 @@ from memstara.matcher.service import VerifiedMatcher
 def fixture_matcher(cls=VerifiedMatcher):
     names = ["NALOXONE", "VALACYCLOVIR", "BUPRENORPHINE", "METHADONE"]
     entries = [CatalogEntry(f"MED__{n}", "medication", n, "wide_passthrough", f"MED__{n}") for n in names]
-    # Every drug gets identical similarity: identity must not depend on a threshold.
+    # Every drug gets identical similarity; ties use column names, not identity.
     return cls.build(entries, encoder=lambda texts: np.ones((len(texts), 2)))
 
 
 @pytest.mark.parametrize("query", ["Naltrexone", "Varenicline", "Acamprosate"])
-def test_absent_drug_cannot_be_replaced_by_close_spelling(query):
+def test_absent_drug_still_returns_semantic_candidates(query):
     assert fixture_matcher(Matcher).match(query).matches
     result = fixture_matcher().match(query)
-    assert result.matches == ()
-    assert "No exact medication name" in result.note
+    assert len(result.matches) == 4
+    assert result.note == ""
 
 
 @pytest.mark.parametrize("query,column", [
     ("Buprenorphine", "MED__BUPRENORPHINE"), ("methadone", "MED__METHADONE"),
     ("MED__METHADONE", "MED__METHADONE"),
 ])
-def test_exact_identity_survives_ranking_budget(query, column):
+def test_exact_identity_has_no_special_rank_bonus(query, column):
     result = fixture_matcher().match(query, top_k=1)
-    assert [m.feature_name for m in result.matches] == [column]
+    assert [m.feature_name for m in result.matches] == ["MED__BUPRENORPHINE"]
 
 
 def test_both_mcp_surfaces_use_verified_matcher(monkeypatch):
@@ -41,17 +41,18 @@ def test_both_mcp_surfaces_use_verified_matcher(monkeypatch):
     monkeypatch.setattr(service, "get_matcher", fixture_matcher)
     single = json.loads(server.match_concept("Naltrexone", feature_type="medication"))
     batch = json.loads(server.match_concepts(["Naltrexone", "Methadone"]))["results"]
-    assert single["candidates"] == batch[0]["candidates"] == []
-    assert batch[1]["candidates"][0]["feature_name"] == "MED__METHADONE"
+    assert single["candidates"] == batch[0]["candidates"] == batch[1]["candidates"]
+    assert len(single["candidates"]) == 4
 
 
 def test_diagnosis_ranking_is_unchanged():
     entry = CatalogEntry("DX__I10", "diagnosis", "hypertension", "wide_passthrough", "DX__I10")
     def encode(texts):
         return np.ones((len(texts), 2))
-    assert VerifiedMatcher.build([entry], encoder=encode).match("hypertension") == Matcher.build(
-        [entry], encoder=encode,
-    ).match("hypertension")
+    result = VerifiedMatcher.build([entry], encoder=encode).match("hypertension")
+    assert [m.feature_name for m in result.matches] == ["DX__I10"]
+    assert result.matches[0].similarity == pytest.approx(1.)
+
 
 
 @pytest.fixture
@@ -80,7 +81,7 @@ def test_replay_distinguishes_dataset_change_from_incorrect_match(medication_che
         check_results(matcher, [entry.feature_name, "MED__BUPRENORPHINE"])
 
 
-def test_buprenorphine_absent_is_not_replaced_and_naloxone_remains_valid(medication_check):
+def test_exact_membership_is_reported_separately_from_candidates(medication_check):
     check_results = medication_check["check_results"]
     names = ["NALOXONE", "CITALOPRAM"]
     entries = [CatalogEntry(f"MED__{n}", "medication", n, "wide_passthrough", f"MED__{n}") for n in names]

@@ -46,14 +46,18 @@ def scope(plan, wave):
     }
 
 
-def tools_for_condition(tools):
+def tools_for_condition(tools, plan=None):
     # No arbitrary reference reader, prior-question catalog, memory, documents,
-    # semantic retrieval, web, or raw data access. The controller claims the exact
+    # external knowledge retrieval, web, or raw data access. The controller claims the exact
     # assigned question; the agent receives its verified contract inline.
     allowed = {"lookup_predictor_catalog", "propose_questions", "create_task"}
     from memstara.evaluation import active_plan
     from memstara.pipeline.evidence_review import enabled as review_enabled
-    if review_enabled(active_plan()):
+    plan = active_plan() if plan is None else plan
+    from memstara.pipeline.selection_search import enabled as search_enabled
+    if search_enabled(plan):
+        allowed.update({"match_concepts", "match_concept"})
+    if review_enabled(plan):
         allowed.add("review_candidate")
     result = []
     for tool in tools:

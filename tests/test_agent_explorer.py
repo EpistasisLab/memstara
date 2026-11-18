@@ -25,10 +25,7 @@ def test_every_transfer_has_known_endpoints_and_existing_source():
 
 
 def test_agent_tool_descriptions_match_actual_permissions():
-    tree = ast.parse((ROOT / 'src/memstara/pipeline/core.py').read_text())
-    permissions = next(ast.literal_eval(node.value) for node in tree.body
-                       if isinstance(node, ast.Assign)
-                       and any(isinstance(t, ast.Name) and t.id == 'BOARD_TOOLS' for t in node.targets))
+    from memstara.pipeline.core import BOARD_TOOLS as permissions
     for actor in ACTORS:
         if actor['kind'] != 'agent':
             continue
@@ -36,10 +33,7 @@ def test_agent_tool_descriptions_match_actual_permissions():
         if actor['id'] == 'hypothesis':
             shown = shown[1].split(': ', 1)[1].split(', ')
         assert set(shown) == permissions[actor['id']]
-    policy = ast.parse((ROOT / 'src/memstara/pipeline/scientific_policy.py').read_text())
-    question_tools = next(ast.literal_eval(n.value.args[0]) for n in policy.body
-                          if isinstance(n, ast.Assign)
-                          and any(isinstance(t, ast.Name) and t.id == 'PRIMARY_QUESTION_TOOLS' for t in n.targets))
+    from memstara.pipeline.scientific_policy import PRIMARY_QUESTION_TOOLS as question_tools
     displayed = next(a for a in ACTORS if a['id'] == 'hypothesis')['profile']['tools'][0]
     assert set(displayed.split(': ', 1)[1].split(', ')) == question_tools
 

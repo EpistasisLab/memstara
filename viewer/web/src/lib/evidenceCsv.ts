@@ -1,3 +1,4 @@
+import {publicEvidence} from './publicEvidence.ts';
 type JsonObject = Record<string, unknown>;
 type CsvScalar = string | number | boolean | null | undefined;
 
@@ -165,7 +166,7 @@ export function evidenceToCsv(detail: JsonObject): string {
 /** One header union across continued executions; original run identities survive. */
 export function evidenceCollectionToCsv(details:JsonObject[]):string {
   const rows:Record<string,CsvScalar>[]=[];
-  for (const detail of details) {
+  for (const detail of publicEvidence(details)) {
     const executionBase = Object.fromEntries(Object.entries(detail).filter(([key]) => !CHILD_COLLECTIONS.includes(key as typeof CHILD_COLLECTIONS[number])));
     rows.push(rowFor('execution', 0, executionBase, detail));
     for (const collection of CHILD_COLLECTIONS) {

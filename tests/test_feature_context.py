@@ -1,4 +1,4 @@
-"""Availability precedes generation without exposing labels, values or ML feedback."""
+"""Freeze eligibility for validation without injecting it into concept generation."""
 import asyncio
 import json
 from unittest.mock import AsyncMock
@@ -20,6 +20,10 @@ def test_header_only_context_preserves_exact_names_and_matcher_meanings(tmp_path
     prompt = instructions({'feature_context': context, 'y_column': 'Y', 'auc': .99})
     assert '0.99' not in prompt
     assert 'not a validated clinical data dictionary' in prompt
+    for feature in context['features']:
+        assert feature['column'] not in prompt
+        assert feature['meaning'] not in prompt
+    assert 'lookup_predictor_catalog' not in prompt
 
 
 def test_missing_target_and_empty_predictors_fail_closed(tmp_path):
@@ -33,7 +37,7 @@ def test_missing_target_and_empty_predictors_fail_closed(tmp_path):
         instructions({'y_column': 'Y', 'feature_context': {'features': [{'column': 'Y'}]}})
 
 
-def test_each_question_writer_receives_frozen_context_before_call(monkeypatch, tmp_path):
+def test_each_question_writer_does_not_receive_predictor_catalog(monkeypatch, tmp_path):
     from memstara import evaluation
     import pytest
     pytest.importorskip("motoro", reason="Requires optional Motoro runtime; exercised in the full development suite")
@@ -49,6 +53,8 @@ def test_each_question_writer_receives_frozen_context_before_call(monkeypatch, t
                                         {'question': []}, run_tag='new', wave=0, want=2))
     assert {call.args[0] for call in agent.call_args_list} == {'a', 'b'}
     for call in agent.call_args_list:
-        assert 'AVAILABLE PREDICTORS' in call.args[1]
-        assert 'body mass index (BMI)' in call.args[1]
-        assert 'do not invent a column' in call.args[1]
+        assert 'AVAILABLE PREDICTORS' not in call.args[1]
+        assert 'body mass index (BMI)' not in call.args[1]
+        assert 'BMI' not in call.args[1]
+        assert 'lookup_predictor_catalog' not in call.args[1]
+        assert 'permitted knowledge' in call.args[1]

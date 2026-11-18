@@ -1,0 +1,83 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>Memstara 가설 생성 선행연구</title><style>body{font-family:system-ui,sans-serif;max-width:1100px;margin:48px auto;padding:0 24px;line-height:1.7;color:#172334;background:#f8fafc}h1,h2{line-height:1.3}article{background:white;padding:20px 24px;margin:16px 0;border:1px solid #dbe3ec;border-radius:10px}small{color:#53637a}a{color:#165bb5}pre{white-space:pre-wrap;font:inherit}nav{padding:16px;background:#eaf1fa}</style><h1>Memstara · 가설 생성 선행연구</h1><p>2026-11-16 조사 · 주요 AI 학회와 Nature 중심 · 본회의/Findings/워크숍/프리프린트 구분</p><nav><a href="READING_GUIDE_KO.txt">한국어 읽기 안내와 연구 설계 제안</a> · <a href="PAPERS.csv">논문 목록 CSV</a> · <a href="references.bib">BibTeX</a> · <a href="manifest.json">출처·검증 기록</a></nav><p>총 19편. 기존 13편은 원래 PDF로 연결하고 새 6편을 다운로드했습니다. 기존 파일 연결은 이 저장소 안에서 유효합니다. 전수 문헌고찰이 아닌 선별 자료입니다.</p><h2>가설 생성 방법</h2><article><h3>SciMON: Scientific Inspiration Machines Optimized for Novelty</h3><small>ACL 2024 · Main conference, long papers · 21 pages</small><p>문헌에서 영감을 검색하고 기존 연구와 비교하며 새 아이디어를 수정. 신규성 평가 설계에 참고.</p><p><a href="pdfs/01_core_generation/2024_scimon.pdf">PDF 열기</a> · <a href="https://aclanthology.org/2024.acl-long.18/">공식 출처</a></p></article><article><h3>HypER: Literature-grounded Hypothesis Generation and Distillation with Provenance</h3><small>EMNLP 2025 · Main conference · 26 pages</small><p>문헌 근거와 추론 과정을 함께 평가하는 가설 생성. 출처가 있다는 사실과 근거가 주장을 지지하는지는 별도 평가해야 함.</p><p><a href="pdfs/01_core_generation/2025_hyper.pdf">PDF 열기</a> · <a href="https://aclanthology.org/2025.emnlp-main.1292/">공식 출처</a></p></article><article><h3>HypoBootstrap: A Bootstrapping Framework for Inductive Reasoning</h3><small>NeurIPS 2025 · Main conference · 32 pages</small><p>객체·관계·기능 가설을 단계적으로 생성하고 확인하는 귀납 추론. 생의학 실험 검증과 동일한 평가로 보지 않을 것.</p><p><a href="pdfs/01_core_generation/2025_hypobootstrap.pdf">PDF 열기</a> · <a href="https://papers.neurips.cc/paper_files/paper/2025/hash/9e23d020c18e4c40d81c6a0fc7a46f68-Abstract-Conference.html">공식 출처</a></p></article><article><h3>Literature Meets Data: A Synergistic Approach to Hypothesis Generation</h3><small>ACL 2025 · Main conference, long papers · 37 pages</small><p>문헌 기반·데이터 기반·결합 조건을 비교하는 가장 직접적인 선행연구. Memstara의 CSV 비노출 생성과는 입력 조건이 다르므로 구분할 것.</p><p><a href="pdfs/01_core_generation/2025_hyporefine.pdf">PDF 열기</a> · <a href="https://aclanthology.org/2025.acl-long.12/">공식 출처</a></p></article><article><h3>MOOSE-Chem: Large Language Models for Rediscovering Unseen Chemistry Scientific Hypotheses</h3><small>ICLR 2025 · Main conference · 27 pages</small><p>연구 배경·영감 검색·가설 생성·순위화를 분리. 시간적으로 분리된 논문 재발견 평가를 참고하되 임상 일반화는 별도 문제.</p><p><a href="pdfs/01_core_generation/2025_moose_chem.pdf">PDF 열기</a> · <a href="https://proceedings.iclr.cc/paper_files/paper/2025/hash/51fd9a7d1706023cb9f8210cc6ac357c-Abstract-Conference.html">공식 출처</a></p></article><article><h3>Controllable Logical Hypothesis Generation for Abductive Reasoning in Knowledge Graphs</h3><small>ICLR 2026 · Main conference · 22 pages</small><p>지식 그래프의 논리 가설을 사용자 조건에 맞게 생성. 자연어 임상 가설과 과제가 다르지만 제약 준수·중복 통제에 참고.</p><p><a href="pdfs/01_core_generation/2026_ctrlhgen.pdf">PDF 열기</a> · <a href="https://proceedings.iclr.cc/paper_files/paper/2026/hash/1b6f528fe522a956dce80d5b98be8cd5-Abstract-Conference.html">공식 출처</a></p></article><article><h3>MOOSE-Star: Unlocking Tractable Training for Scientific Discovery by Breaking the Complexity Barrier</h3><small>ICML 2026 · Main conference · 26 pages</small><p>배경에서 가설을 만드는 과정을 검색·조합 등의 하위 과제로 분해하여 학습. 프롬프트와 스킬만 비교하는 방법을 넘어 학습 기반 생성과 비교할 때 참고.</p><p><a href="pdfs/01_core_generation/2026_moose_star.pdf">PDF 열기</a> · <a href="https://proceedings.mlr.press/v306/yang26d.html">공식 출처</a></p></article><h2>가설 평가·신규성·검증</h2><article><h3>Exploiting LLMs for Automatic Hypothesis Assessment via a Logit-Based Calibrated Prior</h3><small>NeurIPS 2025 · Main conference · 25 pages</small><p>LLM 사전분포로 관측 상관의 놀라움을 평가하고 가설 순위를 매김. 강한 상관·새로운 관계·과학적 중요성을 별도로 다루는 데 참고.</p><p><a href="pdfs/02_evaluation/2025_calibrated_prior.pdf">PDF 열기</a> · <a href="https://proceedings.neurips.cc/paper_files/paper/2025/hash/338b4df24eeed6767d6f72b983b845ce-Abstract-Conference.html">공식 출처</a></p></article><article><h3>DiscoveryBench: Towards Data-Driven Discovery with Large Language Models</h3><small>ICLR 2025 · Main conference · 24 pages</small><p>데이터 기반 발견을 다단계 과제로 평가. 질문·관계·조건 등 실패 지점을 나누어 보는 평가 설계에 참고.</p><p><a href="pdfs/02_evaluation/2025_discoverybench.pdf">PDF 열기</a> · <a href="https://proceedings.iclr.cc/paper_files/paper/2025/hash/0d70af566e69f1dfb687791ecf955e28-Abstract-Conference.html">공식 출처</a></p></article><article><h3>Can LLMs Generate Novel Research Ideas? A Large-Scale Human Study with 100+ NLP Researchers</h3><small>ICLR 2025 · Main conference · 90 pages</small><p>인간 연구자와 LLM 아이디어를 블라인드 평가. 신규성·실행 가능성·다양성·자기평가를 분리하고 사람 평가의 필요성을 검토할 핵심 연구.</p><p><a href="pdfs/02_evaluation/2025_human_ideas.pdf">PDF 열기</a> · <a href="https://proceedings.iclr.cc/paper_files/paper/2025/hash/ea94957d81b1c1caf87ef5319fa6b467-Abstract-Conference.html">공식 출처</a></p></article><article><h3>Automated Hypothesis Validation with Agentic Sequential Falsifications</h3><small>ICML 2025 · Main conference · 66 pages</small><p>자유형 가설의 측정 가능한 함의를 반증 실험으로 검토하고 순차 검정 오류를 통제. 예측 성능과 가설 검증을 구분하는 핵심 참고문헌.</p><p><a href="pdfs/02_evaluation/2025_popper.pdf">PDF 열기</a> · <a href="https://proceedings.mlr.press/v267/huang25n.html">공식 출처</a></p></article><h2>저널 연구</h2><article><h3>Towards end-to-end automation of AI research</h3><small>Nature 2026 · Journal research article · 9 pages</small><p>아이디어 생성부터 실험·원고 작성까지 연결하는 인접 연구. 가설 생성 방법 자체의 기여와 전체 자동화 시스템의 기여를 구분하기 위한 비교 자료.</p><p><a href="pdfs/03_journal/2026_ai_scientist_nature.pdf">PDF 열기</a> · <a href="https://www.nature.com/articles/s41586-026-10265-5">공식 출처</a></p></article><article><h3>Accelerating scientific discovery with Co-Scientist</h3><small>Nature 2026 · Journal research article · 28 pages</small><p>여러 에이전트가 가설을 생성·토론·개선하며 일부 생의학 응용에서 실험 검증. 내부 순위 상승과 독립적 실험 성공을 분리해 읽을 것.</p><p><a href="pdfs/03_journal/2026_co_scientist.pdf">PDF 열기</a> · <a href="https://www.nature.com/articles/s41586-026-10644-y">공식 출처</a></p></article><h2>Findings·워크숍</h2><article><h3>Hypothesis Generation with Large Language Models</h3><small>NLP4SCIENCE 2024 · NLP4Science workshop, not main conference · 23 pages</small><p>데이터에서 자연어 가설을 생성하는 기본 비교 방법. NLP4Science 워크숍 논문이며 본회의와 구별.</p><p><a href="pdfs/04_findings_workshop/2024_hypogenic.pdf">PDF 열기</a> · <a href="https://aclanthology.org/2024.nlp4science-1.10/">공식 출처</a></p></article><article><h3>Large Language Models for Automated Open-domain Scientific Hypotheses Discovery</h3><small>ACL 2024 · Findings, not main conference · 21 pages</small><p>개방형 과학 가설 발견의 초기 비교 대상. ACL Findings이며 본회의 논문과 구별.</p><p><a href="pdfs/04_findings_workshop/2024_moose.pdf">PDF 열기</a> · <a href="https://aclanthology.org/2024.findings-acl.804/">공식 출처</a></p></article><article><h3>HypoKG: Evidence-Disciplined Biomedical Hypothesis Generation Beyond Endpoint Knowledge</h3><small>EMNLP 2026 · Findings (not main conference) · 17 pages</small><p>생의학 KG의 경로 제공 조건과 경로 교란을 비교. 문장 품질과 근거 충실도가 다를 수 있음을 보여 주며 Memstara의 지식 조건 실험에 직접 관련.</p><p><a href="pdfs/04_findings_workshop/2026_hypokg.pdf">PDF 열기</a> · <a href="https://aclanthology.org/2026.findings-emnlp.1376/">공식 출처</a></p></article><h2>프리프린트·서베이</h2><article><h3>HypoBench: Towards Systematic and Principled Benchmarking for Hypothesis Generation</h3><small>arXiv 2025 · Preprint; venue not independently confirmed; v2 revised 2026-02-10 · 32 pages</small><p>실제·합성 데이터에서 가설의 유용성·일반화·정답 가설 발견을 구분해 평가. 정답이 있는 합성 평가와 실제 코호트 평가를 병행하는 설계에 참고.</p><p><a href="pdfs/05_preprints/2025_hypobench.pdf">PDF 열기</a> · <a href="https://arxiv.org/abs/2504.11524">공식 출처</a></p></article><article><h3>A Survey on Hypothesis Generation for Scientific Discovery in the Era of Large Language Models</h3><small>arXiv 2025 · Preprint; acceptance not independently established · 11 pages</small><p>가설 생성 접근법을 넓게 찾아보기 위한 서베이. 이번 수집에서는 학회 채택을 확정하지 않고 프리프린트로 분류.</p><p><a href="pdfs/05_preprints/2025_hypothesis_survey.pdf">PDF 열기</a> · <a href="https://arxiv.org/abs/2504.05496">공식 출처</a></p></article><article><h3>Scientific Hypothesis Generation and Validation: Methods, Datasets, and Future Directions</h3><small>arXiv 2025 · Preprint; acceptance not independently established · 60 pages</small><p>생성과 검증의 방법·데이터셋을 함께 정리하는 보조 자료. 프리프린트로 분류.</p><p><a href="pdfs/05_preprints/2025_validation_survey.pdf">PDF 열기</a> · <a href="https://arxiv.org/abs/2505.04651">공식 출처</a></p></article><h2>읽기 안내와 Memstara 연구 설계</h2><pre>Memstara: 가설 생성 연구를 위한 선행연구 모음
+조사일: 2026-11-16
+
+이 모음의 목적
+AI가 어떤 지식을 받아 어떤 가설을 생성하는지, 그 가설을 어떻게 평가하는지에 초점을 맞췄다. 2024–2026년 ICLR·ICML·NeurIPS·ACL·EMNLP 본회의와 Nature 논문을 중심으로 선정했다. 직접 관련성이 높은 Findings·워크숍·프리프린트는 별도 분류했다. 체계적 문헌고찰이나 해당 기간의 전수 목록은 아니다.
+
+START_HERE.html: 제목, 학회, 한국어 관련성 설명, PDF, 공식 출처를 함께 열 수 있는 목록.
+PAPERS.csv: 스프레드시트용 목록.
+references.bib: 인용 관리 프로그램에서 가져올 기본 서지 정보. 최종 투고 전 출판사 BibTeX와 대조 권장.
+manifest.json: 다운로드 URL, 출처 확인 결과, PDF 페이지 수, 제목 토큰 검사, SHA-256, 기존 파일 경로.
+pdfs/: 주제별 PDF. 기존 13편은 중복 다운로드하지 않고 기존 papers 폴더로 연결했다. 폴더를 다른 컴퓨터로 옮길 때는 링크 대상도 함께 복사해야 한다.
+
+먼저 읽을 7편
+1. Literature Meets Data / HypoRefine (ACL 2025)
+문헌 기반·데이터 기반·결합 생성 조건을 비교한다. Memstara의 지식 조건 비교에 가장 직접적인 출발점이다. 다만 데이터로 가설을 개선하는 방식과 CSV를 보지 않고 질문을 만드는 방식은 입력 조건이 다르다.
+https://aclanthology.org/2025.acl-long.12/
+
+2. HypER (EMNLP 2025)
+문헌 근거를 이용하는 추론과 가설 생성을 다룬다. 최종 문장이 좋아 보이는지 외에, 근거가 실제로 가설을 지지하는지 평가해야 한다는 점에서 중요하다.
+https://aclanthology.org/2025.emnlp-main.1292/
+
+3. HypoKG (EMNLP Findings 2026; 본회의와 구분)
+생의학 지식 그래프의 경로 정보를 제공하는 조건과 정보를 교란하는 조건을 비교한다. 종착 개념만 주어도 설득력 있는 문장이 나올 수 있으므로, 문장 품질과 근거 사용을 구분한다. Memstara의 OKF 제공 여부만 비교하는 실험을 보강할 참고자료다.
+https://aclanthology.org/2026.findings-emnlp.1376/
+
+4. Can LLMs Generate Novel Research Ideas? (ICLR 2025)
+전문가가 작성한 아이디어와 LLM 아이디어를 블라인드로 비교한다. 신규성 평가가 높더라도 실행 가능성이나 실제 성공이 보장되는 것은 아니다. 연구 관점별 다양성과 전문가 평가 설계에 유용하다.
+https://proceedings.iclr.cc/paper_files/paper/2025/hash/ea94957d81b1c1caf87ef5319fa6b467-Abstract-Conference.html
+
+5. POPPER (ICML 2025)
+자유형 가설을 측정 가능한 함의로 바꾸고 반증 실험과 순차 검정으로 평가한다. 현재 Memstara의 예측 ML 결과를 어떤 의미에서 가설에 대한 증거라고 부를 수 있는지 정리하는 데 중요하다.
+https://proceedings.mlr.press/v267/huang25n.html
+
+6. HypoBench (arXiv; 이번 조사에서 학회 게재 미확정)
+실제 데이터와 정답이 있는 합성 데이터에서 가설의 유용성·일반화·발견률을 비교한다. 단일 모델 성능 점수만으로 가설 생성 능력을 평가하지 않도록 돕는다.
+https://arxiv.org/abs/2504.11524
+
+7. Accelerating scientific discovery with Co-Scientist (Nature 2026)
+가설 생성·비평·순위화·개선을 연결하는 시스템이며 생의학 사례 검증을 포함한다. 내부 평가와 외부 실험 증거를 구분하면서 읽을 필요가 있다.
+https://www.nature.com/articles/s41586-026-10644-y
+
+추가로 볼 축
+- 신규성: SciMON (ACL 2024). 기존 문헌 검색과 반복 수정을 통해 아이디어를 발전시킨다.
+- 재발견 평가: MOOSE-Chem (ICLR 2025). 연구 배경에서 영감을 찾아 후속 논문의 가설을 재구성한다.
+- 학습 기반 생성: MOOSE-Star (ICML 2026). 가설 생성 과정을 분해하여 학습한다.
+- 제약 준수: CtrlHGen (ICLR 2026). 지식 그래프의 논리 가설을 사용자 조건에 맞게 생성한다.
+- 귀납 추론: HypoBootstrap (NeurIPS 2025). 객체·관계·기능 가설을 단계적으로 생성·확인한다.
+- 후보 순위: Logit-Based Calibrated Prior (NeurIPS 2025). 관측된 상관이 사전 기대에 비해 얼마나 놀라운지 평가한다.
+- 데이터 기반 발견: DiscoveryBench (ICLR 2025). 다단계 발견 과정의 실패를 구조적으로 평가한다.
+각 공식 링크와 PDF는 START_HERE.html 또는 PAPERS.csv 참조.
+
+Memstara 연구 설계에 대한 제안 — 아래는 논문의 결론이 아니라 이번 조사에 근거한 제안
+
+연구 질문 후보:
+“동일한 LLM·연구 목표·생성 예산에서 외부 지식의 제공 방식과 연구 관점이 생성 가설의 근거 충실성, 신규성, 다양성, 검증 가능성, 독립 데이터에서의 유용성에 어떤 영향을 주는가?”
+
+1. 정보 조건을 명시적으로 분리한다.
+외부 지식 미제공, 관련 문헌/OKF 제공, 연구 관점별 지식 제공을 비교한다. 외부 지식 미제공은 LLM 사전학습 지식까지 제거했다는 뜻이 아니다. 생성 단계에 CSV를 보여주는 데이터 기반 방법은 별도 조건으로 둔다.
+
+2. 지식 사용 여부를 단순 점수 차이 이상으로 검증한다.
+원래 근거와 관계를 교란한 근거를 비교하거나 관련 없는 근거를 제공하는 대조 조건을 검토한다. 생성된 문장이 실제 제공 근거에 반응하는지, 기존 상식만 재진술하는지 살펴본다. 잘못된 근거 조건은 연구용 통제 실험으로 표시한다.
+
+3. 가설의 단위를 먼저 정의한다.
+연구 질문, 방향성이 있는 관계 주장, 예측 변수 집합, 기전 가설은 서로 다르다. “어떤 변수로 결과를 예측할 수 있는가”와 “A가 B를 증가시킨다”를 같은 가설 지표로 섞지 않는다. 명시적 주장·범위·예측 가능한 관측을 기록한다.
+
+4. 생성 품질과 실행 가능성을 나누어 평가한다.
+생성 품질: 근거 충실성, 신규성, 다양성, 구체성, 반증 가능성.
+실행 가능성: CSV 매핑 성공률, proxy 사용률, 타깃 누출, 필요한 변수가 없는 비율.
+실증 평가: 고정된 검증 데이터에서의 유용성, 반복 안정성, 적용 가능한 경우 통계적 오류 통제.
+매핑에 실패한 가설도 전체 생성 분모에 포함해야 성공 사례만 남기는 편향을 줄일 수 있다.
+
+5. 비교 실험의 자원을 맞춘다.
+동일 모델·타깃·가설 수·검색 및 토큰 예산·반복 수를 기준으로 비교한다. 생성용 피드백과 최종 테스트 데이터를 분리한다. 예측 유용성을 평가할 때는 전체 피처·무작위 피처·데이터 기반 피처 선택 등 적절한 비교군을 검토한다.
+
+6. 전문가 검토와 자동 평가를 분리한다.
+가능하면 생성 조건을 숨긴 전문가 평가를 일부 표본에 시행한다. LLM judge는 보조 도구로 쓰고, 생성 모델의 자기평가와 독립 평가를 구분한다. 평가자 간 일치도와 예측 성능의 불확실성을 함께 기록한다.
+
+현재 단계에서 주장할 수 없는 것
+이 문헌 모음만으로 Memstara의 최초성이나 성능 우위를 확정할 수 없다. 예측 성능 향상만으로 기전·인과 가설이 입증되는 것도 아니다. 본 안내는 공식 초록과 주요 자료를 바탕으로 한 선별 안내이며, 모든 논문의 실험과 부록을 정독한 체계적 비교표는 아니다.
+
+수집 방법과 확인 범위
+공식 학회 proceedings, ACL Anthology, PMLR, Nature, arXiv를 우선했다. 기존 2026-10-01 수집본 중 직접 관련된 자료를 재사용하고 새로운 검색 결과를 보충했다. 본회의·Findings·워크숍·저널·프리프린트를 분리했다. PDF 헤더·파서 열기·첫 두 페이지의 제목 단어 일치·페이지 수·SHA-256을 확인했다. 자동 제목 검사는 내용 전체의 정확성이나 연구 타당성을 보장하지 않는다. 프리프린트는 게재처를 독립적으로 확인하지 못하면 상위 학회 논문으로 표시하지 않았다.
+</pre></html>

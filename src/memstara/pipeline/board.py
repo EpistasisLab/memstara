@@ -47,7 +47,7 @@ from memstara.pipeline.core import (
     BOARD_SERVERS,  # the tool servers each stage is allowed to reach
     BOARD_TOOLS,  # the individual tool names each stage is allowed
     QUESTION_SERVERS,  # ...and the same two, for the hypothesis agent's other job
-    QUESTION_TOOLS,  # (writing the wave's questions). Not a stage — see core.py
+    question_tool_names,
     board_workers,  # the roster: worker key -> (agent name, its playbook)
     perspective_for,  # trial number -> perspective wording
     provision_board_agents,  # creates or fetches the agents on that roster
@@ -509,59 +509,15 @@ async def _call_agent_uncontrolled(
     from memstara.pipeline.failures import ensure_not_failed, stop_execution
 
     ensure_not_failed(_TRACE_DIR.parent if _TRACE_DIR else None)
-    from memstara.pipeline.scientific_policy import check_primary_tools
-
     require_ownership()
     from memstara.evaluation import active_plan
-    from memstara.pipeline.ablation import enabled, filter_tools, INSTRUCTIONS
+    from memstara.pipeline.call_policy import prepare_call
+    from memstara.pipeline.hybrid import BASE_CALL
+    from memstara.pipeline.ablation import enabled
 
-    plan = active_plan()
-    from memstara.research_inputs import instructions as research_instructions
-
-    from memstara.pipeline.no_knowledge import scope as knowledge_scope
-
-    plan = knowledge_scope(plan, max(0, (_CURRENT_LOOP.get() or 1) - 1))
-    from memstara.pipeline.hybrid import BASE_CALL, baseline_scope
-
-    if BASE_CALL.get():
-        plan = baseline_scope(plan)
-
-    skill_authored_stage = stage.split("#", 1)[0] in ("interpret", "interpreter", "report")
-    if skill_authored_stage:
-        # Supply input metadata, not a second set of report-writing rules.
-        configuration = ((plan or {}).get("research_profile") or {}).get("configuration")
-        if configuration:
-            prompt += "\n\nResearch input metadata:\n" + json.dumps(
-                {
-                    key: configuration[key]
-                    for key in ("target", "data_mode", "knowledge_mode", "missing_policy", "predictor_types")
-                    if key in configuration
-                },
-                ensure_ascii=False,
-            )
-    else:
-        prompt += research_instructions((plan or {}).get("research_profile"))
-    if stage.startswith(("hypothesis", "question")):
-        from memstara.pipeline.feature_selection import scoped, hypothesis_tools, instructions as selection_instructions
-
-        wave = max(0, (_CURRENT_LOOP.get() or 1) - 1)
-        prompt += selection_instructions(plan, wave)
-        tools = hypothesis_tools(tools, plan, wave)
-        plan = scoped(plan, wave)
-        from memstara.pipeline.question_contract import knowledge_reasoning_instructions
-
-        # Keep these rules visible after the potentially long predictor catalog
-        # and regeneration context, including for historical frozen system prompts.
-        prompt += knowledge_reasoning_instructions(plan)
-    if stage.split("#", 1)[0] == "ml":
-        from memstara.ml_task_inputs import INSTRUCTIONS as ml_input_instructions
-
-        # Operational binding also applies when replaying a frozen older prompt.
-        prompt += "\n\n" + ml_input_instructions
-    tools = filter_tools(tools, plan)
-    if enabled(plan) and not skill_authored_stage:
-        prompt += "\n" + INSTRUCTIONS
-    check_primary_tools(stage, tools)
+    prepared = prepare_call(stage, prompt, tools, active_plan(), _CURRENT_LOOP.get())
+    plan, prompt, tools = prepared.plan, prepared.prompt, prepared.tools
+    blind_question, semantic_review = prepared.dataset_blind, prepared.semantic_review
 
     from memstara.stage_models import call_overrides
 
@@ -591,6 +547,7 @@ async def _call_agent_uncontrolled(
         "started_at": time.time(),
         "allowed_tools": sorted({t[k] for t in tools for k in ("tool_name", "name") if t.get(k)}),
         "knowledge_condition": "no_okf" if enabled(plan) else "okf",
+        "instruction_layers": list(prepared.instruction_layers),
     }
     flavors = _CURRENT_FLAVORS.get()
     if flavors:
@@ -598,6 +555,16 @@ async def _call_agent_uncontrolled(
         entry["combination"] = flavors["combination"]
         entry["repetition"] = flavors["repetition"]
         entry["skill"] = next((a for a in flavors["agents"] if a.get("agent_id") == str(agent_id)), None)
+        if blind_question and entry["generation_skill"]:
+            entry["skill"] = {**entry["generation_skill"], "agent_id": str(agent_id), "phase": "dataset_blind_question"}
+    if blind_question:
+        entry["question_input_policy"] = plan["question_input_policy"]
+        entry["dataset_access"] = "none"
+    if semantic_review:
+        entry["question_semantic_review_policy"] = plan.get("question_semantic_review_policy")
+        entry["skill"] = {"id": "question-semantic-review", "title": "Question evidence review",
+                          "agent_id": str(agent_id), "phase": "semantic_review"}
+    if flavors:
         if BASE_CALL.get():
             from memstara.pipeline.hybrid import SKILL as hybrid_skill
 
@@ -703,11 +670,8 @@ async def _call_agent_uncontrolled(
             },
         )
 
-    # Agent output is usually JSON shaped like {"result": "..."}. Failing that, the raw text.
-    try:
-        return str(json.loads(result.output or "").get("result", "")), entry
-    except (json.JSONDecodeError, TypeError, AttributeError):
-        return result.output or "", entry
+    from memstara.pipeline.call_policy import response_text
+    return response_text(result.output, stage), entry
 
 
 def write_execution_manifest(call=None) -> None:
@@ -742,6 +706,7 @@ def write_execution_manifest(call=None) -> None:
                             "trace_status",
                             "generation_audit",
                             "generation_skill",
+                            "instruction_layers",
                         )
                     }
                     for c in _CALLS
@@ -1328,10 +1293,10 @@ def _matcher_call_failed(result: Any) -> bool:
 async def harvest_match_trace(registry: MCPServerRegistry, call: dict[str, Any]) -> tuple[int, int]:
     """Lift one agent run's matcher calls out of the trace and file them on the board.
 
-    The matcher answers inside the hypothesis agent's turn and writes nothing down.
-    Only the chosen columns reach the board, so the candidates that lost — and the
-    scores that made them lose — existed nowhere except this run's trace, which is
-    deleted whenever the run directory is. That is the gap this closes.
+    Preserve the complete tool calls on the board for historical and current runs.
+    New selection-search runs also save CSV retrieval receipts and verified selected
+    ranks during create_task; this trace contains the broader sequence of queries,
+    candidates and unsuccessful submissions, not just the final selections.
 
     Why the driver does it rather than the agent or the matcher: the agent would
     have to hand-copy hundreds of candidate rows with nothing checking the copy,
@@ -1567,6 +1532,14 @@ async def questions_for_wave(
     if want <= 0:
         return [], True
 
+    from memstara.evaluation import active_plan
+    from memstara.pipeline.question_isolation import enabled as blind_enabled, generate as generate_blind
+    if blind_enabled(active_plan()):
+        return await generate_blind(
+            sys.modules[__name__], registry, agents, by_stage, run_tag=run_tag, wave=wave,
+            want=want, excluded_question_ids=excluded_question_ids, writer=writer,
+        )
+
     # The first sentence says which of the agent's two jobs this call is. Its system
     # prompt describes both, so without it the agent has to infer from the tools it was
     # handed which half of its own instructions applies — and inferring is exactly what
@@ -1614,7 +1587,7 @@ async def questions_for_wave(
     elif hybrid_condition:
         ask += hybrid_instructions(snapshot, wave)
     elif snapshot and snapshot.get("no_knowledge_condition"):
-        ask += "Generate a primary hypothesis using only CSV predictor definitions and general model knowledge. "
+        ask += "Generate a primary hypothesis using only the fixed study contract and general model knowledge. "
     else:
         ask += (
             "Generate a primary, knowledge-driven hypothesis using only KG/OKF evidence. "
@@ -2024,34 +1997,24 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         # and they do other people's work too, and then there is no telling afterwards
         # whose judgement a result was.
         by_stage = {stage: tools_for(registry, BOARD_SERVERS[stage], only=BOARD_TOOLS[stage]) for stage in BOARD_TOOLS}
-        # `question` is not a sixth person — it is the hypothesis agent's other set of
-        # buttons, handed to it when it is writing the wave's questions instead of
-        # answering one (`src/memstara/pipeline/core.py:448-466`). It is a separate entry
-        # here because the buttons are handed out per call, and this is the table the
-        # calls read from.
+        # Questions use a separate isolated agent. Both provisioning and startup
+        # validation resolve the frozen policy from the central stage inventory.
+        from memstara.evaluation import active_plan
+
+        question_tools = question_tool_names(active_plan())
         by_stage["question"] = tools_for(
             registry,
             QUESTION_SERVERS,
-            only=QUESTION_TOOLS,
+            only=question_tools,
         )
         from memstara.pipeline.failures import require_tools
-        from memstara.pipeline.ablation import enabled as ablation_enabled
         from memstara.evaluation import active_plan
 
-        required = {**BOARD_TOOLS, "question": QUESTION_TOOLS}
+        from memstara.pipeline.stage_contracts import required_tools
+        required = required_tools(active_plan(), report_only=args.report_only, no_curator=args.no_curator)
         if (active_plan() or {}).get("hybrid_policy"):
             from memstara.pipeline.hybrid import BASE_TOOLS
-
             by_stage["hybrid_base"] = tools_for(registry, {"memstara-blackboard"}, only=set(BASE_TOOLS))
-            required["hybrid_base"] = set(BASE_TOOLS)
-        if args.report_only:
-            required = {"report": BOARD_TOOLS["report"]}
-        elif args.no_curator:
-            required.pop("question")
-        if ablation_enabled(active_plan()):
-            required = {
-                stage: {name for name in names if not name.startswith("okf_")} for stage, names in required.items()
-            }
         require_tools(by_stage, required, run_dir)
         # Print who got what. Later it can be confirmed from the log alone.
         step("(3)", "decide who gets which button", "cut them off from other people's work")
@@ -2447,6 +2410,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 from memstara.pipeline.feature_selection import instructions as selection_instructions
 
                 ask += selection_instructions(plan, i)
+                from memstara.pipeline.mapping_feedback import instructions as mapping_retry_instructions
+                ask += mapping_retry_instructions(plan, i, q['question_id'])
                 from memstara.pipeline.evidence_review import instructions as review_instructions
                 ask += review_instructions(plan, i, "hypothesis")
                 answer_text, call = await call_agent(
@@ -2555,13 +2520,14 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                     for slot in range(args.hypothesis_agents):
                         group.create_task(produce_slot(slot, loop_wave=wave, loop_agents=agents))
                 # The presence test. One read of the board, and a trial with no row of its own
-                # is one whose worker never called create_task.
+                # has no persisted task. Submission may have been rejected or failed;
+                # absence alone does not prove that create_task was never called.
                 state = await board_state(registry, args.run_tag, state_only=True)
                 on_board = {t["trial"] for t in state["tasks"]}
                 for k in range(len(questions)):
                     i = base + k
                     if i not in on_board:
-                        note(f"⚠ trial {i} left nothing on the board — create_task was never called")
+                        note(f"⚠ trial {i} has no persisted task — inspect submission and validation records")
                         missing_trials.append(i)
 
                 # Give the wave's questions back to the bank now that seeding is over. Not at
@@ -2609,6 +2575,10 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             step("(5)", "run until the board is empty", "stop it with Ctrl-C and the board is still there")
             polling_laps = 0
             while True:
+                # Let active calls settle, but do not poll the board or publish
+                # fictitious progress while the execution is paused.
+                if _EXECUTION_GATE:
+                    await _EXECUTION_GATE.wait()
                 state = await board_state(registry, args.run_tag, state_only=True)
                 current_tasks = [t for t in state["tasks"] if base <= t["trial"] < base + args.trials]
                 from memstara.pipeline.failures import ensure_tasks_not_failed

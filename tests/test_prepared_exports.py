@@ -22,7 +22,7 @@ def private_exports(tmp_path, monkeypatch):
     monkeypatch.setattr(exports, 'HEARTBEAT', .01)
 
 
-@pytest.mark.parametrize('kind', ['table', 'zip'])
+@pytest.mark.parametrize('kind', ['table', 'summaries', 'zip'])
 def test_preparation_receipt_and_file_survive_separate_http_requests(kind, bundle, monkeypatch):
     from fastapi.testclient import TestClient
     import main
@@ -54,6 +54,10 @@ def test_preparation_receipt_and_file_survive_separate_http_requests(kind, bundl
             assert json.loads(archive.read('interpretations.json')) == bundle['interpretations']
             assert json.loads(archive.read('complete_evidence.json')) == bundle['executions']
         assert any(e.get('progress', {}).get('completedUnits') == 8 for e in events)
+    elif kind == 'summaries':
+        assert b'Saved Text' in download.content
+        assert b'Original explanation.' in download.content
+        assert 'interpretation-explanation-summaries.csv' in download.headers['content-disposition']
     else:
         assert b'interpretation_output_ids' in download.content
         assert b'private_nested' not in download.content

@@ -1,3 +1,6 @@
+import PrecisionRecallThresholds from '../components/PrecisionRecallThresholds';
+import {resultTestBa, resultTestAveragePrecision, resultTestThresholdMetric, tileScoreMetric} from '../lib/outputTileFilters';
+import {publicEvidence} from '../lib/publicEvidence';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { ArrowLeft, ArrowRight, BarChart3, FileText, Layers3, Download } from 'lucide-react';
@@ -22,7 +25,7 @@ import {experimentProgressLabel} from '../lib/pipelineProgress';
 import type {Observation} from '../lib/confusionMetrics';
 import {resultForObservation} from '../lib/skillComparison';
 import OutputSkillFlow from '../components/OutputSkillFlow';
-import {tileSkillConfiguration} from '../lib/tileSkills';
+import {tileSkillConfiguration, tileSkillStages} from '../lib/tileSkills';
 import {DEFAULT_TILE_FILTERS, filterOutputTiles, outputTileFilterIndex, type TileSort} from '../lib/outputTileFilters';
 import {skillLabel} from '../lib/displayText';
 import './execution-outputs.css';
@@ -102,20 +105,31 @@ function ResultMetadata({result, compact = false}: {result: Result; compact?: bo
   </dl>;
 }
 
-function Tile({tile, view, target, snapshot, onOpen}: {tile: ExecutionTile; view: OutputView; target?: string; snapshot: Snapshot; onOpen: () => void}) {
+function Tile({tile, view, target, snapshot, onOpen, scoreMetric = 'auroc'}: {tile: ExecutionTile; view: OutputView; target?: string; snapshot: Snapshot; onOpen: () => void; scoreMetric?: ReturnType<typeof tileScoreMetric>}) {
+  const scoreLabel = {auroc: 'Test ROC-AUC', ba: 'Test BA', ap: 'Test PR-AUC (AP)', recall: 'Test Recall', precision: 'Test Precision', f1: 'Test F1-score'}[scoreMetric];
+  const score = (result: Result) => scoreMetric === 'auroc' ? testAuroc(result) : ((scoreMetric === 'ba' ? resultTestBa(result) : scoreMetric === 'ap' ? resultTestAveragePrecision(result) : resultTestThresholdMetric(result, scoreMetric))?.toFixed(3) ?? 'Not reported');
   const metric = tile.usage;
   const sources = [...new Set(view === 'results' ? tile.results.map(result => result.run_tag ?? snapshot.run_tag)
     : view === 'report' ? tile.explanations.map(output => output.run_tag ?? snapshot.run_tag)
     : metric?.run_tags?.length ? metric.run_tags : [tile.record_run_tag])];
   const source = sources.length === 1 ? sources[0] : undefined;
+  const hypothesisNames = [...new Set((tile.results.length
+    ? tile.results.map(result => ({tag: result.run_tag ?? snapshot.run_tag, results: [result]}))
+    : sources.map(tag => ({tag, results: [] as Result[]}))).flatMap(record => {
+      const stage = tileSkillStages(tileSkillConfiguration(snapshot, record.tag), tile.loop, record.results)[0];
+      if (stage.selected) return [skillLabel(stage.selected.id, stage.selected.title)];
+      const ids = [...new Set(record.results.flatMap(result => result.evaluation?.skills?.hypothesis ?? []))];
+      return ids.map(id => skillLabel(id, stage.options.find(option => option.id === id)?.title));
+    }))];
   return <article className="execution-output-tile" data-view={view} data-loop={tile.loop} aria-label={identityLabel(tile)} onClick={onOpen}>
     <button type="button" className="output-tile-open" data-loop={tile.loop} onClick={event => {event.stopPropagation(); onOpen();}}
       aria-label={`Open ${outputViewNames[view]}: ${identityLabel(tile)}`}/>
+    <header className="output-hypothesis-heading"><span>Hypothesis skill</span><strong>{hypothesisNames.length ? hypothesisNames.join(' · ') : 'Not recorded'}</strong></header>
     <div className="output-tile-overviews">{tile.results.length ? tile.results.map(result =>
-      <dl key={result.result_id} className="output-tile-overview" aria-label={`Analysis ${result.result_id}`}>
-        <div><dt className="sr-only">Test AUROC</dt><dd title={`Test AUROC: ${testAuroc(result)}`}>{testAuroc(result) === 'Not reported' ? '—' : testAuroc(result)}</dd></div>
+      <div key={result.result_id}><dl className="output-tile-overview" aria-label={`Analysis ${result.result_id}`}>
+        <div><dt>{scoreLabel}</dt><dd title={`${scoreLabel}: ${score(result)}`}>{score(result) === 'Not reported' ? '—' : score(result)}</dd></div>
         <div><dt>Predictors:</dt><dd>{result.columns_used?.filter(column => column !== (result.y_column || target)).length ?? '—'}</dd></div>
-      </dl>) : <dl className="output-tile-overview"><div><dt className="sr-only">Test AUROC</dt><dd title="Test AUROC not recorded">—</dd></div><div><dt>Predictors:</dt><dd>—</dd></div></dl>}</div>
+      </dl>{scoreMetric === 'ap' && <PrecisionRecallThresholds result={result} runTag={result.run_tag ?? snapshot.run_tag ?? ''}/>}</div>) : <dl className="output-tile-overview"><div><dt className="sr-only">Test AUROC</dt><dd title="Test AUROC not recorded">—</dd></div><div><dt>Predictors:</dt><dd>—</dd></div></dl>}</div>
     <OutputSkillFlow config={source ? tileSkillConfiguration(snapshot, source) : undefined} loop={tile.loop}
       results={source ? tile.results.filter(result => (result.run_tag ?? snapshot.run_tag) === source) : []} runTag={source ?? ''}/>
     <footer className="output-tile-footer">Rep: {tile.replicate_number ?? tile.loop}</footer>
@@ -156,13 +170,13 @@ export default function ExecutionOutputsPanel({view}: {view: OutputView}) {
   const selection = useOutputNavigation(s => s.selection);
   const selectedTile = selection?.tag === tag ? completedTiles.find(tile => tile.loop === selection.loop)??(chartTile?.loop===selection.loop?chartTile:undefined) : undefined;
   const detail = useOutputDetail(tag, selectedTile, view, snapshot?.scene_scope === 'outputs', snapshot?.output_revision);
-  const active = detail.tile;
+  const active = useMemo(() => publicEvidence(detail.tile), [detail.tile]);
   const [paging, setPaging] = useState({key: '', page: 0});
   const changeTileFilters = (value: Partial<typeof filters>) => {
     setPaging({key: '', page: 0});
     useOutputNavigation.getState().setFilters(filterScope, value);
   };
-  const pageKey = JSON.stringify([tag, view, filters.skill, filters.sort]);
+  const pageKey = JSON.stringify([tag, view, filters.skill, filters.sort, filters.similarity]);
   const pageCount = Math.max(1, Math.ceil(tiles.length / 100));
   const page = Math.min(paging.key === pageKey ? paging.page : 0, pageCount - 1);
   const visibleTiles = tiles.slice(page * 100, (page + 1) * 100);
@@ -249,14 +263,23 @@ export default function ExecutionOutputsPanel({view}: {view: OutputView}) {
         <label>Sort tiles<select aria-label="Sort output tiles" value={filters.sort}
           onChange={event => changeTileFilters({sort: event.target.value as TileSort})}>
           <option value="schedule">Original order</option>
-          <option value="auroc_desc">AUROC: high to low</option>
-          <option value="auroc_asc">AUROC: low to high</option>
+          <option value="auroc_desc">ROC-AUC: high to low</option>
+          <option value="auroc_asc">ROC-AUC: low to high</option>
+          <option value="ap_desc">PR-AUC (AP): high to low</option>
+          <option value="ap_asc">PR-AUC (AP): low to high</option>
+          <option value="recall_desc">Recall: high to low</option>
+          <option value="recall_asc">Recall: low to high</option>
+          <option value="precision_desc">Precision: high to low</option>
+          <option value="precision_asc">Precision: low to high</option>
+          <option value="f1_desc">F1-score: high to low</option>
+          <option value="f1_asc">F1-score: low to high</option>
+          <option value="ba_desc">BA: high to low</option>
+          <option value="ba_asc">BA: low to high</option>
         </select></label>
-        <button type="button" disabled={!filters.skill && filters.sort === 'schedule'}
+        <button type="button" disabled={!filters.skill && filters.sort === 'schedule' && (!filters.similarity || filters.similarity === 'all')}
           onClick={() => changeTileFilters(DEFAULT_TILE_FILTERS)}>Reset tile view</button>
       </div>
-      <p>Selections apply to tiles across Results, Conclusions and Usage. Charts and downloads include all results.</p>
-      {filters.sort !== 'schedule' && <p>Tiles with multiple results use the mean of recorded test AUROCs. Unavailable scores appear last.</p>}
+      {filters.sort !== 'schedule' && <p>{filters.sort.startsWith('ap_') ? 'PR-AUC (AP) uses the Average Precision method: saved Test precision weighted by recall increments. Model fits are averaged per result, then results per tile; all must have recorded AP.' : filters.sort.startsWith('ba_') ? 'BA uses saved Test confusion matrices at their recorded thresholds. Model fits are averaged per result, then results per tile; all must have defined BA.' : ['recall', 'precision', 'f1'].includes(tileScoreMetric(filters.sort)) ? 'Recall (sensitivity), Precision and F1-score use saved Test metrics at the recorded classification threshold. Model fits are averaged per result, then results per tile; all must have the metric recorded.' : 'Tiles with multiple results use the mean of recorded test ROC-AUCs.'} Unavailable scores appear last.</p>}
     </section>}
     {(snapshot?.report?.run_tags?.length ?? 0) > 1 && <p className="output-notice">Includes retained outputs and usage from {snapshot?.report?.run_tags?.length} continued executions of this experiment.</p>}
     {error && (waiting || !snapshot) && <div className="output-notice" role="alert"><p>Could not load the selected execution. Saved results have not been deleted.</p><p>{error}</p><button type="button" onClick={() => void useViewer.getState().fetchOnce()}>Retry loading</button></div>}
@@ -286,7 +309,7 @@ export default function ExecutionOutputsPanel({view}: {view: OutputView}) {
       </>}
       {view === 'agents' && <TelemetryPanel key={`${tag}:${active.loop}:${active.record_run_tag}`} lockedLoop={active.loop} recordRunTag={active.record_run_tag}/>}
     </> : <>
-      <div className="output-list-heading"><div><h3>{outputViewNames[view]}</h3><p>Completed {view === 'agents' ? 'replicates' : 'outputs'} only. Choose a tile to view details.</p></div><span>{pipelineCount} {pipelineCount === 1 ? 'pipeline' : 'pipelines'} · {tiles.length} {tiles.length === 1 ? 'replicate' : 'replicates'}{filters.skill && ` of ${completedTiles.length}`}</span></div>
+      <div className="output-list-heading"><div><h3>{outputViewNames[view]}</h3><p>Completed {view === 'agents' ? 'replicates' : 'outputs'} only. Choose a tile to view details.</p></div><span>{pipelineCount} {pipelineCount === 1 ? 'pipeline' : 'pipelines'} · {tiles.length} {tiles.length === 1 ? 'replicate' : 'replicates'}{` of ${completedTiles.length}`}</span></div>
       {pageCount > 1 && <nav className="output-pagination" aria-label="Output pages">
         <button type="button" disabled={page === 0} onClick={() => setPaging({key: pageKey, page: page - 1})}>Previous page</button>
         <label>Page <select aria-label="Output page" value={page} onChange={e => setPaging({key: pageKey, page: Number(e.target.value)})}>{Array.from({length: pageCount}, (_, i) => <option key={i} value={i}>{i + 1}</option>)}</select> of {pageCount}</label>
@@ -294,7 +317,7 @@ export default function ExecutionOutputsPanel({view}: {view: OutputView}) {
         <button type="button" disabled={page + 1 === pageCount} onClick={() => setPaging({key: pageKey, page: page + 1})}>Next page</button>
       </nav>}
       <div className="execution-output-grid">{visibleTiles.map(tile => <Tile key={`${tag}:${tile.loop}`} tile={tile} view={view} target={snapshot.run_configuration?.y_column}
-        snapshot={snapshot} onOpen={() => open(tile)}/>)}</div>
+        snapshot={snapshot} scoreMetric={tileScoreMetric(filters.sort)} onOpen={() => open(tile)}/>)}</div>
       {!tiles.length && <p className="output-empty" role="status">{filters.skill
         ? 'No completed tiles match this hypothesis skill. Choose another skill or reset the tile view.'
         : view === 'agents' ? 'No completed replicates yet. Usage tiles appear when each replicate finishes.' : `No completed ${outputViewNames[view].toLowerCase()} yet. Tiles appear when the outputs are complete.`}</p>}

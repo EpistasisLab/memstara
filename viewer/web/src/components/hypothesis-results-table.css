@@ -28,3 +28,28 @@
 .hypothesis-comparison td.hypothesis-model{min-width:160px;max-width:280px;white-space:normal;overflow-wrap:anywhere;line-height:1.6}
 .hypothesis-comparison-footnote,.hypothesis-comparison-empty{padding:14px 20px;font-size:12px;line-height:1.6;opacity:.7;margin:0}
 @media(max-width:640px){.hypothesis-comparison-toggle{padding:14px;gap:8px}.hypothesis-comparison-count{display:none}.hypothesis-comparison-body>header{padding:14px}.hypothesis-comparison td,.hypothesis-comparison th{padding:12px!important}}
+
+.hypothesis-run-label+small {display:block;color:rgb(var(--ink-soft));font-size:11px;}
+
+.hypothesis-comparison .hypothesis-similarity-cell {min-width:170px;white-space:nowrap;}
+.similarity-table-status {display:inline-flex;align-items:center;gap:8px;padding:4px 0;border:0;background:transparent;font:inherit;font-size:12px;color:#475569;cursor:pointer;text-align:left;}
+.similarity-table-status:hover {text-decoration:underline;text-underline-offset:3px;}
+.similarity-table-status:focus-visible {outline:2px solid rgb(var(--accent));outline-offset:4px;border-radius:3px;}
+.similarity-status-dot {width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0;}
+.similarity-table-status[data-status="low"] {color:#854d0e;}
+.similarity-table-status[data-status="clear"] {color:#166534;}
+[data-theme="dark"] .similarity-table-status {color:#cbd5e1;}
+[data-theme="dark"] .similarity-table-status[data-status="low"] {color:#fde68a;}
+[data-theme="dark"] .similarity-table-status[data-status="clear"] {color:#a7f3d0;}
+.similarity-modal {width:min(1200px,calc(100vw - 32px));max-height:calc(100dvh - 32px);margin:auto;padding:0;border:1px solid rgb(var(--line));border-radius:12px;background:rgb(var(--panel));color:rgb(var(--ink));box-shadow:0 24px 80px #0005;}
+.similarity-modal::backdrop {background:#0008;}
+.similarity-modal-header {display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px 24px;border-bottom:1px solid rgb(var(--line));}
+.similarity-modal-header h2 {font-size:18px;font-weight:650;}
+.similarity-modal-header p {font-size:12px;color:rgb(var(--ink-soft));margin-top:6px;overflow-wrap:anywhere;}
+.similarity-modal-header button {flex-shrink:0;border:1px solid rgb(var(--line));border-radius:6px;padding:6px 12px;background:rgb(var(--paper));color:rgb(var(--ink));cursor:pointer;}
+.similarity-modal-body {padding:16px 24px 24px;overflow:auto;}
+.similarity-modal-body>p {font-size:12px;line-height:1.6;margin:0 0 12px;color:rgb(var(--ink-soft));}
+.similarity-modal-body table {border-collapse:collapse;width:100%;font-size:12px;}
+.similarity-modal-body th,.similarity-modal-body td {padding:12px;border:1px solid rgb(var(--line));text-align:left;vertical-align:top;min-width:110px;max-width:320px;overflow-wrap:anywhere;}
+.similarity-modal-body th {background:rgb(var(--paper));font-weight:600;}
+.similarity-modal-body tr[data-low="true"] {background:color-mix(in srgb,#eab308 12%,transparent);}

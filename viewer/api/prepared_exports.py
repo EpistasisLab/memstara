@@ -70,7 +70,7 @@ def save(identifier, value, kind, report, cancelled):
 
 
 async def prepare(tags, kind):
-    if kind not in ('table', 'zip'):
+    if kind not in ('table', 'summaries', 'zip'):
         raise HTTPException(422, 'Unsupported prepared export format')
     if _preparation_lock.locked():
         raise HTTPException(429, 'Another export is being prepared. Please wait and retry.')
@@ -94,7 +94,7 @@ async def prepare(tags, kind):
         async with _preparation_lock:
             await asyncio.to_thread(cleanup)
             value = await bundle(tags, kind == 'zip', on_progress=report)
-            report('Formatting summary CSV' if kind == 'table' else 'Preparing linked ZIP files')
+            report('Formatting summary CSV' if kind == 'table' else 'Formatting saved agent summaries' if kind == 'summaries' else 'Preparing linked ZIP files')
             writer = asyncio.create_task(asyncio.to_thread(save, identifier, value, kind, report, cancelled))
             try:
                 return await asyncio.shield(writer)
@@ -162,6 +162,6 @@ def download(identifier):
         raise HTTPException(404, 'Prepared download not found. Prepare the export again.') from None
     kind = receipt['kind']
     return FileResponse(path, media_type='application/zip' if kind == 'zip' else 'text/csv',
-        filename='linked-results.zip' if kind == 'zip' else 'hypothesis-skill-table.csv',
+        filename='linked-results.zip' if kind == 'zip' else 'interpretation-explanation-summaries.csv' if kind == 'summaries' else 'ml-performance.csv',
         headers={'Cache-Control': 'no-store', 'X-Memstara-Export-Bytes': str(receipt['bytes']),
                  **{'X-Memstara-Export-' + key.title(): str(receipt[key]) for key in ('results', 'executions', 'warnings')}})

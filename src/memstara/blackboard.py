@@ -326,6 +326,11 @@ ALTER TABLE memstara_questions ADD COLUMN IF NOT EXISTS question_contract JSONB 
 ALTER TABLE memstara_questions ADD COLUMN IF NOT EXISTS writer TEXT NOT NULL DEFAULT '';
 ALTER TABLE memstara_blackboard ADD COLUMN IF NOT EXISTS evaluation JSONB NOT NULL DEFAULT '{{}}';
 ALTER TABLE memstara_results ADD COLUMN IF NOT EXISTS evaluation JSONB NOT NULL DEFAULT '{{}}';
+-- Exact candidate-combination checks return one identity, not accumulated history.
+CREATE INDEX IF NOT EXISTS memstara_blackboard_selection_search_idx
+    ON memstara_blackboard ((evaluation->'selection_search'->>'scope_key'),
+                           (evaluation->'selection_search'->>'signature'));
+
 ALTER TABLE memstara_blackboard ADD COLUMN IF NOT EXISTS hypothesis_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE memstara_results ADD COLUMN IF NOT EXISTS hypothesis_id TEXT NOT NULL DEFAULT '';
 

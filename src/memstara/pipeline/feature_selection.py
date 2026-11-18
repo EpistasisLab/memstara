@@ -102,20 +102,35 @@ def validate(columns, plan, trial):
     selected = context(plan, trial)
     if selected is None:
         return None
+    from memstara.pipeline.continuation_review import record_and_proceed
+    advisory = record_and_proceed(plan) and selected["mode"] == "guided"
     if (
         not isinstance(columns, list)
         or any(not isinstance(c, str) for c in columns)
-        or (selected["mode"] != "all" and not 4 <= len(columns) <= 20)
+        or not columns
+        or (not advisory and selected["mode"] != "all" and not 4 <= len(columns) <= 20)
         or len(set(columns)) != len(columns)
     ):
         raise ValueError("Select 4–20 distinct original predictor columns")
     if plan["y_column"] in columns or set(columns) - set(plan["feature_selection_policy"]["eligible_features"]):
         raise ValueError("Predictors must belong to the frozen eligible pool and exclude the target")
-    if not selected["minimum"] <= len(columns) <= selected["maximum"]:
+    outside_range = not selected["minimum"] <= len(columns) <= selected["maximum"]
+    if outside_range and not advisory:
         raise ValueError("Use the exact feature count frozen for this controlled comparison")
     if selected["mode"] in ("random", "all") and columns != selected["required_features"]:
         raise ValueError("Use exactly the server-sampled random predictors in their recorded order")
-    return {**selected, "actual_count": len(columns), "features": list(columns)}
+    result = {**selected, "actual_count": len(columns), "features": list(columns)}
+    if advisory and outside_range:
+        result["requirement_exception"] = {
+            "code": "feature_count_outside_requested_range", "status": "confirmed_issue",
+            "required_minimum": selected["minimum"], "required_maximum": selected["maximum"],
+            "actual_count": len(columns), "execution_effect": "continue_with_recorded_exception",
+            "reason": f"Submitted {len(columns)} eligible original predictors; requested range is "
+                      f"{selected['minimum']}–{selected['maximum']}. The selected set is nonempty, "
+                      "unique and excludes the target. The frozen record-and-proceed policy permits analysis "
+                      "without claiming count compliance. Clinical selection reasons remain agent-declared in feature_mapping.",
+        }
+    return result
 
 
 def instructions(plan, wave):
@@ -134,6 +149,18 @@ def instructions(plan, wave):
         + "\nSelect 4–20 distinct original columns (before encoding), excluding the outcome. "
         "create_task enforces the range and pool. Do not add baseline predictors. "
     )
+    from memstara.pipeline.continuation_review import record_and_proceed
+    if record_and_proceed(plan) and selected["mode"] == "guided":
+        message = (
+            "\nFEATURE SELECTION INPUT: " + json.dumps(selected, ensure_ascii=False)
+            + "\nRECORD-AND-PROCEED POLICY: Aim for 4–20 eligible original predictors, but this count "
+            "is advisory for this run. If the defensible set is outside that range, explain why in "
+            "the question rationale and feature_mapping rationales, then submit that set. The server "
+            "records the exact count exception and continues analysis. Do not pad the set, fabricate "
+            "support, or refuse solely because the count is outside the range. This operational policy "
+            "supersedes count-based stop/regeneration instructions in the selected skill. At least one "
+            "unique eligible original predictor is required; never select the target or unknown columns. "
+        )
     if selected["mode"] == "random":
         message += (
             "This is a random-feature control, not knowledge-grounded selection. "
@@ -159,7 +186,7 @@ def hypothesis_tools(tools, plan, wave):
 
     if no_knowledge(plan, wave):
         scope(plan, wave)  # Fail closed for historical, unisolated controls.
-        return tools_for_condition(tools)
+        return tools_for_condition(tools, plan)
     selected = context(plan, wave)
     if not selected or selected["mode"] != "random":
         return tools

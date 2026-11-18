@@ -1,5 +1,7 @@
 # HIV — Whole Knowledge Graph: Integrated Predictors (V3)
 
+to predict detectable HIV status after antiretroviral therapy (ART) initiation. Make missing measurements and proxies explicit.
+
 Develop a testable, integrated predictor hypothesis for the fixed HIV outcome under the supplied study contract. Search across the selected AddictionKB-derived OKF and combine complementary, measurable information from different relevant graph regions into one predictor set.
 
 The objective is joint prediction of the same outcome using multiple supported clinical dimensions. A single question can encompass several mechanisms; it need not be restricted to one specialty, one metapath or one narrow association. Select **4–20 distinct original CSV predictor columns**, excluding the target, under the existing driver policy. The range is a constraint, not a request to select either endpoint.

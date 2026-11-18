@@ -22,7 +22,7 @@ from motoro.runner import (
 )
 from motoro.schemas.agent import ModelConfig
 
-from memstara.pipeline.scientific_policy import PRIMARY_QUESTION_TOOLS
+from memstara.pipeline.stage_contracts import CONTRACTS, WORKER_KEYS, LEGACY_QUESTION_TOOLS, question_tool_names
 from memstara.pipeline.prompts import load_prompt
 
 PERSPECTIVES: list[str] = [
@@ -290,93 +290,14 @@ async def provision_all(*, provider: str = "", model: str = "") -> dict[str, uui
 # word — the data and ml stages are no more free to think for themselves than before.
 # Only the fetching and the writing are new.
 
-# The **five** agents of the board path. One more than the 02 path — `report`, which
-# reads the results table at the end and writes the account.
-#
-# **Writing the questions is the hypothesis agent's other job, not a sixth agent.**
-# There used to be a `curator` here, standing at the very front and deciding what gets
-# asked. Deciding what to ask and then answering it are two moments of one person's
-# work, and splitting them into two agents bought nothing that separate *calls* do not
-# buy already: `call_agent` takes the agent id and the tool list as separate arguments
-# (`src/memstara/pipeline/board.py:486-494`), so the same agent is handed
-# QUESTION_TOOLS below when it writes and BOARD_TOOLS["hypothesis"] when it answers,
-# and a tool absent from a call cannot be reached however the prompt is worded. What
-# the two stages were separating is still separated, mechanically, one layer down.
-#
-# What did NOT move: the reason the questions are grounded in the corpus at all. They
-# used to be the 20 PERSPECTIVES hardcoded above, and that list did not line up with
-# the subjects the knowledge-source corpus actually holds.
-#
-# **The `memstara-board-curator` agent record in motoro is left where it is.** It is
-# not in this dict any more, so nothing provisions or calls it, but hundreds of past
-# runs are recorded against it and `_ensure_agent` finds an agent by *name* (:234-269).
-# Renaming or deleting it would cut those runs loose from the agent that did them, and
-# `viewer/api/stores.py` keeps the name explicitly so the viewer's cost totals still
-# include them.
-#
-# The names are prefixed with `board-` to keep them apart from the 02 path's. Under the
-# same names the two paths would share one agent, and editing one path's prompt would
-# quietly change the other.
-BOARD_AGENT_NAMES = {
-    "hypothesis": "memstara-board-hypothesis",
-    "data": "memstara-board-data",
-    "ml": "memstara-board-ml",
-    "interpreter": "memstara-board-interpreter",
-    "report": "memstara-board-report",
-}
-
-# Which tools each stage may hold. Tool-level, not server-level: the board server
-# carries every stage's tools in one place, so handing it out whole would let the
-# hypothesis stage claim somebody else's work.
-#
-# This has actually happened: the hypothesis agent needs `describe_dataset`, which sits
-# in the same server as `slice_columns`, so it was handed the cutter too — and cut six
-# times over a three-trial run. Cutting the data is the data stage's job. The reason the
-# stages are separated is so a result can be traced back to whose judgement produced it,
-# and doing somebody else's work destroys that.
-BOARD_TOOLS = {
-    "hypothesis": {
-        "okf_list_domains",
-        "okf_search",
-        "okf_read",
-        "describe_dataset",
-        "match_concepts",
-        "match_concept",
-        "claim_question",
-        "create_task",
-    },
-    "data": {"describe_dataset", "slice_columns", "claim_task", "submit_result"},
-    "ml": {"get_ml_configuration", "train_and_score", "claim_task", "submit_result"},
-    "interpreter": {"claim_task", "submit_result"},
-    "report": {"read_results", "okf_search", "okf_read"},
-}
-
-# Which servers may be reached **at all.** Together with BOARD_TOOLS above this filters
-# in two layers: narrowed once by server, then narrowed again by tool name within it.
-BOARD_SERVERS = {
-    "hypothesis": {"okf", "memstara-data", "memstara-blackboard", "semantic-matcher"},
-    "data": {"memstara-data", "memstara-blackboard"},
-    "ml": {"memstara-ml", "memstara-blackboard"},
-    "interpreter": {"memstara-blackboard"},
-    "report": {"okf", "memstara-blackboard"},
-}
-
-# The hypothesis agent's **other job**: writing the wave's questions before anybody
-# answers them. This is not a stage. There is no agent of this name, nothing is drawn
-# for it, and no run is recorded against it — it exists as its own pair of constants
-# only because the permission is per *call* rather than per agent, and one agent that
-# does two jobs therefore needs two tool lists.
-#
-# It is deliberately kept out of BOARD_TOOLS / BOARD_SERVERS rather than added as a
-# sixth key. Those two tables are read as "one entry per agent" by everything that
-# consumes them — `board.py`'s `by_stage` loop, and `viewer/check_definitions.py:139`,
-# which takes their key set to *be* the set of stages and reports anything else as an
-# error. A sixth key would make that checker call a job an agent.
-#
-# Raw result tools remain excluded. Iterative runs receive scoped feedback from the driver.
-# The catalog is a restricted, current-run duplicate-avoidance view.
-QUESTION_TOOLS = set(PRIMARY_QUESTION_TOOLS)
-QUESTION_SERVERS = {"okf", "memstara-blackboard"}
+# Compatibility views of the central stage inventory. Keep these five worker keys
+# and durable names unchanged so old runs, cost records and UI schedules stay linked.
+# New question generation and evidence review use separate per-execution agents.
+BOARD_AGENT_NAMES = {key: f"memstara-board-{key}" for key in WORKER_KEYS}
+BOARD_TOOLS = {key: set(CONTRACTS[key].tools) for key in WORKER_KEYS}
+BOARD_SERVERS = {key: set(CONTRACTS[key].servers) for key in WORKER_KEYS}
+QUESTION_TOOLS = set(LEGACY_QUESTION_TOOLS)  # Historical definition only.
+QUESTION_SERVERS = set(CONTRACTS["question"].servers)
 
 
 def hypothesis_agent_names(playbooks: Sequence[str]) -> list[str]:
@@ -516,17 +437,14 @@ def tools_for(
     if only is None:
         return picked
     from memstara.evaluation import active_plan
-    from memstara.pipeline.context_payloads import enabled
+    from memstara.pipeline.stage_contracts import optional_tools
 
-    allowed = only | {"read_context_payload"} if enabled(active_plan()) else only
-    from memstara.pipeline.evidence_review import enabled as review_enabled
-    if review_enabled(active_plan()) and ("propose_questions" in only or "create_task" in only):
-        allowed = allowed | {"review_candidate"}
-    if (active_plan() or {}).get("question_feasibility_policy") == "explicit_columns_v1" and (
-        "propose_questions" in only or "create_task" in only
-    ):
-        allowed = allowed | {"lookup_predictor_catalog"}
-    return [t for t in picked if t.get("tool_name") in allowed]
+    allowed = only | optional_tools(active_plan(), candidate=bool({"propose_questions", "create_task"} & only))
+    result = [t for t in picked if t.get("tool_name") in allowed]
+    from memstara.pipeline.question_isolation import enabled as blind_enabled, tools_for as blind_tools
+    if "propose_questions" in only and blind_enabled(active_plan()):
+        result = blind_tools(result, active_plan())
+    return result
 
 
 @contextmanager

@@ -5,6 +5,14 @@ from typing import NotRequired
 from typing_extensions import TypedDict
 
 
+class ConceptOrigin(TypedDict):
+    """One source-first concept copied from an actual OKF browse receipt."""
+    concept: str
+    packet_id: str
+    source_id: str
+    evidence_quote: str
+
+
 class QuestionProposal(TypedDict):
     predictor_concepts: list[str]
     okf_tags: list[str]
@@ -15,6 +23,9 @@ class QuestionProposal(TypedDict):
     parent_task_ids: NotRequired[list[int]]
     learning_goal: NotRequired[str]
     proposed_mapping: NotRequired[list["FeatureMapping"]]
+    # Required by the source-first validator only; No Knowledge and historical
+    # question contracts must remain valid without an OKF origin.
+    concept_origins: NotRequired[list[ConceptOrigin]]
 
 
 class FeatureMapping(TypedDict):
@@ -25,6 +36,8 @@ class FeatureMapping(TypedDict):
     mapping_kind: NotRequired[str]
     evidence_quote: NotRequired[str]
     evidence_path_id: NotRequired[str]
+    retrieval_id: NotRequired[str]
+    matcher_query: NotRequired[str]
 
 
 VERSION = "fixed_target_v1"
@@ -168,16 +181,18 @@ def make_contract(item, plan):
             raise ValueError("OKF ablation must not claim source documents or corpus tags")
         sources = []
     elif plan.get("recovery_policy") or sources is not None:
+        from memstara.pipeline.continuation_review import record_and_proceed
+        advisory_evidence = record_and_proceed(plan)
         if (
             not isinstance(sources, list)
-            or not sources
+            or (not sources and not advisory_evidence)
             or any(not isinstance(s, str) or not s.strip() for s in sources)
         ):
             raise ValueError("source_ids must list the exact document IDs returned by okf_read")
         if len(sources) > 40 or len(set(sources)) != len(sources):
             raise ValueError("Supply at most 40 distinct source document IDs")
         inventory = plan.get("knowledge_hashes", {})
-        if inventory and any(s.removesuffix(".md") + ".md" not in inventory for s in sources):
+        if inventory and not advisory_evidence and any(s.removesuffix(".md") + ".md" not in inventory for s in sources):
             raise ValueError("Source document is not in the frozen knowledge bundle")
     if selection:
         lineage["origin_wave"] = item["origin_wave"]
@@ -195,12 +210,20 @@ def make_contract(item, plan):
         **({"evidence_mode": "hybrid", "hybrid": hybrid} if hybrid else {}),
         **({"source_ids": sources} if sources is not None else {}),
     }
+    from memstara.pipeline.continuation_review import record_and_proceed
+    if record_and_proceed(plan) and not ablated and not hybrid:
+        contract["evidence_exception_policy"] = "record_and_proceed_v3"
     if item.get("text") not in (None, "", question_text(contract)):
         raise ValueError("Omit free-text questions; the server binds the predictor concepts to the fixed target")
-    if plan.get("question_feasibility_policy") == "explicit_columns_v1" and not random_selection:
+    from memstara.pipeline.question_isolation import enabled as blind_enabled
+    if blind_enabled(plan):
+        if item.get("proposed_mapping") or item.get("columns") or item.get("feature_mapping"):
+            raise ValueError("Question generation is dataset-blind; submit concepts without CSV mappings")
+        contract["question_input_policy"] = plan["question_input_policy"]
+    elif plan.get("question_feasibility_policy") == "explicit_columns_v1" and not random_selection:
         mapping = item.get("proposed_mapping")
         if not isinstance(mapping, list) or not all(isinstance(row, dict) for row in mapping):
-            raise ValueError("Supply proposed_mapping for every concept after checking the full predictor catalog")
+            raise ValueError("Supply proposed_mapping for every concept using verified semantic matcher results")
         columns = [row.get("column") for row in mapping]
         if any(not isinstance(column, str) for column in columns):
             raise ValueError("proposed_mapping columns must be exact catalog names")
@@ -212,6 +235,11 @@ def make_contract(item, plan):
             from memstara.pipeline.feature_selection import validate
 
             validate(columns, plan, item["origin_wave"])
+    from memstara.pipeline.okf_concept_origin import enabled as source_first, validate as validate_origins, VERSION as origin_version
+    if source_first(plan) and not random_selection and not hybrid:
+        contract['origin_wave'] = item.get('origin_wave')
+        contract['concept_origins'] = validate_origins({**item, 'predictor_concepts': concepts}, plan)
+        contract['question_concept_origin_policy'] = origin_version
     return contract
 
 
@@ -251,6 +279,9 @@ def knowledge_reasoning_instructions(plan):
 def generation_instructions(plan):
     if not enabled(plan):
         return ""
+    from memstara.pipeline.question_isolation import enabled as blind_enabled, instructions as blind_instructions
+    if blind_enabled(plan):
+        return blind_instructions(plan)
     if plan.get("no_knowledge_condition"):
         return (
             f" The ONLY prediction target is {plan['y_column']!r}. Call propose_questions with "
@@ -284,23 +315,40 @@ def generation_instructions(plan):
     )
 
 
+class MappingValidationError(ValueError):
+    """Structural submission defects, not a finding of clinical unavailability."""
+
+    def __init__(self, message, **details):
+        super().__init__(message)
+        self.details = details
+
+
 def validate_mapping(mapping, contract, columns, source_ids):
     """Check coverage and lineage, not the biomedical truth of an agent's judgment."""
     if not isinstance(mapping, list) or not mapping:
         raise ValueError("feature_mapping is required: concept, column, source_id, rationale for every predictor")
     concepts = set(contract["predictor_concepts"])
     seen_concepts, seen_columns = set(), set()
-    for row in mapping:
+    for index, row in enumerate(mapping):
         if not isinstance(row, dict):
             raise ValueError("Each feature_mapping entry must be an object")
         if row.get("concept") not in concepts or row.get("column") not in columns:
-            raise ValueError("Feature mapping must reference the assigned concepts and selected columns exactly")
+            raise MappingValidationError(
+                "Feature mapping must reference the assigned concepts and selected columns exactly",
+                row=index,
+                unknown_concepts=[row.get("concept")] if row.get("concept") not in concepts else [],
+                unselected_columns=[row.get("column")] if row.get("column") not in columns else [],
+                assigned_concepts=sorted(concepts), selected_columns=list(columns),
+            )
         baseline = (contract.get("hybrid") or {}).get("baseline_mapping", [])
         original = next((b for b in baseline if b.get("column") == row.get("column")), None)
         if original is not None and row != original:
             raise ValueError("Frozen hybrid baseline mappings cannot change")
         requires_empty = contract.get("evidence_mode") == "no_okf" or original is not None
-        if row.get("source_id") != "" if requires_empty else row.get("source_id") not in source_ids:
+        citation_exception = contract.get("evidence_exception_policy") == "record_and_proceed_v3" and not requires_empty
+        if not isinstance(row.get("source_id"), str):
+            raise ValueError("Feature mapping source_id must be a string; use an empty string when no source supports it")
+        if (row.get("source_id") != "" if requires_empty else row.get("source_id") not in source_ids) and not citation_exception:
             raise ValueError("Feature mapping must cite a selected knowledge source ID")
         rationale = row.get("rationale")
         if not isinstance(rationale, str) or not rationale.strip() or len(rationale) > 2000:
@@ -308,8 +356,10 @@ def validate_mapping(mapping, contract, columns, source_ids):
         seen_concepts.add(row["concept"])
         seen_columns.add(row["column"])
     if seen_concepts != concepts or seen_columns != set(columns):
-        raise ValueError(
-            "Map every assigned concept and selected column; do not silently substitute an unrelated model"
+        raise MappingValidationError(
+            "Map every assigned concept and selected column; do not silently substitute an unrelated model",
+            missing_concepts=sorted(concepts - seen_concepts),
+            missing_columns=sorted(set(columns) - seen_columns),
         )
     return mapping
 

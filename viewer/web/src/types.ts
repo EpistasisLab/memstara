@@ -179,11 +179,19 @@ export interface SpecialistXai {
     feature_summary?: Record<string, {mean_absolute: number; mean_signed: number}>;
     limitation?: string; artifact_path?: string; artifact_sha256?: string; explanation_id?: string}>;
 }
+export interface SelectedMapping {
+  similarity_comparison_status?: string;
+  similarity_comparison?: {query_text?: string; feature_representation?: string; metric?: string;
+    configured_embedding_model?: string; configured_embedding_revision?: string | null; dataset_sha256?: string} | null;
+  concept: string; column: string; matcher_query: string; retrieval_id: string;
+  similarity_score: number; rank: number; rationale: string;
+}
 export interface Result extends ReplicateIdentity {
   detail_deferred?: boolean;
   run_tag?: string; pipeline_id?: string; pipeline_name?: string; iteration?: number | null;
   hypothesis_id?: string;
   evaluation?: {
+    selection_search?: {version?: string; question_id?: number; attempt_id?: string; mappings?: SelectedMapping[]};
     skills?: Record<string, string[]>;
     knowledge_provenance?: unknown;
     paired_models?: {primary_model: string; primary_selection: string; same_features: boolean; same_splits: boolean; xgboost_minus_lr_auc: number};

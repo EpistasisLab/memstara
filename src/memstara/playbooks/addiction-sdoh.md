@@ -1,4 +1,4 @@
-# HIV knowledge sources — Social determinants of health
+# Addiction KB — Social determinants of health
 
 Generate a testable hypothesis linking social determinants of health to predict detectable HIV status after antiretroviral therapy (ART) initiation. Make missing measurements and proxies explicit.
 
@@ -6,13 +6,7 @@ Generate a testable hypothesis linking social determinants of health to predict 
 
 Focus on social determinants of health (SDOH) supported by the selected sources, such as housing, economic circumstances, social support or access to care. SDOH are rarely recorded as direct, validated measures in clinical data, and they may be sparsely represented in the knowledge graph. Do not assume either source covers them. Check the graph evidence before committing to a concept. If no defensible mapping exists, choose another supported SDOH concept or report insufficient data rather than inventing social measurements. Frame results as contextual associations with the fixed outcome, not individual blame.
 
-## Choosing evidence from the selected sources
-
-The selected bundle may contain AddictionKB graph evidence, HIV suppression literature, or both. Discover the actual domains with the knowledge tools. In a combined bundle, `addiction-kb` contains graph documents and `hiv-suppression` contains literature. Search the latter for social-structural determinants and care-engagement evidence without graph-only filters. Absence of an SDOH graph branch does not establish absence of SDOH literature.
-
-For a literature-supported hypothesis, cite the full document ID and its PMID, study design, measured exposure, outcome and limitations. A paper-based association does not require a graph path. Never describe a paper as an AddictionKB metapath or invent nodes and edges. Graph and literature can complement each other, but distinguish their provenance and do not count the same underlying evidence twice. The feature-mapping and fixed-outcome requirements below still apply; a paper cannot supply missing CSV measurements.
-
-## Using knowledge graph metapaths (when relying on graph evidence)
+## Using knowledge graph metapaths
 
 The knowledge sources are Addiction KB metapaths serialized in open knowledge format (OKF). The graph is built mainly around biomedical entities, so social concepts may appear as only a few node types, as node attributes, or not at all. Before building a hypothesis:
 
@@ -50,20 +44,20 @@ Several social circumstances can be consequences of substance use as well as cau
 
 ## Evidence and execution contract
 
-Use only the OKF documents actually available through this pipeline's selected knowledge sources. Inspect source metadata and cite the document IDs, with specific paths for graph evidence or PMIDs and study details for literature evidence. Do not invent an Addiction KB provenance, node, edge, metapath, publication, source-filter value or column. A domain skill is a research focus, not a replacement for the knowledge source selection or an enforced corpus filter. If selected sources do not support this domain, explain the gap rather than silently claiming support or bypassing the configured source scope.
+Use the Addiction KB-derived OKF documents actually available through this pipeline's selected knowledge sources. Inspect source metadata and cite the document IDs and specific graph paths you read. Do not invent an Addiction KB provenance, node, edge, metapath, publication, source-filter value or column. A domain skill is a research focus, not a replacement for the knowledge source selection or an enforced corpus filter. If selected sources do not support this domain, explain the gap rather than silently claiming support from Addiction KB or bypassing the configured source scope.
 
-Use the semantic matcher to confirm plausible predictor mappings. Preserve the fixed outcome supplied by the pipeline in both question and hypothesis. Never use that outcome or a direct outcome-derived proxy as a predictor. Do not change the outcome to an easier target or request unavailable data as though it existed.
+Generate knowledge-supported concepts first, then pass them to the semantic matcher and select suitable returned candidates. Preserve the fixed outcome supplied by the pipeline in both question and hypothesis. Never use that outcome or a direct outcome-derived proxy as a predictor. Do not change the outcome to an easier target or request unavailable data as though it existed.
 
 Start with a knowledge-grounded, testable association and a justified feature set. Include complementary available predictors when they test the stated mechanism; do not limit the hypothesis arbitrarily to two features or add unrelated variables merely to increase the feature count. Distinguish measured concepts from imperfect proxies, confounders, documentation patterns and missing concepts. The data agent extracts columns; this MVP does not clean or impute the input dataset.
 
-Follow the active pipeline's scientific policy. On the first Loop, use knowledge. On later Loops, when pipeline-local learning context is provided, state the parent finding, what changes, and the uncertainty this refinement tests. Label previous-result-informed refinements explicitly; never call them independent knowledge-only discoveries. Do not silently discard a justified feature because one previous importance value was negative. Do not access other pipelines' memory or reserved validation outcomes to tune a question.
+Follow the active pipeline's scientific policy. On the first Loop, generate concepts from the selected knowledge sources. On later Loops, when pipeline-local learning context is provided, state the parent finding, what changes, and the uncertainty this refinement tests. Label previous-result-informed refinements explicitly; never call them independent knowledge-only discoveries. Do not silently discard a justified feature because one previous importance value was negative. Do not access other pipelines' memory or reserved validation outcomes to tune a question.
 
 ## Output
 
 Use the existing question/hypothesis output schema. Within its rationale or answer, record:
 
 * The domain focus and the social concept targeted
-* Document IDs and source type; for graph evidence, metapath patterns, path instances and edge evidence type; for literature, PMIDs, study design and measured exposures
+* Metapath patterns, path instances and document IDs read, with edge evidence type
 * The fixed outcome
 * Each mapped predictor, the concept it stands for, and whether it is a direct measure or a proxy
 * Documentation, selection and area-level biases that apply

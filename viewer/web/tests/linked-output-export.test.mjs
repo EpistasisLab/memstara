@@ -73,3 +73,13 @@ test('generation audits join to each original result and cannot substitute anoth
  bundle.generation_audits[0].run_tag='retry';
  assert.throws(()=>validateLinkedExport(bundle),/generation audit/);
 });
+
+test('public exports exclude developer diagnostics without changing originals',()=>{
+ const b=fixture(),r=b.results[0];r.columns_used=['feature'];
+ r.evaluation.selection_search={mappings:[{column:'feature',similarity_score:.79}]};
+ b.executions[0].results=[r];
+ const original=JSON.stringify(b),files=linkedExportFiles(b);
+ assert(!('selected_feature_similarity.json' in files));
+ assert(!/similarity|selection_search|0.79/i.test(Object.values(files).join('\n')));
+ assert.equal(JSON.stringify(b),original);
+});

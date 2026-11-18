@@ -57,6 +57,7 @@ try{
   assert.equal(await studio.locator('.cf-desk.is-selected').count(),0,'Drafts must not suggest a selected execution path');
   assert.equal(await studio.locator('.react-flow__edge').count(),0);
   await studio.getByRole('button',{name:'Inspect Social determinants instructions',exact:true}).click();
+  await p.getByRole('dialog',{name:'Social determinants',exact:true}).getByRole('button',{name:'Formatted',exact:true}).click();
   await p.getByRole('dialog',{name:'Social determinants',exact:true}).locator('table').waitFor();
   await p.keyboard.press('Escape');
   await studio.getByRole('combobox',{name:'Focus floor plan agent',exact:true}).selectOption('all');
@@ -68,7 +69,7 @@ try{
   await p.getByRole('searchbox',{name:'Find a combination skill',exact:true}).fill('');
   assert.equal(await studio.locator('.cs-column').count(),5);assert.equal(await studio.locator('.cs-skill').count(),10);
   await studio.getByRole('button',{name:'Read Substance use mechanisms skill',exact:true}).click();
-  const d=p.getByRole('dialog',{name:'Substance use mechanisms',exact:true});await d.locator('table').waitFor();await p.keyboard.press('Escape');
+  const d=p.getByRole('dialog',{name:'Substance use mechanisms',exact:true});await d.getByRole('button',{name:'Formatted',exact:true}).click();await d.locator('table').waitFor();await p.keyboard.press('Escape');
   await p.getByRole('searchbox',{name:'Find a combination skill',exact:true}).fill('Social');assert.equal(await studio.locator('.cs-skill').count(),1);
   await p.getByRole('searchbox',{name:'Find a combination skill',exact:true}).fill('');
   await p.getByRole('combobox',{name:'Filter agent role',exact:true}).selectOption('data');assert.equal(await studio.locator('.cs-column').count(),1);

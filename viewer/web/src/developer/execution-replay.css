@@ -26,3 +26,7 @@
 @keyframes replay-flow { 50% { opacity:.35; } }
 @media(max-width:760px) { .replay-intro { align-items:flex-start; flex-wrap:wrap; }.replay-intro .replay-badge { margin-left:0; }.replay-stages { flex-direction:column; }.replay-stage-wrap { width:100%; }.replay-stage-arrow { display:none; }.replay-node { width:170px; }.replay-section-heading { flex-wrap:wrap; }.replay-stage { width:100%; } }
 @media(prefers-reduced-motion:reduce) { .replay-connector.is-moving,.replay-live-dot.is-moving { animation:none; } }
+
+.replay-stages.is-playing .replay-stage.is-selected { animation: replay-stage-focus 1.6s ease-in-out infinite; }
+@keyframes replay-stage-focus { 50% { box-shadow: 0 0 0 4px var(--replay-soft); transform: translateY(-2px); } }
+@media(prefers-reduced-motion:reduce) { .replay-stages.is-playing .replay-stage.is-selected { animation:none; } }

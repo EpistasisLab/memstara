@@ -51,7 +51,7 @@ def test_zip_contains_every_original_document_and_complete_evidence(bundle):
         target.seek(0)
         with zipfile.ZipFile(target) as archive:
             assert archive.testzip() is None
-            assert set(archive.namelist()) == {'results.csv', 'results.json', 'interpretations.json',
+            assert set(archive.namelist()) == {'results.csv', 'ml_input_features.csv', 'results.json', 'interpretations.json',
                 'explanations.json', 'generation_audits.json', 'complete_evidence.csv', 'complete_evidence.json', 'manifest.json', 'README.txt'}
             for key in ('results', 'interpretations', 'explanations'):
                 assert json.loads(archive.read(key + '.json')) == bundle[key]
@@ -255,3 +255,100 @@ def test_client_disconnect_closes_the_private_temporary_file(bundle, monkeypatch
         assert opened[0].closed
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize('format', ['table', 'complete', 'summaries', 'zip'])
+def test_similarity_is_developer_only_and_originals_unchanged(bundle, format):
+    result = bundle['results'][0]
+    result['evaluation']['selection_search'] = {'mappings': [{'column':'a', 'similarity_score':.79}]}
+    result['has_low_similarity'] = 1
+    bundle['executions'][0]['agents'][0]['raw'] = json.dumps({'similarity_score': .79, 'safe': 'retained'})
+    bundle['generation_audits'] = [{'tools':[{'kind':'matcher', 'result':{'score':.79}, 'arguments':{'query':'abc'}}]}]
+    bundle['interpretations'][0]['text'] += 'Cosine similarity: 0.79\nRetained sentence.\n'
+    original = copy.deepcopy(bundle)
+    target, _ = files.build_file(bundle, format)
+    try:
+        if format == 'zip':
+            with zipfile.ZipFile(target) as archive:
+                assert 'selected_feature_similarity.json' not in archive.namelist()
+                content = '\n'.join(archive.read(n).decode('utf-8-sig') for n in archive.namelist())
+        else:
+            content = target.read().decode('utf-8-sig')
+        for diagnostic in ('similarity', 'selection_search', 'cosine', '0.79'):
+            assert diagnostic not in content.lower()
+        assert bundle == original
+    finally:
+        target.close()
+
+
+def test_similarity_missing_scores_never_export_as_clear():
+    from similarity_review import review
+    assert review({'columns_used':['a']})['similarity_status']=='unknown'
+    assert review({'columns_used':['a']})['has_low_similarity'] is None
+    result={'columns_used':['a'],'evaluation':{'selection_search':{
+        'version':'cosine_ranked_unique_combinations_v1','mappings':[
+        {'column':'a','matcher_query':'x','retrieval_id':'r','similarity_score':.8}]}}}
+    assert review(result)['similarity_status']=='clear'
+    assert review(result)['has_low_similarity']==0
+    result['columns_used'].append('b')
+    assert review(result)['similarity_status']=='unknown'
+
+
+def test_agent_summaries_keep_text_links_and_explicit_missing_outputs(bundle):
+    original = copy.deepcopy(bundle)
+    bundle['results'].append({'result_uid': 'original:9', 'run_tag': 'original', 'result_id': 9,
+        'interpretation_status': 'not_recorded', 'explanation_output_ids': ['unknown']})
+    bundle['explanations'].append({'output_id': 'unlinked', 'run_tag': 'original',
+        'result_uids': [], 'text': 'Unlinked saved report'})
+    target, _ = files.build_file(bundle, 'summaries')
+    try:
+        rows = read_csv(target.read())
+    finally:
+        target.close()
+    linked = [r for r in rows if r['Link Status'] == 'linked']
+    assert len(linked) == 2
+    assert linked[0]['Saved Text'] == original['interpretations'][0]['text']
+    assert linked[0]['result_uid'] == 'original:7'
+    assert {r['Link Status'] for r in rows} == {'linked', 'not_recorded', 'unresolved_reference', 'unlinked'}
+    assert next(r for r in rows if r['output_id'] == 'unknown')['Saved Text'] == ''
+    assert bundle['results'][0] == original['results'][0]
+
+
+def test_summary_headers_distinguish_loop_schedule_and_fit(bundle):
+    bundle['results'][0].update(iteration=17, pipeline_number=4, replicate_number=2)
+    target, _ = files.build_file(bundle, 'table')
+    try:
+        row = read_csv(target.read())[0]
+    finally:
+        target.close()
+    assert row['Execution Loop'] == '17'
+    assert row['Pipeline Number'] == '4'
+    assert row['Pipeline Replicate'] == '2'
+    assert row['Model Fit within Result'] == '1'
+    assert row['Analysis Task ID (internal)'] == '8'
+    assert row['Trial Index (internal, zero-based)'] == '0'
+
+
+def test_ml_input_inventory_uses_fitted_columns_not_proposed_or_subset(bundle):
+    r = bundle['results'][0]
+    r['columns'] = ['proposed_only']
+    r['columns_used'] = ['subset_only', 'target']
+    r['evaluation']['features'] = ['B', 'A']
+    fits = r['evaluation']['evaluation']['replicates']
+    fits[0]['ml_input'] = {'raw_columns': ['B', 'A'], 'transformed_features': ['B', 'A_yes', 'A_no']}
+    fits.append({'seed': 43})
+    original = copy.deepcopy(bundle)
+    target, _ = files.build_file(bundle, 'zip')
+    try:
+        with zipfile.ZipFile(target) as z:
+            rows = read_csv(z.read('ml_input_features.csv'))
+            first = [x for x in rows if x['Model Fit within Result'] == '1']
+            assert [x['CSV Column'] for x in first if x['Input Stage']=='raw'] == ['B', 'A']
+            assert [x['Model Input Feature'] for x in first if x['Input Stage']=='transformed'] == ['B','A_yes','A_no']
+            assert all(x['CSV Column']=='' for x in first if x['Input Stage']=='transformed')
+            assert rows[-1]['Evidence Status']=='Not recorded'
+            assert not any(x['CSV Column'] in ('proposed_only','subset_only','target') for x in rows)
+            assert all(x['result_uid']=='original:7' for x in rows)
+        assert bundle == original
+    finally:
+        target.close()

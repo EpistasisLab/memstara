@@ -36,9 +36,9 @@ try{
   if(held)await new Promise(resolve=>{release=resolve;});
   if(failed)return route.fulfill({status:503,json:{detail:'Archive temporarily unavailable'}}).catch(()=>{});
   assert(!url.pathname.endsWith('linked-export'),'Table CSV must not fetch the full result JSON');
-  const kind=url.searchParams.get('format')??(url.pathname.endsWith('1'.repeat(32))?'table':'zip'),body=nativeFile(kind,large);
+  const kind=url.searchParams.get('format')??(url.pathname.endsWith('1'.repeat(32))?'table':url.pathname.endsWith('3'.repeat(32))?'summaries':'zip'),body=nativeFile(kind,large);
   if(url.pathname.endsWith('prepare-download')){
-   const token=(kind==='table'?'1':'2').repeat(32);
+   const token=(kind==='table'?'1':kind==='summaries'?'3':'2').repeat(32);
    return route.fulfill({status:200,contentType:'application/x-ndjson',body:
     JSON.stringify({type:'progress',message:'Preparing files',progress:{phase:'preparing',completedUnits:1,totalUnits:8}})+'\n'+
     JSON.stringify({type:'ready',kind,download_url:'/api/experiments/prepared-file/'+token,bytes:body.length,results:2,executions:2,warnings:0})+'\n'}).catch(()=>{});
@@ -50,7 +50,7 @@ try{
  await page.goto(`${process.env.TEST_BASE_URL??'http://127.0.0.1:4177'}/tests/hypothesis-metrics.fixture.html`);
  await page.evaluate(rows=>window.deliverMetricResults(rows),results);
  await page.getByRole('button',{name:/Compare hypothesis results/}).click();
- for(const label of ['Download table CSV','Download complete evidence CSV','Download linked results ZIP']){
+ for(const label of ['ML Performance (CSV)','Interpretation and Explanation Summaries','All Data (ZIP)']){
   const event=page.waitForEvent('download');await page.getByRole('button',{name:label,exact:true}).click();
   const download=await event,stream=await download.createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);
   const data=Buffer.concat(chunks);
@@ -61,15 +61,16 @@ try{
    assert(files['results.csv'].includes('[""i1"",""i2""]'));
    assert(files['complete_evidence.csv'].includes('"before"'));assert(files['complete_evidence.csv'].includes('"after"'));
    assert.deepEqual(JSON.parse(files['complete_evidence.json']),bundle.executions);
-  }else{assert(data.toString().includes('interpretation_output_ids'));assert(!data.toString().includes('Original 한글'));}
+  }else if(label==='Interpretation and Explanation Summaries'){assert(data.toString().includes('Original 한글'));assert(data.toString().includes('Saved Text'));assert(data.toString().includes('not_recorded'));}
+  else{assert(data.toString().includes('interpretation_output_ids'));assert(!data.toString().includes('Original 한글'));}
   await expect(page.getByRole('status').filter({hasText:'2 saved results from 2 execution(s)'})).toHaveCount(1);
  }
  assert.equal(requests[0].searchParams.get('format'),'table');
- assert.equal(requests[2].searchParams.get('format'),'complete');
- assert.equal(requests[3].searchParams.get('format'),'zip');
+ assert.equal(requests[2].searchParams.get('format'),'summaries');
+ assert.equal(requests[4].searchParams.get('format'),'zip');
  assert(requests.filter(url=>!url.pathname.includes('/prepared-file/')).every(url=>url.searchParams.get('run_tags')==='continued-experiment'));
  failed=true;let downloads=0;page.on('download',()=>downloads++);
- await page.getByRole('button',{name:'Download linked results ZIP',exact:true}).click();
+ await page.getByRole('button',{name:'All Data (ZIP)',exact:true}).click();
  await expect(page.getByRole('alert')).toContainText('Archive temporarily unavailable');assert.equal(downloads,0);
  failed=false;held=true;
  // Exercise the rendered worker progress contract with deterministic byte counts.
@@ -77,7 +78,7 @@ try{
   const NativeWorker=window.Worker;
   window.Worker=class extends NativeWorker{constructor(...args){super(...args);window.activeExportWorker=this;}};
  });
- await page.getByRole('button',{name:'Download linked results ZIP',exact:true}).click();
+ await page.getByRole('button',{name:'All Data (ZIP)',exact:true}).click();
  await expect(page.getByRole('button',{name:'Cancel export',exact:true})).toBeVisible();
  await expect.poll(()=>release!==null).toBe(true);
  const progress=page.getByRole('progressbar',{name:'Export preparation progress'});
@@ -93,9 +94,8 @@ try{
  await expect(page.getByRole('progressbar',{name:'Export download progress'})).toHaveAttribute('value','50');
  await expect(page.getByText('512.0 KiB / 1.0 MiB · 50%',{exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Downloading…',exact:true})).toBeDisabled();
- await page.getByRole('button',{name:/Compare performance by hypothesis skill/}).click();
- await page.getByLabel('Performance metric').selectOption('f1');
- await expect(page.getByLabel('Performance metric')).toHaveValue('f1');
+ await expect(page.getByText('What do the downloads and columns mean?',{exact:true})).toHaveCount(0);
+ await expect(page.getByText(/Mapping similarity is the embedding/)).toHaveCount(0);
  await page.getByRole('button',{name:'Cancel export',exact:true}).click();
  await expect(page.getByRole('status').filter({hasText:'Export cancelled.'})).toHaveCount(1);
  await expect(page.getByRole('progressbar')).toHaveCount(0);
@@ -106,7 +106,7 @@ try{
   window.exportHeartbeatTimer=setInterval(()=>{const now=performance.now(),state=window.exportHeartbeat;state.ticks++;state.maxGap=Math.max(state.maxGap,now-state.last);state.last=now;},10);
  });
  const event=page.waitForEvent('download',{timeout:120000});
- await page.getByRole('button',{name:'Download linked results ZIP',exact:true}).click();
+ await page.getByRole('button',{name:'All Data (ZIP)',exact:true}).click();
  const download=await event;
  const heartbeat=await page.evaluate(()=>{clearInterval(window.exportHeartbeatTimer);return window.exportHeartbeat;});
  assert(heartbeat.ticks>10);assert(heartbeat.maxGap<1000,JSON.stringify(heartbeat));

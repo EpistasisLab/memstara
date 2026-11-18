@@ -218,7 +218,7 @@ def test_web_configuration_freezes_both_skill_requests(experiment, monkeypatch, 
     monkeypatch.setattr(catalog, 'resolve', lambda key: {'id': key, 'title': key, 'hash': key,
                         'stage': 'data' if key in allocation.SKILLS else key})
     monkeypatch.setattr('memstara.pipeline.snapshot.load_prompt',
-                        lambda role, book: {'system_prompt': book, 'goal': role})
+                        lambda role, book='': {'system_prompt': book or role, 'goal': role})
     for role in ('QUESTION', 'HYPOTHESIS', 'DATA', 'ML', 'INTERPRETATION', 'EXPLANATION'):
         monkeypatch.setenv(f'MEMSTARA_{role}_PROVIDER', 'openai')
         monkeypatch.setenv(f'MEMSTARA_{role}_MODEL', 'test')

@@ -1,3 +1,5 @@
+import {mlInputCsv} from './mlInputCsv.ts';
+import {publicEvidence} from './publicEvidence.ts';
 import {hypothesisSummaryRows,hypothesisSummaryCsv} from './hypothesisSummary.ts';
 import {evidenceCollectionToCsv} from './evidenceCsv.ts';
 
@@ -70,11 +72,13 @@ export async function readLinkedExport(tags:string[],includeEvidence=false,signa
 }
 
 export function linkedResultsCsv(bundle:LinkedExport):string {
+ bundle=publicEvidence(bundle);
  validateLinkedExport(bundle);
  return hypothesisSummaryCsv(hypothesisSummaryRows(bundle.results));
 }
 
 export function linkedCompleteCsv(bundle:LinkedExport):string {
+ bundle=publicEvidence(bundle);
  validateLinkedExport(bundle);
  if(!bundle.executions.length)throw Error('Complete evidence was not requested.');
  return evidenceCollectionToCsv(bundle.executions);
@@ -86,10 +90,12 @@ export function linkedExportFiles(bundle:LinkedExport):Record<string,string>{
 
 /** Encode one file at a time instead of keeping every JSON/CSV string alive. */
 export function* linkedExportEntries(bundle:LinkedExport):Generator<[string,string]>{
+ bundle=publicEvidence(bundle);
  validateLinkedExport(bundle);
  const json=(v:unknown)=>JSON.stringify(v,null,2)+'\n';
  const unresolved=bundle.explanations.filter(d=>!d.result_uids.length).length;
  yield ['results.csv',linkedResultsCsv(bundle)];
+ yield ['ml_input_features.csv',mlInputCsv(bundle.results)];
  yield ['results.json',json(bundle.results)];
  yield ['interpretations.json',json(bundle.interpretations)];
  yield ['explanations.json',json(bundle.explanations)];
@@ -101,16 +107,17 @@ export function* linkedExportEntries(bundle:LinkedExport):Generator<[string,stri
  yield ['manifest.json',json({schema_version:bundle.schema_version,generated_at:bundle.generated_at,
    requested_run_tags:bundle.requested_run_tags,run_tags:bundle.run_tags,
    counts:{results:bundle.results.length,interpretations:bundle.interpretations.length,explanations:bundle.explanations.length,unlinked_explanations:unresolved,generation_audits:bundle.generation_audits?.length??0},
-   relationships:{result_key:'result_uid',output_key:'output_id',interpretation_foreign_keys:'interpretation_output_ids',explanation_foreign_keys:'explanation_output_ids',generation_foreign_key:'generation_audit_id',generation_file:'generation_audits.json',generation_key:'audit_id'},
+   relationships:{ml_input_file:'ml_input_features.csv',ml_input_key:'result_uid',result_key:'result_uid',output_key:'output_id',interpretation_foreign_keys:'interpretation_output_ids',explanation_foreign_keys:'explanation_output_ids',generation_foreign_key:'generation_audit_id',generation_file:'generation_audits.json',generation_key:'audit_id'},
    warnings:bundle.warnings})];
  yield ['README.txt',`Linked experiment results and agent outputs\n\nSchema: ${bundle.schema_version}\nExported: ${bundle.generated_at}\n\n`+
+   'ml_input_features.csv lists saved raw ML columns and transformed estimator features per fit; missing historical records are Not recorded, never inferred from proposed predictors. No patient values are included.\n'+
    'Each results.csv row is an evaluation replicate. result_uid identifies its saved result across those rows.\n'+
    'interpretation_output_ids and explanation_output_ids are JSON arrays of foreign keys, not document text.\n'+
    'Resolve each ID against output_id in interpretations.json or explanations.json. The output result_uids list provides the reverse relationship.\n'+
    'Resolve generation_audit_id against audit_id in generation_audits.json for recorded inputs, tool actions and declared predictor rationales. Missing historical evidence is explicit; no internal reasoning or semantic validation is claimed.\n'+
    'Outputs attach to saved results, not automatically to one fitted model or split. Multiple evaluation rows may share the same result and output IDs.\n'+
    'All IDs include the original execution identity; output IDs also identify the saved content revision. Unchanged documents keep the same IDs on later downloads.\n'+
-   'Narratives are exported verbatim in JSON strings, preserving whitespace, Markdown and Unicode. No new agent call or summary was generated.\n'+
+   'User-facing exports omit developer diagnostics; original evidence remains stored. No new agent call or summary was generated.\n'+
    'Missing text has an empty ID list and a not_recorded/partial status. See interpretation_pending for recorded empty or failed branches.\n'+
    'An Explanation may link to several results through recorded result/task IDs. A legacy per-loop output links automatically only when exactly one result exists in that same execution and loop.\n'+
    'Ambiguous or unmatched Explanations remain in explanations.json with no result_uids and a manifest warning. No relationship is guessed from a neighbouring execution.\n'+

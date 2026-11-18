@@ -134,3 +134,35 @@ def test_developer_index_is_paged_and_preserves_source_execution_identity(monkey
     assert [r['iteration'] for r in response['results']] == [1, 2]
     assert response['results'][0]['skill_titles'] == ['skill']
     assert response['review_loading'] == 'on_demand_per_result'
+
+
+def test_saved_semantic_review_is_exposed_without_reinterpreting_it(tmp_path):
+    config, row, context = value(tmp_path)
+    saved = {'version': 'question_semantic_review_v1', 'status': 'reviewed', 'question_id': 12,
+             'concepts': [{'concept': 'Drug member', 'status': 'not_supported',
+                           'reason': 'Only a class was named.', 'evidence': []}],
+             'reviewer_run_id': 'reviewer', 'execution_effect': 'continue_with_recorded_findings'}
+    row['evaluation']['question_semantic_review'] = saved
+    result = audit.assemble(row, config, context)
+    assert result['question_semantic_review'] == saved
+    assert result['submission_review'] is None
+
+
+def test_new_no_knowledge_csv_matcher_is_allowed_only_after_question_generation(tmp_path):
+    config, row, context = value(tmp_path, nk=True)
+    config['selection_search_policy'] = 'cosine_ranked_unique_combinations_v1'
+    # Remove the deliberately contaminated OKF read from the NK fixture.
+    context['calls'][0]['tools'] = [e for e in context['calls'][0]['tools'] if e['tool'] != 'okf_read']
+    call = context['calls'][0]
+    call['stage'] = 'hypothesis'
+    matcher = {'tool': 'match_concept', 'kind': 'matcher', 'sequence': 1,
+               'success': True, 'result': {'concept': 'marker', 'candidates': [
+                   {'feature_name': 'marker', 'similarity_score': -.1, 'rank': 20}]}}
+    call['tools'].insert(0, matcher)
+    result = audit.assemble(row, config, context)
+    assert not any(f['code'] == 'no_knowledge_tool_attempt' for f in result['review']['findings'])
+    assert result['review']['mappings'][0]['matcher_candidates'][0]['candidate']['rank'] == 20
+    assert not any(f.get('tool') == 'match_concept' for f in result['boundary_review']['flags'])
+    call['stage'] = 'question0-1'
+    result = audit.assemble(row, config, context)
+    assert any(f['code'] == 'no_knowledge_tool_attempt' for f in result['review']['findings'])

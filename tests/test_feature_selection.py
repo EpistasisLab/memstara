@@ -193,12 +193,15 @@ def test_internal_random_compatibility_freezes_policy_and_delivers_input(monkeyp
     monkeypatch.setattr(board, 'call_board_tool', AsyncMock(return_value={'questions': []}))
     agent = AsyncMock()
     monkeypatch.setattr(board, 'call_agent', agent)
+    monkeypatch.setattr('memstara.pipeline.core._ensure_agent', AsyncMock(return_value=SimpleNamespace(id='question-agent')))
     asyncio.run(board.questions_for_wave(None, {'hypothesis': 'test-agent'}, {'question': []},
                                         run_tag='test', wave=0, want=1))
     prompt = agent.call_args.args[1]
-    assert 'FEATURE SELECTION INPUT' in prompt and 'required_features' in prompt
+    # Sampling remains frozen, but the new question stage must not see its CSV names.
+    assert 'FEATURE SELECTION INPUT' not in prompt and 'required_features' not in prompt
+    assert 'no access to CSV rows' in prompt
     for column in fs.context(frozen, 0)['required_features']:
-        assert column in prompt
+        assert column not in prompt
 
 
 def test_random_tool_boundary_does_not_disable_guided_mapping():

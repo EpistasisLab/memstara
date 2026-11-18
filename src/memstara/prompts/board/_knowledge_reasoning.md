@@ -1,5 +1,10 @@
 ## Grounded hypotheses and predictor leakage
 
+<!-- Clarify the source of measurement facts without weakening leakage checks. -->
+Use measurement descriptions returned by the semantic matcher and the frozen
+study contract for the checks below. Missing timing or derivation information
+remains unknown; do not infer it from a column name or graph relationship.
+
 Keep three claims separate: (1) the relationship actually retrieved from the permitted
 knowledge source, (2) the proposed association with the fixed outcome, and (3) the
 exact CSV measurement representing the predictor. A graph path need not terminate

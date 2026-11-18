@@ -98,3 +98,25 @@ def test_v1_does_not_silently_adopt_v2():
     assert not same_item(plan)
     plan['continuation_review_policy']=VERSION
     assert same_item(plan)
+
+
+@pytest.mark.asyncio
+async def test_rephrasing_same_unmapped_concepts_pauses_without_skipping(tmp_path):
+    def question(number):
+        return {'question_id': number, 'text': f'Different wording {number}',
+                'question_contract': {'predictor_concepts': ['B', 'A'] if number == 1 else ['A', 'B'],
+                                      'source_ids': ['doc']}}
+    regenerate = AsyncMock(return_value=question(2))
+    answer = AsyncMock(return_value='No supported mapping')
+    async def wait():
+        if (tmp_path/'pause.request').exists():
+            raise asyncio.CancelledError()
+    with pytest.raises(asyncio.CancelledError):
+        await seed(question(1), root=tmp_path, identity={'wave':0, 'trial':0},
+                   present=AsyncMock(return_value=False), answer=answer, regenerate=regenerate,
+                   attempts=None, wait=wait)
+    assert regenerate.await_count == 1 and answer.await_count == 4
+    state = json.loads((tmp_path/'question_mapping_recovery/trial-0.json').read_text())
+    assert state['status'] == 'waiting_for_review'
+    assert state['rejected_ids'] == [1, 2]
+    assert state['last_question']['text'] == 'Different wording 2'

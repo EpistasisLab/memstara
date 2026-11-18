@@ -1,4 +1,4 @@
-export type ExportKind='table'|'complete'|'zip';
+export type ExportKind='table'|'summaries'|'complete'|'zip';
 export type ExportRequest={tags:string[];kind:ExportKind};
 export type PreparedExport={blob:Blob;results:number;executions:number;warnings:number};
 export type ExportProgress={phase:'preparing'|'downloading'|'verifying';receivedBytes?:number;totalBytes?:number;completedUnits?:number;totalUnits?:number};

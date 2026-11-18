@@ -7,9 +7,7 @@ import HypothesisMetricComparison from './HypothesisMetricComparison';
 import type {Observation} from '../lib/confusionMetrics';
 
 const shown = (value: number | null, digits = 3) => value === null ? '—' : value.toFixed(digits);
-// Temporarily hidden at the user's request; retain the comparison for restoration.
-const SHOW_PERFORMANCE_COMPARISON = false;
-const columns: {key: HypothesisSortColumn; label: string}[] = [
+const baseColumns: {key: HypothesisSortColumn; label: string}[] = [
   {key: 'hypothesisSkill', label: 'Hypothesis skill'}, {key: 'pipeline', label: 'Pipeline / run'},
   {key: 'seed', label: 'Seed'}, {key: 'model', label: 'Model'}, {key: 'auroc', label: 'AUROC'},
   {key: 'trueNegative', label: 'TN'}, {key: 'falsePositive', label: 'FP'},
@@ -18,17 +16,20 @@ const columns: {key: HypothesisSortColumn; label: string}[] = [
 const sizeLabel=(bytes:number)=>bytes<1024?`${bytes} B`:bytes<1048576?`${(bytes/1024).toFixed(1)} KiB`:`${(bytes/1048576).toFixed(1)} MiB`;
 const exportDescriptions:Record<ExportKind,string>={
   table:'Summary CSV with one row per evaluation: hypothesis skill, execution and result IDs, seed, model parameters, performance metrics, confusion matrix, hypothesis, and linked Interpretation/Explanation output IDs. Includes continued executions. Best for comparing performance.',
+  summaries:'Saved Interpretation and Explanation text in CSV, linked to each result by output IDs. Includes missing-output status. No new AI summary is generated.',
   complete:'Detailed CSV of registered execution settings, prompts, agent records, results, costs, and artifact metadata. Nested data is stored as JSON inside cells. Includes continued executions and may be very large. Best for auditing recorded evidence.',
-  zip:'ZIP containing the results table CSV, results JSON, complete evidence CSV and JSON, original Interpretation and Explanation text in separate JSON files, a link manifest, and a README. Output IDs connect each result to its agent outputs. Includes continued executions. Best for analyzing results alongside agent explanations.',
+  zip:'ZIP containing the results table CSV, ml_input_features.csv (recorded raw and transformed ML input names per model fit; no patient values), results JSON, complete evidence CSV and JSON, original Interpretation and Explanation text in separate JSON files, a link manifest, and a README. Output IDs connect each result to its agent outputs. Includes continued executions. Best for analyzing results alongside agent explanations.',
 };
 
 export default function HypothesisResultsTable({results, runTag, plannedSkills, skillTitles, onOpenResult}:{results:readonly unknown[];runTag?:string|null;plannedSkills?:readonly string[];skillTitles?:Record<string,string>;onOpenResult?:(observation:Observation)=>void}) {
   const rows = useMemo(() => hypothesisSummaryRows(results), [results]);
+  const [metric,setMetric]=useState<'auroc'|'balancedAccuracy'>('auroc');
+  const columns=baseColumns.map(c=>c.key==='auroc'?{key:metric,label:metric==='auroc'?'AUROC':'BA'}:c);
   const [sort, setSort] = useState<HypothesisTableSort | null>(null);
   const sortedRows = useMemo(() => sortHypothesisSummaryRows(rows, sort), [rows, sort]);
   const [expanded,setExpanded]=useState(false);
   const panelId=useId();
-  const [exportBusy,setExportBusy]=useState<'table'|'complete'|'zip'|null>(null),[exportError,setExportError]=useState('');
+  const [exportBusy,setExportBusy]=useState<ExportKind|null>(null),[exportError,setExportError]=useState('');
   const [exportNotice,setExportNotice]=useState('');
   const [exportProgress,setExportProgress]=useState('');
   const [exportTransfer,setExportTransfer]=useState<ExportProgress>({phase:'preparing'});
@@ -59,7 +60,7 @@ export default function HypothesisResultsTable({results, runTag, plannedSkills, 
       const prefix=runTag||'pipeline-results';
       if(kind==='zip')save(prepared.blob,`${prefix}-linked-results.zip`);
       else save(prepared.blob,
-        `${prefix}-${kind==='table'?'hypothesis-skill-table':'complete-evidence'}.csv`);
+        `${prefix}-${kind==='table'?'ml-performance':kind==='summaries'?'interpretation-explanation-summaries':'complete-evidence'}.csv`);
       setExportNotice(`${prepared.results} saved results from ${prepared.executions} execution(s) exported.`+
         (prepared.warnings?` ${prepared.warnings} evidence warning(s); see the linked ZIP manifest.`:''));
     }catch(error){
@@ -88,8 +89,15 @@ export default function HypothesisResultsTable({results, runTag, plannedSkills, 
     {expanded && <>
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-paper-line p-3">
       <div><h3 className="font-semibold">Hypothesis comparison</h3><p className="text-xs text-ink-soft">Each row is one evaluation. Click a column heading to sort. Missing values appear last.</p></div>
-      <div className="flex flex-wrap gap-2">{(['table','complete','zip'] as const).map(kind=><button key={kind} type="button" title={exportDescriptions[kind]} aria-description={exportDescriptions[kind]} disabled={!!exportBusy||!tags.length} onClick={()=>void download(kind)} className="flex items-center gap-2 rounded border border-paper-line px-3 py-2 text-sm font-semibold disabled:opacity-50"><Download size={15}/>{exportBusy===kind?(exportTransfer.phase==='downloading'?'Downloading…':exportTransfer.phase==='verifying'?'Checking file…':'Preparing export…'):kind==='table'?'Download table CSV':kind==='complete'?'Download complete evidence CSV':'Download linked results ZIP'}</button>)}</div>
+      <div className="flex flex-wrap gap-2">{(['table','summaries','zip'] as const).map(kind=><button key={kind} type="button" title={exportDescriptions[kind]} aria-description={exportDescriptions[kind]} disabled={!!exportBusy||!tags.length} onClick={()=>void download(kind)} className="flex items-center gap-2 rounded border border-paper-line px-3 py-2 text-sm font-semibold disabled:opacity-50"><Download size={15}/>{exportBusy===kind?(exportTransfer.phase==='downloading'?'Downloading…':exportTransfer.phase==='verifying'?'Checking file…':'Preparing export…'):kind==='table'?'ML Performance (CSV)':kind==='summaries'?'Interpretation and Explanation Summaries':'All Data (ZIP)'}</button>)}</div>
     </header>
+    <label className="flex flex-wrap items-center gap-2 p-3 text-sm">Test performance
+      <select aria-label="Table performance metric" value={metric} onChange={e=>{
+        const next=e.target.value as 'auroc'|'balancedAccuracy';setMetric(next);
+        setSort(previous=>previous && (previous.column==='auroc'||previous.column==='balancedAccuracy')?{...previous,column:next}:previous);
+      }}><option value="auroc">AUROC</option><option value="balancedAccuracy">Balanced accuracy (BA)</option></select>
+      <span>{metric==='balancedAccuracy'?'BA uses the saved Test confusion matrix at its recorded threshold. Undefined values appear as —.':'AUROC measures ranking across thresholds.'}</span>
+    </label>
     {exportBusy&&<div className="hypothesis-export-progress">
       <div className="hypothesis-export-meter">
         <strong role="status">{exportProgress}</strong>
@@ -113,13 +121,12 @@ export default function HypothesisResultsTable({results, runTag, plannedSkills, 
       </th>;
     })}</tr></thead>
       <tbody>{sortedRows.map((row,index)=><tr key={`${row.runTag}:${row.resultId}:${row.evaluationReplicate}:${index}`} className="border-t border-paper-line">
-        <td title={row.hypothesisSkill}>{row.hypothesisSkill.replaceAll('-',' ')}</td><td title={row.pipeline}><span className="hypothesis-run-label">{row.pipeline}</span></td>
-        <td className="p-2 tabular-nums">{row.seed??'—'}</td><td className="hypothesis-model">{row.model||'—'}</td><td className="hypothesis-auroc tabular-nums">{shown(row.auroc)}</td>
+        <td title={row.hypothesisSkill}>{row.hypothesisSkill.replaceAll('-',' ')}</td><td title={row.pipeline}><span className="hypothesis-run-label">{row.pipeline}</span><small>Pipeline {row.pipelineNumber??'—'} · Replicate {row.replicateNumber??row.scheduledReplicate??'—'} · Result {row.resultId??'—'}</small></td>
+        <td className="p-2 tabular-nums">{row.seed??'—'}</td><td className="hypothesis-model">{row.model||'—'}</td><td className="hypothesis-auroc tabular-nums">{shown(row[metric])}</td>
         <td className="p-2 tabular-nums">{row.trueNegative??'—'}</td><td className="p-2 tabular-nums">{row.falsePositive??'—'}</td>
         <td className="p-2 tabular-nums">{row.falseNegative??'—'}</td><td className="p-2 tabular-nums">{row.truePositive??'—'}</td>
       </tr>)}</tbody></table></div>
-    <p className="hypothesis-comparison-footnote">— means not recorded. CSV preserves full identifiers and numerical precision. Result rows link to Interpretation and Explanation by output ID arrays. Download the linked ZIP for original agent text in separate JSON files, including continued executions.</p>
     </>}
     </div>
-  </section>{SHOW_PERFORMANCE_COMPARISON && <HypothesisMetricComparison results={results} runTag={runTag} plannedSkills={plannedSkills} skillTitles={skillTitles} onOpenResult={onOpenResult}/>}</>;
+  </section><HypothesisMetricComparison results={results} runTag={runTag} plannedSkills={plannedSkills} skillTitles={skillTitles} onOpenResult={onOpenResult}/></>;
 }

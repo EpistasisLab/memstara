@@ -34,6 +34,10 @@ async def seed(question, *, root, identity, present, answer, regenerate, wait=No
             record(root, identity, "task_verified", attempt=state["attempt"])
             atomic_json(path, {**state, "status": "ready"})
             return state["question"] or state["last_question"]
+        if attempts is None:
+            from memstara.pipeline.repair_pause import review_if_due
+            await review_if_due(root, identity, state, path, kind='mapping_candidates',
+                                count=state['attempt'], wait=wait)
         if attempts is not None and state["attempt"] >= attempts:
             atomic_json(path, {**state, "status": "needs_review"})
             record(root, identity, "mapping_budget_exhausted", attempt=state["attempt"],
@@ -60,7 +64,7 @@ async def seed(question, *, root, identity, present, answer, regenerate, wait=No
                    rejected_ids=state["rejected_ids"], feedback=state.get("reason", ""))
             from memstara.pipeline.repair_state import attempt_context
             from uuid import uuid4
-            token = attempt_context.set(uuid4().hex if attempts is None else "")
+            token = attempt_context.set(uuid4().hex)
             try:
                 candidate = await regenerate(state["rejected_ids"], state.get("reason", ""))
             except BaseException as exc:
@@ -92,7 +96,7 @@ async def seed(question, *, root, identity, present, answer, regenerate, wait=No
                              attempt=state["attempt"], invocation_attempt=attempt)
             try:
                 from memstara.pipeline.repair_state import attempt_context
-                token = attempt_context.set(started if attempts is None else "")
+                token = attempt_context.set(started)
                 try:
                     response = await answer(state["question"], attempt)
                 finally:
@@ -112,20 +116,36 @@ async def seed(question, *, root, identity, present, answer, regenerate, wait=No
             return state["question"]
         state["rejected_ids"].append(state["question"]["question_id"])
         state["reason"] = {"question": state["question"], "failure": reason, "agent_response": str(response)[-6000:]}
+        from memstara.pipeline.mapping_feedback import latest
+        rejection = latest(root, identity, identity['trial'], state['question']['question_id'])
+        if rejection is not None:
+            state['reason']['submission_rejection'] = rejection
         record(root, identity, "task_not_saved", attempt=state["attempt"], reason=state["reason"])
         state["last_question"] = state["question"]
         state["question"] = None
         atomic_json(path, {**state, "status": "regenerating"})
         if attempts is None:
             from memstara.pipeline.repair_state import observe
-            contract = state["last_question"].get("question_contract") or {}
-            await observe(root, identity, state, path, {
-                "failure": reason,
-                "question": state["last_question"].get("text"),
-                "concepts": contract.get("predictor_concepts"),
-                "columns": [m.get("column") for m in contract.get("proposed_mapping", [])],
-                "sources": contract.get("source_ids"),
-            }, wait=wait)
+            await observe(root, identity, state, path,
+                          obstacle_basis(state['last_question'], reason, rejection), wait=wait)
+
+
+def obstacle_basis(question, failure, rejection=None):
+    """A paraphrase or reordered concept list is not a changed mapping strategy.
+
+    Keep original questions in the journal; only the repeat comparison is normalized.
+    Legacy questions without contracts retain their text-based comparison.
+    """
+    contract = question.get('question_contract') or {}
+    concepts = contract.get('predictor_concepts')
+    return {
+        'failure': failure,
+        'question': None if concepts else question.get('text'),
+        'concepts': sorted(set(concepts)) if concepts else None,
+        'columns': sorted({m['column'] for m in contract.get('proposed_mapping', []) if m.get('column')}),
+        'sources': sorted(set(contract.get('source_ids') or [])),
+        'submission_rejection': rejection,
+    }
 
 
 def require_analysis(tasks, expected_trials, root, loop):

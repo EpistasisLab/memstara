@@ -80,7 +80,7 @@
 .cs-column h4 { min-height:42px; }
 .cs-skill { height:220px; }
 .cs-skill strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
-.cs-skill-dialog .floor-detail-dialog-body { overflow-x:hidden; }
+.cs-skill-dialog .floor-detail-dialog-body { min-width:0; overflow-x:auto; }
 @container combination-studio (max-width:360px) {
  .cs-budget { gap:8px; padding:12px; }
  .cs-budget strong { font-size:20px; }

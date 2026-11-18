@@ -31,6 +31,9 @@ HIDDEN_PLAYBOOKS = frozenset(
         "ml_default_logistic_regression",
         "random_features",
         "heart-failure-all",
+        "hiv-okf-whole-graph-v3",
+        "addiction-sdoh",
+        "hiv-psychiatric-or-substance-use",
         "interpreter_actionability",
         "interpreter_attribution",
         "interpreter_clinical",
@@ -56,8 +59,6 @@ HIDDEN_PLAYBOOKS = HIDDEN_PLAYBOOKS | DISABLED_EXPLANATION_SKILLS
 DISABLED_HYPOTHESIS_SKILLS = frozenset(
     {
         "hiv-clinical-frailty",  # Temporarily disabled; retain original and historical records.
-        "addiction-sdoh",
-        "hiv-psychiatric-or-substance-use",  # Use the two separate domain skills instead.
         "hypothesis_research",
         "comorbidity",
         "drug-class-effect",

@@ -36,3 +36,13 @@ test('text sorting handles numbered labels and sorts new rows without changing e
  assert.deepEqual(sortHypothesisSummaryRows([...rows,added],sort).map(r=>r.resultId),[3,2,0,1]);
  assert.deepEqual(sortHypothesisSummaryRows(rows,null),rows);
 });
+
+test('BA uses saved Test counts, preserves undefined classes and sorts independently of AUROC',()=>{
+ const make=(id,auc,cm)=>({result_id:id,auc,evaluation:{evaluation:{replicates:[{auc,performance:{test:{confusion_matrix:cm}}}]}}});
+ const rows=hypothesisSummaryRows([make(1,.9,{tn:0,fp:90,fn:0,tp:10}),make(2,.7,{tn:80,fp:10,fn:2,tp:8}),make(3,.8,{tn:90,fp:0,fn:0,tp:0}),make(4,.8,{tn:-1,fp:2,fn:2,tp:3})]);
+ assert.equal(rows.find(r=>r.resultId===1).balancedAccuracy,.5);
+ assert.equal(rows.find(r=>r.resultId===2).balancedAccuracy,(80/90+8/10)/2);
+ assert.equal(rows.find(r=>r.resultId===3).balancedAccuracy,null);
+ assert.equal(rows.find(r=>r.resultId===4).balancedAccuracy,null);
+ assert.deepEqual(sortHypothesisSummaryRows(rows,{column:'balancedAccuracy',direction:'descending'}).map(r=>r.resultId),[2,1,3,4]);
+});

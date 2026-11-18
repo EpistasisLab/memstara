@@ -1,10 +1,13 @@
+import {publicEvidence} from '../lib/publicEvidence';
 import PathProvenance, {type PathProvenanceRecord} from './PathProvenance';
 import {useEffect, useState} from 'react';
+import QuestionSemanticReview, {type QuestionSemanticReviewRecord} from './QuestionSemanticReview';
 import {GenerationReviewSummary, PredictorReview, SubmissionReview, type SubmissionReviewRecord, type GenerationReviewRecord} from './GenerationReview';
 
 type Mapping = {column?: string; concept?: string; rationale?: string; source_id?: string; source_read_status?: string};
 type Call = {run_id: string; stage: string; coverage: string; tools: {tool: string; kind: string; success: boolean | null; arguments: unknown; result: unknown}[]};
 export type Audit = {
+  selection_search?: {mappings?: import('../types').SelectedMapping[]};
   path_provenance?: PathProvenanceRecord | null;
   path_disclosures?: unknown;
   schema_version: string; audit_id: string; run_tag: string; result_id: number; task_id?: number;
@@ -14,6 +17,7 @@ export type Audit = {
   boundary_review: {status: string; flags: {code: string; tool?: string}[]};
   review?: GenerationReviewRecord;
   submission_review?: SubmissionReviewRecord | null;
+  question_semantic_review?: QuestionSemanticReviewRecord | null;
 };
 
 export default function HypothesisGenerationAudit({resultId, runTag}: {resultId: number; runTag: string}) {
@@ -33,7 +37,7 @@ export default function HypothesisGenerationAudit({resultId, runTag}: {resultId:
         const value = await response.json() as Audit;
         if (value.schema_version !== 'hypothesis_generation_audit_v1' || value.run_tag !== runTag || value.result_id !== resultId)
           throw Error('The returned evidence does not match this result.');
-        if (active) setAudit(value);
+        if (active) setAudit(publicEvidence(value));
       }).catch(cause => {
         if (active) setError(controller.signal.aborted ? 'Generation evidence did not respond in time. Retry to read the saved records.' : String(cause));
       }).finally(() => clearTimeout(timer));
@@ -73,6 +77,7 @@ export default function HypothesisGenerationAudit({resultId, runTag}: {resultId:
         <GenerationReviewSummary review={audit.review}/>
         <SubmissionReview review={audit.submission_review}/>
         <PathProvenance record={audit.path_provenance} disclosures={audit.path_disclosures}/>
+        <QuestionSemanticReview review={audit.question_semantic_review}/>
         <h4 className="font-semibold">Predictor selection — agent-declared rationale</h4>
         {!audit.predictor_evidence.length && <p>No predictor mapping rationale was recorded.</p>}
         {audit.predictor_evidence.map((mapping, i) => <section key={i} className="rounded border border-paper-line p-3">

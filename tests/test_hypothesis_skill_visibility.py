@@ -14,7 +14,6 @@ def test_catalog_contains_both_corpus_profiles_and_general_choice(tmp_path, monk
     ids = {i['id'] for i in catalog.catalog() if i['stage'] == 'hypothesis'}
     assert ids == {'addiction-psychiatric', 'addiction-substance-use',
                    'hiv-okf-whole-graph', 'hiv-no-knowledge', 'hiv-medication-treatment-pathways',
-                   'hiv-okf-whole-graph-v3',
                    'heart-failure-cardiovascular', 'heart-failure-metabolic-renal',
                    'heart-failure-lifestyle-social', 'heart-failure-all-categories', 'hypothesis_general'}
     for name in ids:
@@ -24,7 +23,7 @@ def test_catalog_contains_both_corpus_profiles_and_general_choice(tmp_path, monk
 def test_excluded_hiv_files_are_hidden_but_historically_resolvable(tmp_path, monkeypatch):
     monkeypatch.setenv('MEMSTARA_USER_SKILLS_DIR', str(tmp_path))
     visible = {item['id'] for item in catalog.catalog()}
-    for name in ('hiv-psychiatric-or-substance-use', 'addiction-sdoh', 'hiv-clinical-frailty'):
+    for name in ('hiv-psychiatric-or-substance-use', 'addiction-sdoh', 'hiv-clinical-frailty', 'hiv-okf-whole-graph-v3'):
         assert name not in visible
         assert catalog.resolve(name)['content'].strip()
         assert prompts.load_prompt('board/hypothesis', name)['system_prompt']
@@ -53,12 +52,12 @@ def test_disabled_hypothesis_cannot_reach_execution(tmp_path, combination):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_hiv_menu_offers_v3_alongside_existing_approved_skills(tmp_path, monkeypatch):
+def test_hiv_menu_hides_v3_and_keeps_existing_approved_skills(tmp_path, monkeypatch):
     from memstara import corpus_skills, research_inputs
     monkeypatch.setenv('MEMSTARA_USER_SKILLS_DIR', str(tmp_path))
     monkeypatch.setattr(research_inputs, 'visible_inputs', lambda: [])
     expected = ['addiction-psychiatric', 'addiction-substance-use', 'hiv-okf-whole-graph',
-                'hiv-no-knowledge', 'hiv-medication-treatment-pathways', 'hiv-okf-whole-graph-v3']
+                'hiv-no-knowledge', 'hiv-medication-treatment-pathways']
     offered = corpus_skills.menu_bindings()['profiles']['hiv']['hypothesis']
     assert offered == expected
     visible = {item['id']: item for item in catalog.catalog()}

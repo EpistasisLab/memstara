@@ -53,6 +53,7 @@ def review(audit):
         return finding['id']
 
     nk = audit.get('condition') == 'general_knowledge_only'
+    csv_matcher_allowed = audit.get('selection_search_policy') == 'cosine_ranked_unique_combinations_v1'
     if nk and obj(audit.get('question_contract')).get('source_ids'):
         add('confirmed_issue', 'no_knowledge_question_citation',
             'The final No Knowledge question contract contains knowledge-source citations.',
@@ -63,9 +64,11 @@ def review(audit):
         add('unable_to_verify', 'submission_lineage_unavailable',
             'No matching successful task receipt establishes which reads preceded this result.')
     for event, reference in prior:
-        if nk and event.get('kind') in ('knowledge', 'matcher'):
+        forbidden_matcher = event.get('kind') == 'matcher' and (
+            not csv_matcher_allowed or str(reference.get('stage', '')).startswith('question'))
+        if nk and (event.get('kind') == 'knowledge' or forbidden_matcher):
             add('confirmed_issue', 'no_knowledge_tool_attempt',
-                'An OKF or semantic-matcher invocation was recorded in the No Knowledge loop. '
+                'A tool invocation outside the frozen No Knowledge stage boundary was recorded. '
                 'A denied attempt is not evidence that content was retrieved or used.',
                 evidence={'tool': event.get('tool'), 'reported_success': event.get('success'),
                           'scope': 'shared_loop_call_not_proof_of_use_by_this_result'}, references=[reference])
@@ -112,7 +115,9 @@ def review(audit):
             if event.get('success') is False:
                 continue
             if event.get('kind') == 'matcher':
-                for result in items(obj(event.get('result')).get('results')):
+                payload = obj(event.get('result'))
+                returned = items(payload.get('results')) if 'results' in payload else [payload]
+                for result in returned:
                     for candidate in items(obj(result).get('candidates')):
                         if obj(candidate).get('feature_name') == column:
                             matches.append({'query_concept': obj(result).get('concept'),
@@ -133,7 +138,7 @@ def review(audit):
                                            'source_sha256': obj(doc.get('knowledge_provenance')).get('parsed_source_sha256')}
                                           for doc, ref in reads],
                          'matcher_candidates': matches, 'csv_catalog_reads': catalog,
-                         'matcher_status': 'not_permitted_in_no_knowledge' if nk else
+                         'matcher_status': 'not_permitted_in_no_knowledge' if nk and not csv_matcher_allowed else
                                            'candidate_recorded' if matches else 'no_exact_candidate_link_recorded',
                          'finding_ids': [f['id'] for f in findings[first:]],
                          'semantic_support': 'not_assessed'})

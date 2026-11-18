@@ -66,6 +66,12 @@ def question_submission_instructions(tools):
     Apply at the request boundary, including resumed executions with frozen
     prompts. Do not expose this tool to stages that do not have it.
     """
+    from memstara.evaluation import active_plan
+    from memstara.pipeline.question_isolation import enabled as blind_enabled
+    proposal_fields = (
+        "rationale, source_ids and okf_tags" if blind_enabled(active_plan())
+        else "rationale, proposed_mapping, source_ids and okf_tags"
+    )
     for tool in tools:
         function = tool.get("function", {})
         name = function.get("name", "")
@@ -77,15 +83,57 @@ def question_submission_instructions(tools):
         return (
             f"Submission format for {name}: the outer tool arguments MUST contain the key "
             "questions, whose value is an array of proposal objects. Put predictor_concepts, "
-            "rationale, proposed_mapping, source_ids and okf_tags INSIDE each proposal in "
+            f"{proposal_fields} INSIDE each proposal in "
             "questions, never beside questions in the outer arguments. Only origin_run, "
             "origin_wave and writer belong beside questions when needed by the declared schema. "
             "Submit the requested number of concrete proposals; never substitute an empty list "
             "or invented evidence to satisfy the schema. Keep each rationale concise, preserve "
             "required evidence and limitations, and finish the complete tool arguments before "
             "adding optional commentary. Do not repeat an already accepted submission."
+            " Call the submission tool in a separate turn from final_answer. "
+            "Wait for its actual result before claiming that the question was saved."
         )
     return ""
+
+
+def defer_question_termination(result, tools, context):
+    """Let Motoro execute requested tools before accepting a simultaneous finish.
+
+    Motoro's ReasonAct gives its terminator priority over every other call.
+    Preserve the validated calls/arguments and provider record, but defer only
+    the synthetic terminator. The next turn sees real tool receipts and can
+    finish or repair a rejected submission. No tool is executed here.
+    """
+    if not context or not context[2].startswith("question") or context[2].startswith("question-review-"):
+        return result
+    from motoro.engine.patterns.prompts.reason_act import build_final_answer_tool
+
+    functions = {t.get("function", {}).get("name"): t.get("function", {}) for t in tools}
+    if not any(name and name.rsplit(".", 1)[-1] == "propose_questions" for name in functions):
+        return result
+    terminators = {name for name, function in functions.items()
+                   if name and name.startswith("final_answer")
+                   and function == build_final_answer_tool(name)["function"]}
+    calls = getattr(result, "tool_calls", [])
+    deferred = [c for c in calls if c.name in terminators]
+    retained = [c for c in calls if c.name not in terminators]
+    if not deferred or not retained or any(c.name not in functions for c in retained):
+        return result
+    from memstara.pipeline.continuation_review import record
+    from memstara.pipeline.diagnostics import call_loop
+
+    loop = call_loop.get()
+    identity = {"run_id": context[1], "loop": loop, "stage": context[2]}
+    if isinstance(loop, int) and loop > 0:
+        identity["wave"] = loop - 1
+    record(context[0], identity,
+           "question_final_answer_deferred", decision="execute_requested_tools_before_completion",
+           retained_call_ids=[c.id for c in retained], deferred_call_ids=[c.id for c in deferred],
+           tools=[c.name for c in retained],
+           notice="Dispatch decision only; question persistence requires a tool receipt and bank read-back")
+    adjusted = copy.copy(result)
+    adjusted.tool_calls = retained
+    return adjusted
 
 
 def record_repair_recovery(context, files, attempt):
@@ -516,7 +564,7 @@ class PipelineLLMService(SingleAttemptLLMService):
             reason = getattr(getattr(result, "record", None), "failure_reason", None)
             if not reason:
                 record_repair_recovery(context, pending_repairs, attempt + 1)
-                return result
+                return defer_question_termination(result, tools, context)
             repairable = any(code in reason for code in ("tool_args_schema_invalid", "tool_args_parse_error"))
             pending_repairs.add("tool_argument_repairs.jsonl")
             context = call_context.get()

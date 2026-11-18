@@ -32,6 +32,11 @@ TOOLS = frozenset(
         # Opaque, integrity-checked reads within this execution. This tool is
         # added to agents by context_payloads and cannot mutate tasks or files.
         "read_context_payload",
+        # Local, run-scoped reads/receipts. Interrupted tools still require a
+        # durable pause receipt; preview budgets are persisted across restarts.
+        "okf_browse",
+        "lookup_predictor_catalog",
+        "review_candidate",
     }
 )
 
@@ -59,7 +64,8 @@ def metadata(root, args, kwargs, phase):
         "run_tag": config.get("run_tag"),
     }
     record["safe"] = bool(
-        re.fullmatch(r"(question[\d-]*|hypothesis\d*|data#?\d*|ml#?\d*|interpret(?:er)?#?\d*|report)", stage)
+        re.fullmatch(r"(question[\d-]*|question-review-\d+|hypothesis\d*|data#?\d*|ml#?\d*|interpret(?:er)?#?\d*|report)", stage)
+        and (not stage.startswith("question-review-") or not tools)
         and set(tools) <= TOOLS
         and record["config_hash"]
         and record["run_tag"]

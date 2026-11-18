@@ -211,3 +211,21 @@ def test_schema_without_classifications_allows_unfiltered_search(bundle):
         result = await okf.mcp.call_tool('okf_search', {'queries': 'Synthetic'})
         assert 'searched' in str(result)
     asyncio.run(check())
+
+
+def test_source_first_browse_is_paged_and_has_no_concept_query(bundle, monkeypatch):
+    from memstara.pipeline.okf_concept_origin import VERSION, validate
+    config=bundle/'config.json'
+    plan={'run_tag':'run','question_concept_origin_policy':VERSION}
+    config.write_text(json.dumps(plan));monkeypatch.setenv('MEMSTARA_RUN_CONFIG',str(config))
+    result=json.loads(okf.okf_browse(0))
+    assert [d['id'] for d in result['documents']]==['alpha/deep/one','beta/two']
+    assert result['ordering']=='source_id_not_relevance'
+    item={'origin_wave':0,'predictor_concepts':['Synthetic'],'source_ids':['alpha/deep/one'],
+          'concept_origins':[{'concept':'Synthetic','packet_id':result['packet_id'],'source_id':'alpha/deep/one','evidence_quote':'Synthetic only.'}]}
+    assert validate(item,plan)[0]['source_text_sha256']
+    assert json.loads(okf.okf_browse(0,domain='invented concept'))['error']
+    assert json.loads(okf.okf_browse(0,offset=2))['documents']==[]
+    assert json.loads(okf.okf_browse(0,text_offset=3))['documents'][0]['text_offset']==3
+    plan['no_knowledge_condition']=True;config.write_text(json.dumps(plan))
+    assert 'error' in json.loads(okf.okf_browse(0))

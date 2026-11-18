@@ -221,7 +221,22 @@ def evaluate(plan, config, trial, mapping, text, path_uses=None):
                     sources[source] = doc
             except (OSError, ValueError):
                 pass
-    return assess(mapping, sources, no_knowledge=nk, path_uses=path_uses, text=text)
+    result = assess(mapping, sources, no_knowledge=nk, path_uses=path_uses, text=text)
+    from memstara.pipeline.continuation_review import record_and_proceed
+    if record_and_proceed(plan):
+        from memstara.pipeline.feature_selection import validate
+        columns = list(dict.fromkeys(m.get("column") for m in mapping or [] if isinstance(m, dict)))
+        try:
+            selection = validate(columns, plan, trial)
+        except (ValueError, TypeError):
+            selection = None  # Structural rejection is owned by create_task, not this advisory preview.
+        exception = (selection or {}).get("requirement_exception")
+        if exception:
+            result["findings"].append({**exception, "column": None})
+            result["counts"]["confirmed_issue"] += 1
+            result["requirement_exceptions"] = [exception]
+        result["execution_effect"] = "continue_with_recorded_findings"
+    return result
 
 
 def preview(plan, config, trial, phase, mapping, text, path_uses=None):
@@ -299,7 +314,19 @@ def final_review(plan, config, trial, mapping, text, path_uses=None):
 def instructions(plan, trial, phase):
     if not enabled(plan):
         return ""
-    return (
+    from memstara.pipeline.continuation_review import record_and_proceed
+    operational = (
+        " RECORD-AND-PROCEED: If evidence or semantic equivalence remains unverified, "
+        "state the unresolved issue and your actual selection reason in the rationale; "
+        "use mapping_kind=proxy or unsupported as appropriate. Use an empty source_id "
+        "when no retrieved source supports the predictor; do not invent a citation. "
+        "Submit a computationally valid candidate with those limitations instead of "
+        "refusing or regenerating solely to remove evidence-review findings or count exceptions. "
+        "This does not establish compliance with the skill: the deviation remains visible. "
+        "Do not retrieve forbidden sources in No Knowledge or manufacture supporting evidence. "
+        if record_and_proceed(plan) else ""
+    )
+    return operational + (
         f" Before submission, call review_candidate once with phase={phase!r}, trial={trial}, "
         "your draft mapping, text and any path_uses. This is a local structural check, "
         "not outside knowledge or semantic validation. "

@@ -2,7 +2,7 @@ import {readLinkedFile} from './linkedFileDownload.ts';
 import type {ExportProgress,PreparedExport} from './linkedDownload';
 
 /** Preparation reports stages; only a verified ready receipt starts binary transfer. */
-export async function readPreparedExport(tags:string[],kind:'table'|'zip',onProgress?:(message:string,progress?:ExportProgress)=>void,signal?:AbortSignal):Promise<PreparedExport>{
+export async function readPreparedExport(tags:string[],kind:'table'|'summaries'|'zip',onProgress?:(message:string,progress?:ExportProgress)=>void,signal?:AbortSignal):Promise<PreparedExport>{
  const selected=[...new Set(tags.filter(Boolean))];
  if(!selected.length)throw Error('Choose a recorded execution first.');
  const controller=new AbortController();

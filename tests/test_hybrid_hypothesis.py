@@ -118,7 +118,7 @@ def test_prepare_baseline_reuses_receipt_without_another_agent_call(protocol,mon
     assert 'okf_read' not in create.call_args.kwargs['system_prompt']
 
 
-def test_actual_baseline_call_receives_no_graph_metadata_or_retrieval_tools(protocol, monkeypatch):
+def test_historical_dataset_visible_baseline_is_blocked_before_execution(protocol, monkeypatch):
     from memstara.pipeline import board
     plan, _ = protocol
     plan['research_profile'] = {'configuration': {
@@ -139,16 +139,14 @@ def test_actual_baseline_call_receives_no_graph_metadata_or_retrieval_tools(prot
     try:
         tools = [{'server': 'memstara-blackboard', 'tool_name': name}
                  for name in (*hybrid.BASE_TOOLS, 'okf_read', 'read_results', 'read_context_payload')]
-        _, entry = asyncio.run(board._call_agent_uncontrolled('agent', 'Generate the baseline.',
-                               tools=tools, registry=None, stage='question-hybrid-baseline'))
+        with pytest.raises(ValueError, match='dataset-blind questions'):
+            asyncio.run(board._call_agent_uncontrolled('agent', 'Generate the baseline.',
+                        tools=tools, registry=None, stage='question-hybrid-baseline'))
     finally:
         hybrid.BASE_CALL.reset(baseline)
         board._CURRENT_LOOP.reset(token)
-    assert set(entry['allowed_tools']) == hybrid.BASE_TOOLS
-    assert entry['knowledge_condition'] == 'no_okf' and entry['hybrid_phase'] == 'isolated_baseline'
-    assert {t['tool_name'] for t in execute.call_args.kwargs['available_tools']} == hybrid.BASE_TOOLS
-    user_input = create.call_args.kwargs['user_input']
-    assert '/private/okf' not in user_input and 'No OKF corpus is attached' in user_input
+    create.assert_not_called()
+    execute.assert_not_called()
     assert plan['research_profile']['configuration']['knowledge_path'] == '/private/okf'
 
 

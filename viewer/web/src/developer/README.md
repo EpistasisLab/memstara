@@ -211,3 +211,46 @@ step payloads may themselves have been shortened by the original producer; this
 viewer does not recover omitted content. Refresh explicitly to include new records.
 Old continuation segments are selected separately so their IDs are not merged or
 renumbered. No controller restart is needed to deploy this API/web feature.
+
+## Matcher workflow guide
+
+Open `/developer.html?file=src%2Fmemstara%2Fmcp_servers%2Fmatcher.py&view=dependencies#learn-knowledge`.
+The Dependencies view now honors its URL on first load. The matcher guide explains
+concept provenance → MCP arguments → cosine ranking → paged candidate receipts →
+agent selection and task validation. Numbered buttons expose input, processing,
+output and source links; previous/next controls support sequential reading.
+This is curated documentation, not a recorded call trace. The separate import
+neighborhood retains its static-import meaning. The examples distinguish score
+from meaning and page size from selection thresholds. Source navigation never
+calls models or experiment APIs. Use evidence review for actual execution records.
+
+Browser check (serve the built viewer locally first):
+`MEMSTARA_FIXTURE_URL=http://127.0.0.1:4194 node viewer/web/tests/matcher-guide.browser.mjs`
+
+## Start-here system walkthrough
+
+The default `view=overview` is a simplified ten-step guide for one Pipeline /
+Replicate. It does not show the file explorer until the user opens advanced code
+exploration. Play/Pause, Restart, Previous/Next and numbered steps explain inputs,
+processing, outputs, instruction composition, tools and saved artifacts. The
+knowledge-condition switch changes the lesson only; it makes no API requests.
+Question generation is CSV-blind under the documented source-first policy, while
+both knowledge conditions can use the matcher during feature mapping.
+
+Animation is explanatory, never live status or measured timing. Playback stops
+when the tab is hidden, stops at the end and is disabled for reduced-motion users;
+manual navigation remains available. Recovery is explained as policy-dependent,
+not a promise to ignore every error. Actual records remain in evidence review and
+execution replay. Predicted-path disclosure is explicitly identified as planned
+issue #240 work, not a completed feature.
+
+Check with `MEMSTARA_FIXTURE_URL=<local viewer URL> node viewer/web/tests/system-walkthrough.browser.mjs`.
+
+The overview also includes a three-beat animated scene for each stage: receive a
+packet, process it, save and hand it off. The default view uses plain-language
+analogies; prompts/tool contracts are collapsed under Developer details. Each
+scene lists representative real source files and entry points under “Which real
+scripts do this work?”. These source links are an explanatory responsibility map,
+not a claim to enumerate every conditional runtime call or the full dependency
+closure. Actual traces remain separate. Playback uses a nine-second illustrative
+stage interval and never launches the displayed scripts.

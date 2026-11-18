@@ -30,6 +30,7 @@ the one that leaks what is in them.
 from __future__ import annotations
 
 import json
+import os
 
 from mcp.server.fastmcp import FastMCP
 
@@ -39,27 +40,6 @@ quiet_child()
 wait_for_debugger("semantic-matcher")
 
 mcp = FastMCP("semantic-matcher")
-
-
-def _check_feature_type(feature_type: str | None) -> str | None:
-    """An error string if the scope is not a type this catalog has, else None.
-
-    Screened here rather than in `matcher.py`: an unknown type produces an empty
-    candidate list whose note says "nothing was close enough — try rewording",
-    and that advice is wrong. No amount of rewording fixes a typo in the scope.
-    """
-    from memstara.matcher.service import valid_feature_types
-
-    if feature_type is None or feature_type in valid_feature_types():
-        return None
-    return json.dumps(
-        {
-            "error": f"unknown feature_type {feature_type!r}",
-            "valid_feature_types": list(valid_feature_types()),
-            "hint": "omit feature_type to search every type",
-        },
-        ensure_ascii=False,
-    )
 
 
 @mcp.tool()
@@ -93,10 +73,12 @@ def describe_matcher() -> str:
     return json.dumps(
         {
             "status": "ready",
+            "ranking_policy": "cosine_only_no_floor_v1",
+            "feature_type_filtering": False,
             "total_columns": len(matcher.entries),
             "by_type": by_type,
             "valid_feature_types": list(valid_feature_types()),
-            "sim_threshold": matcher.config.matcher.sim_threshold,
+            "sim_threshold": None,
             "top_k": matcher.config.matcher.top_k,
             "embedding_model": f"{matcher.config.embedding.model}@{matcher.config.embedding.revision}",
             "catalog_path": str(config.CATALOG_JSON),
@@ -114,52 +96,93 @@ def describe_matcher() -> str:
     )
 
 
+def _retrieve(concepts, top_k, offset):
+    from memstara.matcher.service import get_matcher
+    from memstara.evaluation import active_plan
+    from memstara.pipeline.selection_search import record_retrieval
+    if (not isinstance(concepts, list) or not 1 <= len(concepts) <= 40
+            or any(not isinstance(c, str) or not c.strip() or len(c) > 1000 for c in concepts)):
+        raise ValueError("Supply 1–40 nonempty concepts, at most 1000 characters each")
+    matcher = get_matcher()
+    size = matcher.config.matcher.top_k if top_k is None else top_k
+    if type(size) is not int or not 1 <= size <= 100 or type(offset) is not int or offset < 0:
+        raise ValueError("Use top_k 1–100 and a nonnegative offset")
+    total = len(matcher.entries)
+    results = matcher.match_many(concepts, top_k=min(offset + size, total) or 1)
+    rows = []
+    for result in results:
+        row = result.to_dict()
+        row["candidates"] = [{**candidate, "rank": offset + i + 1}
+                             for i, candidate in enumerate(row["candidates"][offset:offset + size])]
+        row.update(offset=offset, total_candidates=total,
+                   next_offset=offset + size if offset + size < total else None,
+                   ranking_policy="cosine_only_no_floor_v1")
+        rows.append(row)
+    # Keep CSV responses inline even for the isolated No Knowledge agent, which
+    # cannot use the generic shared-context reader. Shorten pages, never discard
+    # candidates by score: next_offset still exposes every remaining candidate.
+    while len(json.dumps(rows, ensure_ascii=False)) > 10000:
+        largest = max(rows, key=lambda row: len(row["candidates"]))
+        if len(largest["candidates"]) <= 1:
+            raise ValueError("Concept batch is too large for an inline CSV response; use fewer or shorter queries")
+        largest["candidates"].pop()
+        largest["next_offset"] = offset + len(largest["candidates"])
+    plan = active_plan() or {}
+    # Receipt-only metadata: do not expand the agent's tool response or alter ranking.
+    selected_names = {candidate["feature_name"] for row in rows for candidate in row["candidates"]}
+    comparison = {
+        "version": "concept_feature_cosine_v1",
+        "metric": "cosine_similarity",
+        "left_operand": "embedding of the exact matcher concept query",
+        "right_operand": "embedding of the CSV catalog entry match_text",
+        "normalization": "L2-normalized vectors; dot product",
+        "feature_representations": {entry.feature_name: entry.match_text for entry in matcher.entries
+                                    if entry.feature_name in selected_names},
+        "configured_embedding_model": matcher.config.embedding.model,
+        "configured_embedding_revision": matcher.config.embedding.revision,
+        "score_range": [-1, 1],
+        "selection_score_floor": None,
+        "warning_threshold": 0.8,
+        "meaning": "Text-embedding proximity, not prediction performance or clinical validity",
+    }
+    return record_retrieval(os.environ.get("MEMSTARA_RUN_CONFIG", ""), plan, rows, offset, total,
+                            plan.get("dataset_sha256"), comparison=comparison)
+
+
 @mcp.tool()
 def match_concepts(
     concepts: list[str],
     top_k: int | None = None,
     threshold: float | None = None,
     feature_type: str | None = None,
+    offset: int = 0,
 ) -> str:
-    """Map several clinical concepts to cohort columns in one call.
+    """Find CSV candidates for each concept by cosine similarity, with no cutoff.
 
-    Prefer this over `match_concept`: all the concepts are encoded in a single
-    pass, so asking for ten costs about what asking for one costs.
-
-    Medication names require an exact catalog name; similar drugs are not substitutes.
-    Classes, brands and synonyms need an explicit verified mapping. Other concepts
-    return a GROUP of candidates ranked by similarity. The top-ranked one
-    is frequently NOT the column you want — read the whole group and pick by the
-    column's name and clinical meaning.
+    This tool reads CSV catalog metadata only, never OKF or patient values. It is
+    available in both OKF-based and No Knowledge hypothesis-mapping conditions.
+    No code/name bonuses, medication identity filters or categorical expansion.
+    Scores are similarity, not verified meaning or biomedical evidence.
 
     Args:
-        concepts:     the concepts to look up, e.g. ["essential hypertension",
-                      "hemoglobin a1c", "tobacco use"]. Plain clinical English
-                      works best; a code works best inside English, as in
-                      "essential hypertension (I10)".
-        top_k:        candidates per concept (default: the configured 8). Exact and
-                      prefix code matches, and the levels of a categorical family,
-                      are returned in addition to this budget.
-        threshold:    minimum similarity (default: the calibrated floor).
-        feature_type: restrict to "diagnosis" | "medication" | "lab" |
-                      "demographic". Omit to search everything.
+        concepts: 1–40 concepts; batch them in one encoder pass.
+        top_k: Maximum page size, 1–100 (default configured 8). Long responses
+            shorten pages automatically; follow each returned next_offset.
+        offset: Zero-based offset; use returned next_offset for lower-ranked candidates.
+        threshold: Deprecated; ignored. No score threshold excludes a candidate.
+        feature_type: Deprecated; ignored. All eligible catalog types are searched.
 
     Returns:
-        JSON: {"results": [{"concept", "candidates": [{"feature_name",
-        "feature_type", "similarity_score"}], "note"?}, ...]}, in the order asked.
-
-        An empty "candidates" always comes with a "note" saying why. "nothing was
-        close enough" means reword. "a code this cohort does not carry" means
-        rewording will not help — name the concept in clinical English instead.
+        results with concept, candidates (feature_name, feature_type,
+        similarity_score, absolute rank), next_offset and retrieval_id for new
+        executions. Copy retrieval_id and the exact concept used for this search
+        as matcher_query into each selected feature_mapping. Preserve the assigned
+        question concept separately. Candidates are not automatic final selections.
     """
-    bad = _check_feature_type(feature_type)
-    if bad is not None:
-        return bad
-
-    from memstara.matcher.service import get_matcher
-
-    results = get_matcher().match_many(concepts, feature_type=feature_type, top_k=top_k, threshold=threshold)
-    return json.dumps({"results": [r.to_dict() for r in results]}, ensure_ascii=False)
+    try:
+        return json.dumps({"results": _retrieve(concepts, top_k, offset)}, ensure_ascii=False)
+    except ValueError as exc:
+        return json.dumps({"error": str(exc)})
 
 
 @mcp.tool()
@@ -168,20 +191,18 @@ def match_concept(
     top_k: int | None = None,
     threshold: float | None = None,
     feature_type: str | None = None,
+    offset: int = 0,
 ) -> str:
-    """Map one clinical concept to cohort columns. See `match_concepts` for a batch.
+    """Search one CSV concept. Same no-cutoff ranking and pagination as match_concepts.
 
-    Returns a GROUP: {"concept", "candidates": [...], "note"?}. Rank 1 is not the
-    answer — read the group and pick the clinically correct column.
+    Copy retrieval_id and matcher_query into the final mapping. Use next_offset
+    to inspect lower-ranked alternatives. No OKF or patient rows are accessed.
+    Legacy threshold and feature_type are ignored.
     """
-    bad = _check_feature_type(feature_type)
-    if bad is not None:
-        return bad
-
-    from memstara.matcher.service import get_matcher
-
-    result = get_matcher().match(concept, feature_type=feature_type, top_k=top_k, threshold=threshold)
-    return json.dumps(result.to_dict(), ensure_ascii=False)
+    try:
+        return json.dumps(_retrieve([concept], top_k, offset)[0], ensure_ascii=False)
+    except ValueError as exc:
+        return json.dumps({"error": str(exc)})
 
 
 if __name__ == "__main__":

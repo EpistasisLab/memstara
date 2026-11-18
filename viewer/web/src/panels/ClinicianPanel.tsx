@@ -1,3 +1,4 @@
+import {publicEvidence} from '../lib/publicEvidence';
 import {savedReportText} from '../lib/savedReportText';
 import { displayJson } from '../lib/displayText';
 import AucAssessment from '../components/AucAssessment';
@@ -90,7 +91,7 @@ export default function ClinicianPanel() {
   const active=results.find(r=>r.result_id===selected);
   const activeRun=mode==='live'?(active?.run_tag||Object.keys(live.reports).at(-1)):runTag;
   const report=mode==='live'?(activeRun?live.reports[activeRun]:null):snapshot?.report;
-  const reportText=savedReportText(report);
+  const reportText=publicEvidence(savedReportText(report));
   const runs=snapshot?.runs??knownRuns;
   const download=()=>{
     if(!reportText)return;

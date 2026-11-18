@@ -442,12 +442,16 @@ async def run(args, root, *, invoke=invoke_model, persist=None):
     atomic_json(root / "runs.json", calls)
     atomic_json(root / "calls_checkpoint.json", calls)
     write_progress(root, args.waves, "report", completed=True)
+    from memstara.pipeline.feature_audit import generate as generate_feature_audit
+
+    audit_status = await generate_feature_audit(root)
     atomic_json(
         root / "pipeline_status.json",
         {
             "status": "completed",
             "mode": "proposal",
             "report_completed": True,
+            "feature_audit": audit_status,
             "unfinished_task_ids": [],
             "missing_trials": [],
             "empirical_evaluation": state["empirical_evaluation"],

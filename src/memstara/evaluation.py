@@ -488,6 +488,8 @@ def score(
             "false_negative": fn,
             "status": "model operating point; not a validated clinical intervention threshold",
         }
+        from memstara.ml_input_record import fitted_input_record
+
         runs.append(
             {
                 "seed": seed,
@@ -496,6 +498,7 @@ def score(
                 "train_split_id": hashlib.sha256(train.tobytes()).hexdigest(),
                 "prediction_sha256": hashlib.sha256(probability.tobytes()).hexdigest(),
                 "selected_trial": selected_trial,
+                "ml_input": fitted_input_record(X.columns, best),
                 "operating_point": operating_point,
                 "classifier_seed_policy": seed_policy,
                 "requested_random_state": (configuration["parameters"].get("random_state") if configuration else seed),
