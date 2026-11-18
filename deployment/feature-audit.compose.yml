@@ -1,0 +1,26 @@
+# Independent exporter: never recreates the controller or changes active runs.
+name: memstara-feature-audit
+services:
+  exporter:
+    image: memstara-feature-audit:release
+    entrypoint: ["python", "/app/deployment/feature-audit-worker.py"]
+    init: true
+    restart: unless-stopped
+    volumes:
+      - ../outputs:/app/outputs
+      - control-settings:/settings:ro
+    networks: [application]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import time; from pathlib import Path; p=Path('/app/outputs/experiment_feature_audits/worker_status.json'); assert time.time()-p.stat().st_mtime < 600"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+volumes:
+  control-settings:
+    external: true
+    name: memstara-main_control-settings
+networks:
+  application:
+    external: true
+    name: memstara-main_default

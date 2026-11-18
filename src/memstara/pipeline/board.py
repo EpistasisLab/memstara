@@ -2081,6 +2081,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         # It also makes a report for a run that was interrupted or only partly finished,
         # out of whatever had piled up by then.
         if args.report_only:
+            from memstara.pipeline.feature_audit import generate as generate_feature_audit
+
             _CURRENT_LOOP.set(None)
             step("(6)", "wrap up at the end", f"read the finished drawer of '{args.run_tag}' — (4) and (5) are skipped")
             note("call the explanation agent once (the only LLM call of this run)")
@@ -2092,6 +2094,9 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 registry=registry,
                 stage="report",
             )
+            audit_status = await generate_feature_audit(run_dir)
+            if audit_status["status"] != "completed":
+                note("Feature audit unavailable; see feature_audit/status.json. Analysis results are preserved.")
             if not save_report(run_dir, text, report_entry):
                 note("Report failed; see report_status.json and the report trace. Analysis results are preserved.")
                 return 1
@@ -2842,10 +2847,14 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         _CURRENT_TRIAL_RANGE.set(None)
         summary = round_summary(run_dir)
         if not seeded_total and (summary or {}).get("skipped", 0):
+            from memstara.pipeline.feature_audit import generate as generate_feature_audit
+
+            audit_status = await generate_feature_audit(run_dir)
             atomic_json(
                 run_dir / "pipeline_status.json",
                 {
                     "status": "no_findings",
+                    "feature_audit": audit_status,
                     "report_completed": False,
                     "unfinished_task_ids": [],
                     "missing_trials": [],
@@ -2956,6 +2965,11 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         )
         skipped = (summary or {}).get("skipped", 0)
         complete = successful_analyses and not skipped
+        from memstara.pipeline.feature_audit import generate as generate_feature_audit
+
+        audit_status = await generate_feature_audit(run_dir)
+        if audit_status["status"] != "completed":
+            note("Feature audit unavailable; see feature_audit/status.json. Analysis results are preserved.")
         (run_dir / "pipeline_status.json").write_text(
             json.dumps(
                 {
@@ -2966,6 +2980,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                     else "incomplete",
                     "exploration": summary,
                     "report_completed": report_ok,
+                    "feature_audit": audit_status,
                     "unfinished_task_ids": unfinished,
                     "missing_trials": sorted(set(missing_trials)),
                     "final_validation": final_validation,

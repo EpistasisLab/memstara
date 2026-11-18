@@ -55,3 +55,105 @@ Only the selected invocation's payload and selected step detail are read. Step m
 **Show evidence review** opens a paginated result table. Reviews load on request with at most two simultaneous reads per page. Each mapping retains the original execution/result identity, source reads, exact matcher candidates and explicit review reasons. `confirmed_issue` is used for recorded structural mismatches, `review_needed` for issues requiring judgment, and `unable_to_verify` for missing or partial evidence. No finding is not semantic approval. Findings are derived read-only with a version and timestamp and included in audit JSON / linked exports; they do not change the database, halt an experiment or alter saved scientific results.
 
 The viewer-only portion can be deployed using `bash deployment/deploy-output-viewer.sh`. This rebuilds API and web, checks that the control container remains unchanged, and does not run migrations, resets or restart experiment workers. Browser connections may briefly reconnect. It does not deploy new worker-side recording code; that requires the normal backend deployment procedure above.
+
+## Automatic feature-audit CSVs with path attribution (v3)
+
+The v3 exporter writes English column names and generated assessments by default.
+Original concept names, feature identifiers and recorded evidence remain verbatim.
+Existing Korean historical reports are not renamed or rewritten.
+
+Each experiment has two English CSVs covering all its recorded executions.
+
+Open `mapping_details_EN.csv` for the 32-column Experiment 17 layout. Each row
+includes the model-input check, recorded agent assessment, automatic measurement
+review and available source quotations. Drug-specific follow-up is marked
+`Not reviewed` where applicable. The core CSV retains structured path attribution.
+
+```text
+outputs/experiment_feature_audits/<experiment-id>/
+  mapping_details_EN.csv
+  historical_mappings_core_EN.csv
+  mapping_details.json
+  status.json
+```
+
+The immutable experiment ID is the workspace `pipeline_id`, not the individual
+Pipeline number in a combination schedule. `status.json` includes the display
+experiment number/name when available, the complete execution-tag list, row counts
+and hashes for both CSVs. Each table covers every available Pipeline/Replicate row.
+Earlier attempts remain distinguishable by Result ID and detailed run identity;
+they are not silently replaced with the latest attempt.
+
+Every successful execution-level export refreshes the experiment table by scanning
+saved configurations for the exact experiment ID, including explicit retry parents.
+A missing-ID historical parent is included only through an explicit lineage link;
+a parent assigned to another experiment is rejected. Display names never establish
+membership. Publication is serialized with a per-experiment process lock, covering
+collection through writing, so an older execution cannot publish a stale subset.
+CSV replacement is atomic. Missing/ambiguous lineage or malformed evidence produces
+a failure status rather than claiming complete coverage; previous CSV bytes remain
+available and must be checked against the latest status. Executions with no saved
+experiment ID retain only their execution-level export.
+
+Execution-level records remain available for audit. Each execution writes these
+files under its own run directory:
+
+```text
+outputs/runs/<execution>/feature_audit/
+  mapping_details_EN.csv
+  historical_mappings_core_EN.csv
+  mapping_details.json
+  status.json
+```
+
+Each CSV contains all available result-level concept-to-feature mappings for that
+execution. Pipeline, Replicate and Result ID identify rows; this is not a separate
+CSV per pipeline or replicate. Explicit `retry_lineage.json` parents are included
+in the newest execution's CSV, including earlier attempts, without changing the
+parent execution's files. Unrelated executions are never merged by name. Repeating
+export for the same execution atomically replaces its CSV. `status.json` records
+completion/failure, version, row counts and the CSV hash; a stale file alone does
+not prove the latest export succeeded. The normal completion hooks invoke this
+exporter; abrupt termination before those hooks cannot guarantee an artifact.
+No automatic copy is made into `docs/`.
+
+The original ten review columns are retained in English. Six additional columns
+are Path provenance types, Path attribution validation, Path source IDs, Path IDs,
+Path evidence JSON, and Path review notes. ID arrays preserve link order, and the
+JSON column explicitly pairs each source and path with its status and validation.
+Multiple paths stay on the same mapping row rather than multiplying result rows.
+Separate observed and predicted paths appear as `observed; predicted`, whereas
+`mixed` denotes a recorded mixed path. Unknown links remain explicit alongside
+known links. No Knowledge rows use `not_applicable` without graph links.
+
+Only saved `knowledge_provenance.path_reporting` receipts are exported. The exporter
+checks run/trial identity, policy version and evidence digest, then joins the exact
+concept and column to declared links and validated saved paths. Merely retrieving
+a source does not establish feature attribution. Missing historical receipts,
+unresolved links, conflicting annotations and invalid records remain `unknown`;
+the exporter does not consult today's corpus to invent historical attribution.
+These fields describe source-validated declared use, not clinical validity,
+private model reasoning or literature-wide novelty.
+
+The exporter is deployed as an independent service using
+`deployment/feature-audit.compose.yml`. It refreshes experiment-level CSVs from
+saved results, waits 60 seconds after each scan, and repeats. Container restart
+policy is `unless-stopped`. `experiment_feature_audits/worker_status.json` records
+the last completed scan and each experiment's export status. Export completion
+does not mean the experiment has finished: running experiments contain only the
+results already saved. Final results are picked up on a subsequent scan.
+
+This separation preserves active-run recovery: checkpoints verify every Python
+source file, so replacing even the export module in the controller would block
+recovery of an existing run. The running controller and frozen configurations
+remain unchanged. The independent image includes the updated export module and
+uses the existing database and output storage; it does not launch agents or
+training. Experiment 17 and Experiment 18 were successfully exported during
+deployment. Historical files under `docs/` remain unchanged.
+
+Build with `docker build -f deployment/Dockerfile.feature-audit
+-t memstara-feature-audit:release .`, after tagging the deployed controller image
+as `memstara-feature-audit:baseline`. Start with
+`docker compose -f deployment/feature-audit.compose.yml up -d --no-build`.
+The compose file targets this installation's external network and settings volume.
+Stopping this exporter affects CSV refresh only, not experiment execution.
