@@ -78,7 +78,24 @@ def recovered(root):
         return False
 
 
-def rebuild(root):
+def completed_before_board_timeout(root, config):
+    """Recognize a terminal board timeout only when every scheduled loop already finished."""
+    failure = read(root / "pipeline_failure.json")
+    if not (failure.get("code") == "board_read_unavailable" and failure.get("stage") == "board"
+            and failure.get("loop") is None and "TimeoutError" in failure.get("exception_types", [])):
+        return False
+    if config.get("partition_policy") != "two_way_stratified_v1" or config.get("trials") != 1:
+        return False
+    total = (config.get("combination_plan") or {}).get("total_loops")
+    journal = read(root / "iteration_outcomes.json")
+    checkpoint = read(root / "checkpoint.json")
+    return (type(total) is int and total > 0 and checkpoint.get("waves_run") == total
+            and checkpoint.get("seeded_total") == total and checkpoint.get("missing_trials") == []
+            and set(journal) == {str(i) for i in range(1, total + 1)}
+            and all(row.get("outcome") == "completed" for row in journal.values()))
+
+
+def rebuild(root, *, recover_final_board=False):
     root = Path(root).resolve()
     from memstara.control.recovery import records, RecoveredProcess
 
@@ -89,7 +106,8 @@ def rebuild(root):
             if record.get("run_tag") == config["run_tag"] and record.get("exit_code") is None:
                 if RecoveredProcess(record).poll() is None:
                     raise ValueError("End the active execution before rebuilding its report")
-        if not report_failure(root) and not recovered(root):
+        board_timeout = recover_final_board and completed_before_board_timeout(root, config)
+        if not board_timeout and not report_failure(root) and not recovered(root):
             raise ValueError("This is not an isolated final-report failure; no analysis will be rerun")
         if not config.get("combination_plan") or not config.get("specialist_explanation_policy"):
             raise ValueError("Report-only recovery requires saved per-combination Explanation receipts")
@@ -102,6 +120,21 @@ def rebuild(root):
                 "Completed Explanation receipts are missing for original combinations: "
                 + ", ".join(map(str, index["missing_loops"]))
             )
+        if board_timeout:
+            from memstara.pipeline.final_board import archive_board, report_tasks
+
+            async def verify_and_archive():
+                rows = await report_tasks(config["run_tag"], root, detailed=False)
+                total = index["expected_combinations"]
+                if sorted(row["trial"] for row in rows) != list(range(total)) or any(
+                    row["status"] != "done" for row in rows
+                ):
+                    raise ValueError("Saved board does not confirm completion of every scheduled trial")
+                count, unfinished = await archive_board(config["run_tag"], root)
+                if count != total or unfinished:
+                    raise ValueError("Final board snapshot has missing or unfinished tasks")
+
+            asyncio.run(verify_and_archive())
         # No partial report is published on missing/tampered ancestry or receipts.
         before = read(root / "pipeline_status.json")
         archive = root / "report-before-rebuild.json"
@@ -141,6 +174,8 @@ def rebuild(root):
             root / "report.md",
             root / "report_status.json",
         ]
+        if board_timeout:
+            paths.append(root / "board.json")
         paths += [Path(row["receipt"]["path"]) for row in index["reports"]]
         paths += [
             directory / "config.json" for _, directory in lineage(config, root) if (directory / "config.json").exists()
@@ -218,6 +253,7 @@ async def publish(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-tag", required=True)
+    parser.add_argument("--recover-final-board", action="store_true")
     args = parser.parse_args()
     candidates = [
         directory
@@ -229,7 +265,7 @@ def main():
     ]
     if len(candidates) != 1:
         raise ValueError("Execution is missing or ambiguous")
-    result = rebuild(candidates[0])
+    result = rebuild(candidates[0], recover_final_board=args.recover_final_board)
     asyncio.run(publish(candidates[0]))
     print(json.dumps(result, indent=2))
 
