@@ -2130,9 +2130,16 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             from memstara.combinations import execution_label
             from memstara.pipeline.continuation_review import enabled as review_continuation, defer
             from memstara.pipeline.continuation_review import same_item
+            from memstara.pipeline.stage_contracts import hypothesis_mode
 
-            continue_after_review = review_continuation(active_plan())
-            repair_same_item = same_item(active_plan())
+            wave_plan = active_plan()
+            mode = hypothesis_mode(wave_plan, wave)
+            if (wave_plan or {}).get("hypothesis_policy", {}).get("mode"):
+                note(f"Hypothesis mode for loop {wave + 1}: {mode}")
+            if mode == "matcher_no_feedback":
+                raise RuntimeError("The matcher_no_feedback exploration loop is not implemented yet")
+            continue_after_review = review_continuation(wave_plan)
+            repair_same_item = same_item(wave_plan)
 
             note(execution_label(wave + 1, combination_plan) + " · starting research process")
             _CURRENT_LOOP.set(wave + 1)
@@ -3313,6 +3320,7 @@ async def _main() -> int:
     )
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--run-dir", default=None)
+    ap.add_argument("--hypothesis-mode", choices=("legacy", "matcher_no_feedback"), default="legacy")
     ap.add_argument("--knowledge-mode", choices=("okf", "llm_only"), default="okf")
     ap.add_argument("--data-mode", choices=("dataset", "proposal"), default="dataset")
     ap.add_argument("--research-objective", default="")
@@ -3440,6 +3448,8 @@ async def _main() -> int:
             )
         except ValueError as exc:
             ap.error(str(exc))
+    if args.data_mode == "proposal" and getattr(args, "hypothesis_mode", "legacy") == "matcher_no_feedback":
+        ap.error("matcher_no_feedback requires a dataset")
     if args.data_mode == "proposal" and not args.research_objective:
         ap.error("Proposal mode requires --research-objective or a saved research objective")
     from memstara.stage_models import for_stage, deployment_profiles

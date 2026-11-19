@@ -372,3 +372,12 @@ def test_server_owned_retry_metadata_reaches_driver():
 
 def test_custom_explanation_length_reaches_cli():
     assert flags(build_argv({'explanation_words': 375}, OFFERED))['--explanation-words'] == '375'
+
+
+def test_hypothesis_mode_is_opt_in():
+    assert "--hypothesis-mode" not in build_argv({}, OFFERED)
+    assert flags(build_argv({"hypothesis_mode": "matcher_no_feedback"}, OFFERED))["--hypothesis-mode"] == "matcher_no_feedback"
+    with pytest.raises(ValueError, match="hypothesis_mode"):
+        build_argv({"hypothesis_mode": "unknown"}, OFFERED)
+    with pytest.raises(ValueError, match="requires a dataset"):
+        build_argv({"hypothesis_mode": "matcher_no_feedback", "data_mode": "proposal", "research_objective": "Study"}, OFFERED)

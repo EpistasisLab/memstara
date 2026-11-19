@@ -35,10 +35,15 @@ def test_scope_is_per_scheduled_condition_and_does_not_mutate_frozen_plan(monkey
     p["combination_plan"] = {"test": True}
     monkeypatch.setattr("memstara.combinations.loop_flavors", lambda schedule, loop: {
         "agents": [{"stage": "hypothesis", "id": nk.SKILL if loop == 1 else "hiv-okf-whole-graph"}]})
+    from memstara.pipeline.stage_contracts import hypothesis_mode
+
+    p["hypothesis_policy"]["mode"] = "matcher_no_feedback"
     before = copy.deepcopy(p)
     scoped = nk.scope(p, 0)
     assert scoped["knowledge_policy"] == {"mode": "no_okf", "retrieval_enabled": False}
     assert scoped["knowledge_hashes"] == {} and scoped["knowledge_path"] == ""
+    assert hypothesis_mode(p, 0) == "legacy"
+    assert hypothesis_mode(p, 1) == "matcher_no_feedback"
     assert nk.scope(p, 1) is p and p == before
     from memstara.pipeline.iteration_learning import enabled
     assert not enabled(scoped)

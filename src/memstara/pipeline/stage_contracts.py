@@ -88,6 +88,15 @@ def no_external_knowledge(plan):
     return bool((plan or {}).get("no_knowledge_condition")) or (plan or {}).get("knowledge_policy", {}).get("mode") == "no_okf"
 
 
+def hypothesis_mode(plan, wave):
+    mode = (plan or {}).get("hypothesis_policy", {}).get("mode", "legacy")
+    if mode == "legacy" or no_external_knowledge(plan):
+        return "legacy"
+    from memstara.pipeline.no_knowledge import selected
+
+    return "legacy" if selected(plan, wave) else mode
+
+
 def question_tool_names(plan):
     if (plan or {}).get("question_input_policy") != QUESTION_INPUT_POLICY:
         return set(LEGACY_QUESTION_TOOLS)

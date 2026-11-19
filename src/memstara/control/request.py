@@ -73,6 +73,8 @@ def normalize_agent_configuration(body):
     if not isinstance(body, Mapping):
         raise ValueError("Pipeline settings must be an object")
     result = dict(body)
+    if result.get("hypothesis_mode", "legacy") not in ("legacy", "matcher_no_feedback"):
+        raise ValueError("hypothesis_mode must be legacy or matcher_no_feedback")
     if "playbook_report" in result:
         legacy = result.pop("playbook_report")
         if "playbook_explanation" in result and result["playbook_explanation"] != legacy:
@@ -84,6 +86,7 @@ def normalize_agent_configuration(body):
 DEFAULTS: dict[str, Any] = {
     "research_input_id": "",
     "knowledge_mode": "okf",
+    "hypothesis_mode": "legacy",
     "data_mode": "dataset",
     "research_objective": "",
     "question": "",
@@ -367,6 +370,10 @@ def build_argv(
         validate_skills(selected_books, profile if research_id else None, knowledge_mode=knowledge_mode)
         if research_id:
             argv += ["--research-input-id", research_id]
+    if body.get("hypothesis_mode") == "matcher_no_feedback":
+        if data_mode != "dataset":
+            raise ValueError("matcher_no_feedback requires a dataset")
+        argv += ["--hypothesis-mode", "matcher_no_feedback"]
     if knowledge_mode != "okf":
         argv += ["--knowledge-mode", knowledge_mode]
     if data_mode != "dataset":

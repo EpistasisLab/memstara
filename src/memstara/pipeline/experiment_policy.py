@@ -25,7 +25,11 @@ def freeze(state, args: Any, previous=None):
         if "experiment_policy" in previous:
             state["experiment_policy"] = previous["experiment_policy"]
         return
-    if state.get("mode") == "report_only" or state.get("controlled_comparison"):
+    if state.get("mode") == "report_only":
+        return
+    if getattr(args, "hypothesis_mode", "legacy") == "matcher_no_feedback":
+        state["hypothesis_policy"]["mode"] = args.hypothesis_mode
+    if state.get("controlled_comparison"):
         return
     if getattr(args, "no_curator", False):
         raise ValueError("New MVP experiments require knowledge-driven question generation")
