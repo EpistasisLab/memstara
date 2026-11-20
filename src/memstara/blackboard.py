@@ -345,13 +345,61 @@ ALTER TABLE memstara_results ALTER COLUMN task_id DROP NOT NULL;
 ALTER TABLE memstara_results DROP CONSTRAINT IF EXISTS memstara_results_task_id_fkey;
 ALTER TABLE memstara_results ADD CONSTRAINT memstara_results_task_id_fkey
     FOREIGN KEY (task_id) REFERENCES memstara_blackboard (task_id) ON DELETE SET NULL;
+
+-- The logical execution survives worker restarts. A registry combination can
+-- itself run a schedule of pipelines, each with its own replicate numbers.
+CREATE TABLE IF NOT EXISTS memstara_hypothesis_explorations (
+    exploration_id BIGSERIAL PRIMARY KEY,
+    experiment_id TEXT NOT NULL,
+    combination_id TEXT NOT NULL,
+    run_tag TEXT NOT NULL,
+    pipeline_number INTEGER NOT NULL CHECK (pipeline_number > 0),
+    replicate INTEGER NOT NULL CHECK (replicate > 0),
+    model_turns INTEGER NOT NULL DEFAULT 0 CHECK (model_turns BETWEEN 0 AND 15),
+    exploration_finished BOOLEAN NOT NULL DEFAULT FALSE,
+    stop_reason TEXT NOT NULL DEFAULT '',
+    technical_error TEXT NOT NULL DEFAULT '',
+    resume_state JSONB NOT NULL DEFAULT '{{}}',
+    data_task_id BIGINT UNIQUE,
+    UNIQUE (experiment_id, combination_id, run_tag, pipeline_number, replicate)
+);
+
+ALTER TABLE memstara_hypothesis_explorations ADD COLUMN IF NOT EXISTS
+    registration_writer UUID NOT NULL DEFAULT gen_random_uuid();
+
+CREATE TABLE IF NOT EXISTS memstara_hypothesis_concepts (
+    concept_id BIGSERIAL PRIMARY KEY,
+    exploration_id BIGINT NOT NULL REFERENCES memstara_hypothesis_explorations,
+    question_id BIGINT NOT NULL,
+    concept_position INTEGER NOT NULL CHECK (concept_position >= 0),
+    concept_name TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    okf_evidence JSONB NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'technical_error')),
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    last_error TEXT NOT NULL DEFAULT '',
+    UNIQUE (exploration_id, question_id, concept_position)
+);
+
+CREATE TABLE IF NOT EXISTS memstara_hypothesis_feature_matches (
+    concept_id BIGINT NOT NULL REFERENCES memstara_hypothesis_concepts,
+    feature_name TEXT NOT NULL,
+    cosine_similarity DOUBLE PRECISION NOT NULL CHECK (cosine_similarity >= 0.7 AND cosine_similarity < 'Infinity'),
+    PRIMARY KEY (concept_id, feature_name)
+);
 """
 
 #: The table names this file is responsible for. --drop shows this list when it asks.
 #: `memstara_questions` is deliberately absent — `--drop` does not delete that table, so
 #: listing it here would make the prompt say "dropping these" and then not (see
 #: drop_questions).
-TABLES = ("memstara_blackboard", "memstara_results")
+TABLES = (
+    "memstara_hypothesis_feature_matches",
+    "memstara_hypothesis_concepts",
+    "memstara_hypothesis_explorations",
+    "memstara_results",
+    "memstara_blackboard",
+)
 
 
 #: The address used when nothing has been configured. It points at the container the
@@ -470,7 +518,7 @@ async def create() -> None:
 
 
 async def drop() -> None:
-    """Drop the two tables. The data goes with them.
+    """Drop the execution tables. The data goes with them.
 
     `memstara_questions` is **not dropped here.** The question bank accumulates across
     runs, so if it vanished whenever the board was cleaned, "what has this project
@@ -481,7 +529,7 @@ async def drop() -> None:
     try:
         # results first — it references the board, so the referring side has to be
         # cleared away first for the order to be right.
-        await conn.execute("DROP TABLE IF EXISTS memstara_results, memstara_blackboard CASCADE;")
+        await conn.execute(f"DROP TABLE IF EXISTS {', '.join(TABLES)} CASCADE;")
     finally:
         await conn.close()
 

@@ -1,0 +1,123 @@
+"""Durable replicate, concept and accepted feature identities for OKF exploration."""
+
+import hashlib
+import json
+
+from memstara.combinations import loop_flavors
+from memstara.experiment_registry import identity
+
+
+async def open_exploration(conn, run_tag, run_dir, schedule, loop):
+    experiment, combination, _ = identity({"run_tag": run_tag}, run_dir)
+    position = loop_flavors(schedule, loop) if schedule else {"combination": 1, "repetition": loop}
+    return await conn.fetchval(
+        """INSERT INTO memstara_hypothesis_explorations
+               (experiment_id, combination_id, run_tag, pipeline_number, replicate)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (experiment_id, combination_id, run_tag, pipeline_number, replicate)
+           DO UPDATE SET run_tag = EXCLUDED.run_tag
+           RETURNING exploration_id""",
+        experiment, combination, run_tag, position["combination"], position["repetition"],
+    )
+
+
+async def register_concept(conn, exploration_id, question_id, position, name, rationale, evidence):
+    """May share the caller's question-registration transaction. Replays preserve evidence."""
+    concept_id = await conn.fetchval(
+        """INSERT INTO memstara_hypothesis_concepts AS c
+               (exploration_id, question_id, concept_position, concept_name, rationale, okf_evidence)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT (exploration_id, question_id, concept_position)
+           DO UPDATE SET concept_position = EXCLUDED.concept_position
+           WHERE (c.concept_name, c.rationale, c.okf_evidence)
+               = (EXCLUDED.concept_name, EXCLUDED.rationale, EXCLUDED.okf_evidence)
+           RETURNING concept_id""",
+        exploration_id, question_id, position, name, rationale, json.dumps(evidence, allow_nan=False),
+    )
+    if concept_id is None:
+        raise ValueError("Concept replay conflicts with the registered evidence")
+    return concept_id
+
+
+async def complete_matches(conn, exploration_id, concept_id, scores):
+    """Atomically record the first completed result, including an empty result."""
+    async with conn.transaction():
+        status = await conn.fetchval(
+            """SELECT status FROM memstara_hypothesis_concepts
+               WHERE exploration_id = $1 AND concept_id = $2 FOR UPDATE""",
+            exploration_id, concept_id,
+        )
+        if status is None:
+            raise ValueError("Concept does not belong to this exploration")
+        if status == "completed":
+            return
+        await conn.executemany(
+            """INSERT INTO memstara_hypothesis_feature_matches
+                   (concept_id, feature_name, cosine_similarity) VALUES ($1, $2, $3)""",
+            [(concept_id, name, score) for name, score in scores.items()],
+        )
+        await conn.execute(
+            """UPDATE memstara_hypothesis_concepts SET status = 'completed', last_error = ''
+               WHERE concept_id = $1""",
+            concept_id,
+        )
+
+
+async def register_proposals(conn, plan, wave, writer, proposals):
+    """Return durable IDs in submission order, without reading any feature matches."""
+    from memstara.pipeline.question_contract import make_contract, question_text
+    from memstara.pipeline.okf_concept_origin import validate as validate_origins
+
+    accepted = []
+    rejected = []
+    async with conn.transaction():
+        run = await conn.fetchrow(
+            """SELECT exploration_id, pipeline_number, replicate FROM memstara_hypothesis_explorations
+               WHERE run_tag = $1 AND registration_writer::text = $2
+                 AND NOT exploration_finished FOR UPDATE""",
+            plan["run_tag"], writer,
+        )
+        if run is None:
+            raise ValueError("No open exploration assigned to this writer")
+        schedule = plan.get("combination_plan")
+        if schedule:
+            position = loop_flavors(schedule, wave + 1)
+            belongs = (run["pipeline_number"], run["replicate"]) == (position["combination"], position["repetition"])
+        else:
+            belongs = (run["replicate"] - 1) // plan["trials"] == wave
+        if not belongs:
+            raise ValueError("Proposal wave differs from the assigned exploration")
+        for index, item in enumerate(proposals):
+            try:
+                if not isinstance(item, dict):
+                    raise ValueError("Each proposal must be an object")
+                item = {**item, "origin_wave": wave}
+                contract = make_contract(item, plan)
+                if "concept_origins" not in contract:
+                    contract["concept_origins"] = validate_origins(item, plan)
+                tags = item.get("okf_tags")
+                if not isinstance(tags, list) or not tags or any(not isinstance(t, str) or not t.strip() for t in tags):
+                    raise ValueError("Supply nonempty OKF tags")
+            except ValueError as exc:
+                rejected.append({"proposal_index": index, "reason": str(exc)})
+                continue
+            text = question_text(contract)
+            digest = hashlib.sha256(json.dumps(contract["predictor_concepts"], ensure_ascii=False).encode()).hexdigest()
+            key = f"exploration:{run['exploration_id']}:{digest}"
+            qid = await conn.fetchval(
+                """INSERT INTO memstara_questions AS q
+                       (text, text_key, okf_tags, rationale, origin_run, origin_wave, writer, question_contract)
+                   VALUES ($1,$2,$3::jsonb,$4,$5,$6,'hypothesis',$7::jsonb)
+                   ON CONFLICT (text_key) DO UPDATE SET text_key = EXCLUDED.text_key
+                   WHERE q.question_contract = EXCLUDED.question_contract AND q.okf_tags = EXCLUDED.okf_tags
+                   RETURNING question_id""",
+                text, key, json.dumps(tags), contract["rationale"], plan["run_tag"], wave, json.dumps(contract),
+            )
+            if qid is None:
+                rejected.append({"proposal_index": index, "reason": "Existing registration has different evidence"})
+                continue
+            ids = []
+            for position, (name, origin) in enumerate(zip(contract["predictor_concepts"], contract["concept_origins"], strict=True)):
+                ids.append(await register_concept(conn, run["exploration_id"], qid, position, name, contract["rationale"], origin))
+            accepted.append({"proposal_index": index, "question_id": qid, "concept_ids": ids})
+    return {"registered": accepted, "rejected": rejected}

@@ -1649,6 +1649,25 @@ async def propose_questions(
         return json.dumps({"error": str(exc)})
     from memstara.pipeline.combination_questions import enabled as independent_questions
 
+    from memstara.pipeline.stage_contracts import hypothesis_mode
+
+    if hypothesis_mode(plan, origin_wave) == "matcher_no_feedback":
+        from memstara.pipeline.hypothesis_storage import register_proposals
+
+        if not parsed:
+            return json.dumps({"registered": [], "rejected": [{"reason": "Submit one or more proposals"}]})
+        try:
+            conn = await asyncpg.connect(_dsn())
+            try:
+                registration = await register_proposals(conn, plan, origin_wave, writer, parsed)
+            finally:
+                await conn.close()
+        except ValueError as exc:
+            return json.dumps({"error": str(exc)})
+        except Exception:
+            return json.dumps({"error": "Concept registration unavailable; retry the same submission"})
+        return json.dumps(registration, ensure_ascii=False)
+
     comparison_wave = int(origin_wave) if independent_questions(plan) else None
     if not parsed:
         response: dict[str, Any] = {

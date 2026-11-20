@@ -2137,6 +2137,15 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             if (wave_plan or {}).get("hypothesis_policy", {}).get("mode"):
                 note(f"Hypothesis mode for loop {wave + 1}: {mode}")
             if mode == "matcher_no_feedback":
+                from memstara.pipeline.hypothesis_storage import open_exploration
+
+                conn = await asyncpg.connect(dsn())
+                try:
+                    for trial in range(wave * args.trials, (wave + 1) * args.trials):
+                        exploration_id = await open_exploration(conn, args.run_tag, run_dir, combination_plan, trial + 1)
+                        note(f"Hypothesis exploration ID for trial {trial}: {exploration_id}")
+                finally:
+                    await conn.close()
                 raise RuntimeError("The matcher_no_feedback exploration loop is not implemented yet")
             continue_after_review = review_continuation(wave_plan)
             repair_same_item = same_item(wave_plan)
