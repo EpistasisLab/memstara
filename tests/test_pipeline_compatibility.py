@@ -326,3 +326,26 @@ def test_raised_agent_failure_saves_final_duration(isolated_board):
     call = json.loads((isolated_board / 'execution.json').read_text())['calls'][0]
     assert call['status'] == 'failed'
     assert call['duration_seconds'] >= 0
+
+
+@pytest.mark.parametrize("failure_point", ["create", "execute"])
+def test_advisory_reviewer_call_releases_gate_and_preserves_run(isolated_board, monkeypatch, failure_point):
+    from unittest.mock import Mock
+    from memstara.pipeline.exploration import ExecutionGate
+    from memstara.pipeline.failures import AdvisoryReviewFailure, advisory_review_stage
+
+    gate = ExecutionGate(isolated_board)
+    gate.checkpoint = Mock()
+    monkeypatch.setattr(board, "_EXECUTION_GATE", gate)
+    if failure_point == "create":
+        board.create_run.side_effect = ConnectionError("review provider unavailable")
+    stage = "question-review-27"
+    token = advisory_review_stage.set(stage)
+    try:
+        with pytest.raises(AdvisoryReviewFailure):
+            asyncio.run(board.call_agent("agent", "synthetic", tools=[], registry=None, stage=stage))
+    finally:
+        advisory_review_stage.reset(token)
+    gate.checkpoint.call_finished.assert_called_once_with(gate.checkpoint.call_started.call_args.args[0])
+    assert gate.active_calls == 0
+    assert not (isolated_board / "pipeline_failure.json").exists()

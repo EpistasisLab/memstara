@@ -457,6 +457,12 @@ class PipelineWorkspace:
             if mode in ("retry", "retry_incomplete", "retry_updated_skills"):
                 from memstara.control.retry import configuration_for_retry
 
+                if mode in ("retry", "retry_incomplete"):
+                    status_path = Path(latest["run_dir"]) / "pipeline_status.json"
+                    if status_path.is_file() and json.loads(status_path.read_text()).get("recovery_kind") in {
+                        "matcher_technical_error", "hypothesis_exploration_interrupted"
+                    }:
+                        return manager.pause(latest["run_tag"], False)
                 configuration = configuration_for_retry(
                     latest,
                     configuration,

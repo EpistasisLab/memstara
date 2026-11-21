@@ -6,8 +6,16 @@ from pathlib import Path
 from memstara.matcher.catalog import build_catalog
 
 
+def minimum_predictors(mode, hypothesis_skills=(), knowledge_mode="okf"):
+    from memstara.pipeline.no_knowledge import SKILL
+
+    if mode == "matcher_no_feedback" and knowledge_mode != "llm_only" and SKILL not in hypothesis_skills:
+        return 1
+    return 4
+
+
 def freeze_feature_context(
-    dataset: Path, target: str, *, require_complete: bool = False, missing_policy=None, require_numeric=None
+    dataset: Path, target: str, *, require_complete: bool = False, missing_policy=None, require_numeric=None, minimum=4
 ) -> dict:
     """Expose label meanings and eligibility metadata, never patient values or outcomes."""
     with dataset.open(newline="", encoding="utf-8-sig") as stream:
@@ -41,7 +49,7 @@ def freeze_feature_context(
             "values_changed": False,
             "outcome_associations_used": False,
         }
-        if len(entries) < 4:
+        if minimum == 4 and len(entries) < minimum:
             raise ValueError(
                 "The selected Logistic Regression combination requires at least four complete eligible predictors; "
                 "no model calls were made and no rows or values were changed"

@@ -66,6 +66,17 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
             key = f"board/question:{book}"
             stored = (previous or {}).get("prompts", {}).get(key)
             resolved[key] = dict(stored) if stored else load_prompt("board/question", book)
+    matcher_mode = ((previous or {}).get("hypothesis_policy", {}).get("mode") if previous
+                    else getattr(args, "hypothesis_mode", "legacy"))
+    if previous is None and getattr(args, "retry_experiment_policy", ""):
+        matcher_mode = json.loads(args.retry_experiment_policy).get("hypothesis_policy", {}).get("mode", "legacy")
+    if matcher_mode == "matcher_no_feedback":
+        for book in books.get("hypothesis") or [""]:
+            key = f"board/blind_exploration:{book}"
+            if previous is None:
+                resolved[key] = load_prompt("board/blind_exploration", book)
+            elif key in previous["prompts"]:
+                resolved[key] = dict(previous["prompts"][key])
     if two_way and previous is None:
         from memstara.paths import PROMPTS_DIR
 
@@ -140,7 +151,8 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     with dataset.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
-    from memstara.pipeline.feature_context import freeze_feature_context
+    from memstara.pipeline.feature_context import freeze_feature_context, minimum_predictors
+    minimum = minimum_predictors(matcher_mode, books.get("hypothesis", []), getattr(args, "knowledge_mode", "okf"))
     from memstara.stage_models import for_stage
 
     state = {
@@ -200,6 +212,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
                     dataset,
                     args.y_column,
                     require_complete=True,
+                    minimum=minimum,
                     missing_policy=missing_policy,
                     require_numeric=prepared_input,
                 )
@@ -279,7 +292,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     if combination_plan and not getattr(args, "report_only", False):
         from memstara.pipeline.feature_selection import freeze as freeze_selection
 
-        state["feature_selection_policy"] = freeze_selection(state)
+        state["feature_selection_policy"] = freeze_selection(state, minimum=minimum)
         state["feature_reproduction"] = {"version": 1, "directory": "feature_reproduction"}
         from memstara.ml_configuration import policy
 

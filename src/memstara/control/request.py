@@ -373,6 +373,8 @@ def build_argv(
     if body.get("hypothesis_mode") == "matcher_no_feedback":
         if data_mode != "dataset":
             raise ValueError("matcher_no_feedback requires a dataset")
+        if baseline:
+            raise ValueError("matcher_no_feedback uses matched predictors only; fixed baseline additions are incompatible")
         argv += ["--hypothesis-mode", "matcher_no_feedback"]
     if knowledge_mode != "okf":
         argv += ["--knowledge-mode", knowledge_mode]

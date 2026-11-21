@@ -1345,12 +1345,14 @@ class Handler(BaseHTTPRequestHandler):
                     require_numeric="predictor_types" not in (research or {}).get("configuration", {}),
                 )
                 if body.get("combination_skills"):
-                    from memstara.pipeline.feature_context import freeze_feature_context
+                    from memstara.pipeline.feature_context import freeze_feature_context, minimum_predictors
 
                     freeze_feature_context(
                         Path(dataset),
                         argv[argv.index("--y-column") + 1],
                         require_complete=input_policy != "impute_train_v1",
+                        minimum=minimum_predictors(body.get("hypothesis_mode"), body["combination_skills"].get("hypothesis", []),
+                                                   body.get("knowledge_mode", "okf")),
                         require_numeric="predictor_types" not in (research or {}).get("configuration", {}),
                     )
                 from memstara.comparisons import validate_baseline

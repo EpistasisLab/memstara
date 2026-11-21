@@ -107,3 +107,30 @@ def test_control_refuses_insufficient_pool_without_starting_run(tmp_path, monkey
                                     'combination_skills': {'hypothesis': ['hypothesis_general']}})
     assert responses[0][0] == 422
     assert 'at least four complete' in responses[0][1]['error']
+
+
+@pytest.mark.parametrize("columns", [1, 2, 3])
+def test_matcher_snapshot_accepts_small_pool_and_replays_selection(tmp_path, monkeypatch, columns):
+    from memstara.pipeline import snapshot
+    from memstara.feature_reproduction import replay
+
+    path = dataset(tmp_path, complete=columns)
+    pd.read_csv(path).drop(columns=["partial", "empty"]).to_csv(path, index=False)
+    monkeypatch.setenv("MEMSTARA_DATASET_PATH", str(path))
+    monkeypatch.setenv("AGENTIC_OKF_BUNDLE_DIR", str(tmp_path / "knowledge"))
+    monkeypatch.setenv("MEMSTARA_RUN_CONFIG", "")
+    monkeypatch.setenv("MEMSTARA_OUTCOME_COLUMN", "")
+    monkeypatch.setattr(snapshot, "load_prompt", lambda *args: {"goal": "fixture", "system_prompt": "fixture"})
+    stages = {"hypothesis": "random_features", "data": "data_manual_split", "ml": "ml_logistic_regression",
+              "interpreter": "", "report": ""}
+    choice = {"version": 1, "combinations": 1, "total_loops": 1,
+              "skills": {stage: [{"id": name}] for stage, name in stages.items()}}
+    args = SimpleNamespace(evaluation='{"engine":"xgboost"}', y_column="Y", baseline_columns="[]", run_tag="small",
+                           question="", hypothesis_agents=1, trials=1, waves=1, combination_plan=json.dumps(choice),
+                           hypothesis_mode="matcher_no_feedback")
+    run = tmp_path / "run"
+    run.mkdir()
+    plan = snapshot.freeze(args, run, {})
+    assert len(plan["feature_context"]["features"]) == columns
+    assert fs.validate(["feature_0"], plan, 0)["mode"] == "matcher_no_feedback"
+    assert replay(run / "feature_reproduction")["random_loops_replayed"] == 0

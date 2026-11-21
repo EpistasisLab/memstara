@@ -228,11 +228,20 @@ class ExecutionGate:
             self.checkpoint.call_started(call_key, meta)
         self.active_calls += 1
         self.publish()
+        from memstara.pipeline.failures import advisory_review_stage, PipelineExecutionFailure
+        from memstara.pipeline.run_ownership import RunOwnershipLost
+
         binding = current_agent_gate.set((self, call_key))
         try:
             result = await operation(*args, **kwargs)
             if saved:
                 atomic_json(saved, {"metadata": meta, "result": result, "digest": paused_recovery.digest(result)})
+        except (PipelineExecutionFailure, RunOwnershipLost):
+            raise
+        except Exception:
+            if self.checkpoint and advisory_review_stage.get() and advisory_review_stage.get() == kwargs.get("stage"):
+                self.checkpoint.call_finished(call_key)
+            raise
         finally:
             current_agent_gate.reset(binding)
             self.paused_calls.discard(call_key)

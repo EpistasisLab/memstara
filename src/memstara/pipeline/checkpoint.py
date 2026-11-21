@@ -193,6 +193,29 @@ class Checkpoint:
         self.save()
         return result
 
+    def record_exploration(self, wave, failures):
+        """Save the counters at entry to a wave that may need to run again."""
+        key = str(wave)
+        recovery = self.state.setdefault("matcher_recovery", {})
+        errors = self.state.setdefault("exploration_failures", {})
+        if failures:
+            # Earlier waves may have recovered since the last attempt.
+            recovery[key] = [
+                self.state["dry_streak"], self.state["waves_run"],
+                self.state["seeded_total"], list(self.state["missing_trials"]),
+            ]
+            errors[key] = {str(trial): error for trial, error in failures.items()}
+        else:
+            recovery.pop(key, None)
+            errors.pop(key, None)
+        self.save()
+
+    def rewind_exploration(self):
+        recovery = self.state["matcher_recovery"]
+        wave = min(map(int, recovery))
+        dry, waves, seeded, missing = recovery[str(wave)]
+        self.advance(wave - 1, dry_streak=dry, waves_run=waves, seeded_total=seeded, missing_trials=missing)
+
     def advance(self, wave, **values):
         self.state.update(values, next_wave=wave + 1)
         self.save()

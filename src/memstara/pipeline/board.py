@@ -470,7 +470,7 @@ async def call_agent(*args, **kwargs):
         if _EXECUTION_GATE is None:
             return await _call_agent_uncontrolled(*args, **kwargs)
         return await _EXECUTION_GATE.call(_call_agent_uncontrolled, *args, **kwargs)
-    except PipelineExecutionFailure:
+    except (PipelineExecutionFailure, RunOwnershipLost):
         raise
     except Exception as exc:
         from memstara.pipeline.failures import stop_execution
@@ -609,7 +609,7 @@ async def _call_agent_uncontrolled(
         entry["status"] = "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed"
         entry["error"] = type(exc).__name__
         write_execution_manifest(entry)
-        if isinstance(exc, Exception):
+        if isinstance(exc, Exception) and not isinstance(exc, RunOwnershipLost):
             stop_execution(_TRACE_DIR.parent if _TRACE_DIR else None, stage, _CURRENT_LOOP.get(), exc)
         raise
     finally:
@@ -1813,6 +1813,28 @@ def chosen_playbooks(args: argparse.Namespace) -> dict[str, list[str]]:
     return out
 
 
+async def explore_matcher_wave(registry, root, plan, wave, trials, previous_failures):
+    from motoro.services.mcp_service import call_server_tool
+    from memstara.pipeline.blind_exploration import explore_wave
+    from memstara.pipeline.question_semantic_review import review_exploration
+
+    async def read_okf(name, arguments):
+        okf_server = await get_server_by_name("okf")
+        if okf_server is None:
+            raise RuntimeError("OKF server is unavailable")
+        raw = await call_server_tool(okf_server.id, name, arguments, registry=registry)
+        return json.loads(board_tool_text(raw))
+
+    async def review(conn, eid, plan, current_wave):
+        await review_exploration(sys.modules[__name__], registry, conn, eid, plan, current_wave)
+
+    return await explore_wave(
+        lambda: asyncpg.connect(dsn()), root, plan, wave, trials,
+        read_okf=read_okf, review=review, wait=_EXECUTION_GATE.wait if _EXECUTION_GATE else None,
+        previous_failures=previous_failures,
+    )
+
+
 async def run(args: argparse.Namespace, run_dir: Path) -> int:
     """The body of the run. (1) through (6) of "How to read this file" at the top are
     here, in that order."""
@@ -2136,17 +2158,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             mode = hypothesis_mode(wave_plan, wave)
             if (wave_plan or {}).get("hypothesis_policy", {}).get("mode"):
                 note(f"Hypothesis mode for loop {wave + 1}: {mode}")
-            if mode == "matcher_no_feedback":
-                from memstara.pipeline.hypothesis_storage import open_exploration
-
-                conn = await asyncpg.connect(dsn())
-                try:
-                    for trial in range(wave * args.trials, (wave + 1) * args.trials):
-                        exploration_id = await open_exploration(conn, args.run_tag, run_dir, combination_plan, trial + 1)
-                        note(f"Hypothesis exploration ID for trial {trial}: {exploration_id}")
-                finally:
-                    await conn.close()
-                raise RuntimeError("The matcher_no_feedback exploration loop is not implemented yet")
+            blind_exploration = mode == "matcher_no_feedback"
             continue_after_review = review_continuation(wave_plan)
             repair_same_item = same_item(wave_plan)
 
@@ -2177,7 +2189,24 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             # -- (3') decide what to ask --------------------------------
             questions: list[dict] = []
             recycled = False
-            if not args.no_curator:
+            if blind_exploration:
+                trials = range(base, base + args.trials)
+                matcher_wave = await explore_matcher_wave(
+                    registry, run_dir, wave_plan, wave, trials,
+                    checkpoint.state.get("exploration_failures", {}).get(str(wave)),
+                )
+                checkpoint.record_exploration(wave, matcher_wave.failures)
+                for trial, error in matcher_wave.failures.items():
+                    note(f"Replicate {trial + 1}: {error['stage']} interrupted ({error['reason']})")
+                missing_trials = [i for i in missing_trials if i not in trials]
+                missing_trials.extend(i for i in trials if i not in matcher_wave.tasks)
+                if not matcher_wave.tasks:
+                    record_round(run_dir, wave + 1, "blocked", "Exploration produced no data tasks; see replicate records.")
+                    waves_run += 1
+                    checkpoint.advance(wave, dry_streak=0, waves_run=waves_run,
+                                       seeded_total=seeded_total, missing_trials=missing_trials)
+                    continue
+            elif not args.no_curator:
                 step(
                     "(3')",
                     "decide what to ask",
@@ -2214,62 +2243,68 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                     )
                 done("(3')", f"{len(questions)} questions" + (" · no executable question saved" if recycled else ""))
 
-            # A question checkpoint can complete only with verified bank entries.
-            # Keep a defensive guard for malformed/legacy saved phase results.
-            if not questions and not args.no_curator:
-                if continue_after_review and not repair_same_item:
-                    defer(run_dir, wave, "No executable question after three generation attempts.")
-                    missing_trials.extend(i for i in range(base, base + args.trials) if i not in missing_trials)
-                    checkpoint.advance(wave, dry_streak=dry_streak, waves_run=waves_run,
-                                       seeded_total=seeded_total, missing_trials=missing_trials)
+            if blind_exploration:
+                waves_run += 1
+                expected_trials = list(matcher_wave.tasks)
+            else:
+                # A question checkpoint can complete only with verified bank entries.
+                # Keep a defensive guard for malformed/legacy saved phase results.
+                if not questions and not args.no_curator:
+                    if continue_after_review and not repair_same_item:
+                        defer(run_dir, wave, "No executable question after three generation attempts.")
+                        missing_trials.extend(i for i in range(base, base + args.trials) if i not in missing_trials)
+                        checkpoint.advance(wave, dry_streak=dry_streak, waves_run=waves_run,
+                                           seeded_total=seeded_total, missing_trials=missing_trials)
+                        continue
+                    from memstara.pipeline.question_repair import require_executable_questions
+
+                    require_executable_questions(questions, run_dir, wave)
+                dry_streak = dry_streak + 1 if recycled else 0
+                # Workspace exploration keeps searching until the configured Loop ceiling
+                # or an explicit stop; two rejected candidates must not silently end it.
+                dry_limit = 0 if args.continuous or args.pipeline_id else args.stop_after_dry
+                if dry_limit and dry_streak >= dry_limit:
+                    note(
+                        f"the questions have run dry — {dry_streak} waves in a row produced "
+                        f"no new question. Stopping without starting wave "
+                        f"{wave + 1}/{args.waves}"
+                    )
+                    break
+                if args.continuous and not questions and not args.no_curator:
+                    note("No new grounded questions; waiting before exploring again. Stop remains available.")
+                    checkpoint.advance(
+                        wave,
+                        dry_streak=dry_streak,
+                        waves_run=waves_run,
+                        seeded_total=seeded_total,
+                        missing_trials=missing_trials,
+                    )
+                    await wait_for_new_questions(run_dir, dry_streak)
                     continue
-                from memstara.pipeline.question_repair import require_executable_questions
 
-                require_executable_questions(questions, run_dir, wave)
-            dry_streak = dry_streak + 1 if recycled else 0
-            # Workspace exploration keeps searching until the configured Loop ceiling
-            # or an explicit stop; two rejected candidates must not silently end it.
-            dry_limit = 0 if args.continuous or args.pipeline_id else args.stop_after_dry
-            if dry_limit and dry_streak >= dry_limit:
-                note(
-                    f"the questions have run dry — {dry_streak} waves in a row produced "
-                    f"no new question. Stopping without starting wave "
-                    f"{wave + 1}/{args.waves}"
-                )
-                break
-            if args.continuous and not questions and not args.no_curator:
-                note("No new grounded questions; waiting before exploring again. Stop remains available.")
-                checkpoint.advance(
-                    wave,
-                    dry_streak=dry_streak,
-                    waves_run=waves_run,
-                    seeded_total=seeded_total,
-                    missing_trials=missing_trials,
-                )
-                await wait_for_new_questions(run_dir, dry_streak)
-                continue
-            waves_run += 1
+                waves_run += 1
+                if not questions and not args.no_curator:
+                    note("No grounded primary question was produced; skipping this wave without a fallback hypothesis.")
+                    checkpoint.advance(
+                        wave,
+                        dry_streak=dry_streak,
+                        waves_run=waves_run,
+                        seeded_total=seeded_total,
+                        missing_trials=missing_trials,
+                    )
+                    continue
 
-            if not questions and not args.no_curator:
-                note("No grounded primary question was produced; skipping this wave without a fallback hypothesis.")
-                checkpoint.advance(
-                    wave,
-                    dry_streak=dry_streak,
-                    waves_run=waves_run,
-                    seeded_total=seeded_total,
-                    missing_trials=missing_trials,
-                )
-                continue
+                # If question generation was explicitly switched off, fall back to the
+                # perspective list hard-coded here. It is a list that does not line up with the corpus, but that
+                # is better than the run stopping.
+                if not questions:
+                    questions = [{"question_id": 0, "text": perspective_for(base + k)} for k in range(args.trials)]
+                # Counted here rather than as waves × trials: the question step is allowed to
+                # ground fewer questions than asked for, and the loop above is allowed to
+                # stop early. Both make the multiplication a number no run actually seeded.
+                expected_trials = range(base, base + len(questions))
 
-            # If question generation was explicitly switched off, fall back to the
-            # perspective list hard-coded here. It is a list that does not line up with the corpus, but that
-            # is better than the run stopping.
-            if not questions:
-                questions = [{"question_id": 0, "text": perspective_for(base + k)} for k in range(args.trials)]
-            # Counted here rather than as waves × trials: the question step is allowed to
-            # ground fewer questions than asked for, and the loop above is allowed to
-            # stop early. Both make the multiplication a number no run actually seeded.
-            seeded_total += len(questions)
+            seeded_total += len(expected_trials)
 
             # -- seed -------------------------------------------------------
             # -- (4) pin the first instruction to the board -------------------
@@ -2280,12 +2315,15 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             #
             # Only by shaking the perspective does an overlap come to mean "they set out
             # from different angles and arrived at the same place".
-            step(
-                "(4)",
-                "pin the first instruction to the board",
-                f"call the hypothesis agent {len(questions)} times — a different question "
-                f"each time" + (f", {args.hypothesis_agents} at a time" if args.hypothesis_agents > 1 else ""),
-            )
+            if blind_exploration:
+                step("(4)", "use matcher data tasks", f"{len(expected_trials)} replicate data tasks are ready")
+            else:
+                step(
+                    "(4)",
+                    "pin the first instruction to the board",
+                    f"call the hypothesis agent {len(questions)} times — a different question "
+                    f"each time" + (f", {args.hypothesis_agents} at a time" if args.hypothesis_agents > 1 else ""),
+                )
 
             # Whether the question comes from the bank or from the built-in list decides
             # how the workers are told what to ask, and the two are genuinely different.
@@ -2563,6 +2601,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 return list(missing_trials)
 
             async def restore_seed(wave=wave):
+                if blind_exploration:
+                    return
                 saved_missing = await checkpoint.phase(f"{wave}:seed", durable_seed)
                 missing_trials[:] = saved_missing
 
@@ -2577,12 +2617,12 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             # it sees every round: the cap ends a stuck run, it does not explain it, and
             # the person reading is the one who decides whether the cap was the right
             # answer or the stage needs fixing.
-            lost_here = [i for i in missing_trials if base <= i < base + len(questions)]
+            lost_here = [i for i in missing_trials if base <= i < base + args.trials]
             done(
                 "(4)",
                 f"{state['count']} sheets on the board"
                 + (
-                    f" · {len(lost_here)} of {len(questions)} trials ended empty-handed "
+                    f" · {len(lost_here)} of {args.trials} trials ended empty-handed "
                     f"({', '.join(str(i) for i in lost_here)})"
                     if lost_here
                     else ""
@@ -2759,8 +2799,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             verified_state = await board_state(registry, args.run_tag, state_only=True)
             verified_tasks = [t for t in verified_state["tasks"] if base <= t["trial"] < base + args.trials]
             analysis_complete = (
-                bool(questions)
-                and len(verified_tasks) == len(questions)
+                bool(expected_trials)
+                and len(verified_tasks) == len(expected_trials)
                 and all(t["status"] == "done" for t in verified_tasks)
             )
             record_round(
@@ -2779,11 +2819,13 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 checkpoint.advance(wave, dry_streak=dry_streak, waves_run=waves_run,
                                    seeded_total=seeded_total, missing_trials=missing_trials)
                 continue
-            require_analysis(verified_tasks, range(base, base + len(questions)), run_dir, wave + 1)
+            require_analysis(verified_tasks, expected_trials, run_dir, wave + 1)
             scoped_report = bool((active_plan() or {}).get("run_tag")) and not (active_plan() or {}).get(
                 "specialist_explanation_policy"
             )
-            if combination_plan or args.continuous or args.waves > 1 or scoped_report:
+            if blind_exploration and matcher_wave.failures:
+                record_round(run_dir, wave + 1, "blocked", "Hypothesis exploration interrupted; see replicate failure stages.")
+            elif combination_plan or args.continuous or args.waves > 1 or scoped_report:
                 write_progress(run_dir, wave + 1, "report")
                 text, report_entry = await checkpoint.phase(
                     f"{wave}:report",
@@ -2804,8 +2846,9 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 wave_tasks = [t for t in wave_state["tasks"] if base <= t["trial"] < base + args.trials]
                 successful = (
                     report_saved
-                    and len(wave_tasks) >= len(questions)
-                    and bool(questions)
+                    and not any(base <= t < base + args.trials for t in missing_trials)
+                    and len(wave_tasks) >= len(expected_trials)
+                    and bool(expected_trials)
                     and all(t["status"] == "done" for t in wave_tasks)
                 )
                 record_round(
@@ -2832,6 +2875,22 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         _CURRENT_LOOP.set(None)
         _CURRENT_TRIAL_RANGE.set(None)
         summary = round_summary(run_dir)
+        if checkpoint.state.get("matcher_recovery"):
+            checkpoint.rewind_exploration()
+            exploration_failures = checkpoint.state.get("exploration_failures", {})
+            stages = sorted({error["stage"] for failures in exploration_failures.values() for error in failures.values()})
+            reason = ", ".join(stages) or "matcher"
+            atomic_json(run_dir / "pipeline_status.json", {
+                "status": "incomplete", "recovery_kind": "hypothesis_exploration_interrupted",
+                "replicate_failures": exploration_failures, "missing_trials": missing_trials,
+                "message": f"Hypothesis exploration interrupted ({reason}). Resume the saved execution after recovery.",
+            })
+            return 1
+        if not seeded_total and missing_trials and "matcher_recovery" in checkpoint.state:
+            atomic_json(run_dir / "pipeline_status.json", {"status": "incomplete", "missing_trials": missing_trials,
+                        "exploration": summary, "report_completed": False})
+            checkpoint.finish()
+            return 1
         if not seeded_total and (summary or {}).get("skipped", 0):
             from memstara.pipeline.feature_audit import generate as generate_feature_audit
 

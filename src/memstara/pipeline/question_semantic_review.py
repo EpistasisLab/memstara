@@ -121,7 +121,13 @@ def task_review(config, question_id, run_tag):
     return {k: v for k, v in value.items() if k != "evidence"}
 
 
-async def review_questions(board, registry, plan, rows, wave):
+async def review_exploration(board, registry, conn, exploration, plan, wave):
+    rows = await conn.fetch("""SELECT DISTINCT q.question_id, q.question_contract FROM memstara_questions q
+        JOIN memstara_hypothesis_concepts c USING (question_id) WHERE c.exploration_id=$1""", exploration)
+    await review_questions(board, registry, plan, rows, wave, exploration=exploration)
+
+
+async def review_questions(board, registry, plan, rows, wave, *, exploration=None):
     if plan.get("question_semantic_review_policy") != VERSION:
         return
     from memstara.pipeline.no_knowledge import scope
@@ -161,42 +167,65 @@ async def review_questions(board, registry, plan, rows, wave):
             save(destination, {**record, "concepts": unavailable(concepts,
                  "A prior review was interrupted; inspect its call records. No model call was replayed.")})
             continue
-        # Only this loop's receipt index, never the accumulated conversation history.
-        candidates = {c.get("run_id"): c for c in board._CALLS if c.get("loop") == wave + 1}
-        for path in sorted((root / "generation_audit" / f"loop-{wave + 1}").glob("*.json")):
-            call = json.loads(path.read_text())
-            candidates.setdefault(call.get("run_id"), call)
-        documents, writer = None, None
-        for call in candidates.values():
-            if not str(call.get("stage", "")).startswith("question") or str(call.get("stage", "")).startswith("question-review"):
-                continue
-            try:
-                found = receipt_evidence(root, call, qid)
-            except (OSError, ValueError, TypeError, KeyError):
-                continue
-            if found is not None:
-                documents, writer = found, call
-                break
+        if exploration is not None:
+            writer = None
+            documents = [{"source_id": o["source_id"], "text": o["evidence_quote"]}
+                         for o in contract.get("concept_origins", [])]
+        else:
+            # Only this loop's receipt index, never the accumulated conversation history.
+            candidates = {c.get("run_id"): c for c in board._CALLS if c.get("loop") == wave + 1}
+            for path in sorted((root / "generation_audit" / f"loop-{wave + 1}").glob("*.json")):
+                call = json.loads(path.read_text())
+                candidates.setdefault(call.get("run_id"), call)
+            documents, writer = None, None
+            for call in candidates.values():
+                if not str(call.get("stage", "")).startswith("question") or str(call.get("stage", "")).startswith("question-review"):
+                    continue
+                try:
+                    found = receipt_evidence(root, call, qid)
+                except (OSError, ValueError, TypeError, KeyError):
+                    continue
+                if found is not None:
+                    documents, writer = found, call
+                    break
         if not documents or not concepts:
             save(destination, {**record, "concepts": unavailable(concepts,
                  "No verified pre-submission OKF text receipt was available for this question.")})
             continue
         evidence = bound_evidence(documents)
         definition = plan["prompts"]["board/question_review:"]
-        record.update(writer_run_id=writer["run_id"], source_receipt=writer["step_evidence"],
+        record.update(writer_run_id=writer["run_id"] if writer else None,
+                      source_receipt=writer["step_evidence"] if writer else {"exploration_id": exploration},
                       evidence=evidence, evidence_omitted=len(evidence) < len(documents),
                       reviewer_prompt_sha256=hashlib.sha256(definition["system_prompt"].encode()).hexdigest())
         save(pending, record)
-        agent = await _ensure_agent(
-            f"memstara-question-review-{plan['run_tag']}-{qid}", **definition,
-            model_config=ModelConfig(**for_stage(plan.get("stage_models") or deployment_profiles(), "question")),
-            pattern_config={"execution_pattern": "reason_act"},
-            memory_config={"episodic_memory_enabled": False},
-        )
-        prompt = json.dumps({"question_id": qid, "target": plan["y_column"], "concepts": concepts,
-                             "question_rationale": contract.get("rationale", ""), "evidence": evidence}, ensure_ascii=False)
-        text, entry = await board.call_agent(agent.id, prompt, tools=[], registry=registry,
-                                            stage=f"question-review-{qid}")
+        from memstara.pipeline.failures import advisory_review_stage, PipelineExecutionFailure
+        from memstara.pipeline.run_ownership import RunOwnershipLost
+
+        stage = f"question-review-{qid}"
+        token = advisory_review_stage.set(stage if exploration is not None else None)
+        try:
+            agent = await _ensure_agent(
+                f"memstara-question-review-{plan['run_tag']}-{qid}", **definition,
+                model_config=ModelConfig(**for_stage(plan.get("stage_models") or deployment_profiles(), "question")),
+                pattern_config={"execution_pattern": "reason_act"},
+                memory_config={"episodic_memory_enabled": False},
+            )
+            prompt = json.dumps({"question_id": qid, "target": plan["y_column"], "concepts": concepts,
+                                 "question_rationale": contract.get("rationale", ""), "evidence": evidence}, ensure_ascii=False)
+            text, entry = await board.call_agent(agent.id, prompt, tools=[], registry=registry,
+                                                stage=stage)
+        except (PipelineExecutionFailure, RunOwnershipLost):
+            raise
+        except Exception as exc:
+            if exploration is None:
+                raise
+            record["completed_at"] = datetime.now(timezone.utc).isoformat()
+            record["concepts"] = unavailable(concepts, f"Reviewer unavailable ({type(exc).__name__})")
+            save(destination, record)
+            continue
+        finally:
+            advisory_review_stage.reset(token)
         record["reviewer_run_id"] = entry.get("run_id")
         record["completed_at"] = datetime.now(timezone.utc).isoformat()
         try:

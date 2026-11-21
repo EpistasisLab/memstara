@@ -1,0 +1,200 @@
+"""Controller-owned matching and atomic handoff for one hypothesis exploration."""
+
+import asyncio
+import json
+
+import asyncpg
+
+from memstara.combinations import task_books
+from memstara.pipeline.hypothesis_storage import complete_matches
+
+
+def accepted_scores(matcher, concept, allowed):
+    (result,) = matcher.match_many([concept], top_k=max(1, len(matcher.entries)))
+    return {m.feature_name: m.similarity for m in result.matches if m.feature_name in allowed and m.similarity >= 0.7}
+
+
+def score_concept(concept, allowed):
+    from memstara.matcher.service import get_matcher
+
+    return accepted_scores(get_matcher(), concept, allowed)
+
+
+async def record_error(conn, exploration, concept, attempts, reason, terminal):
+    async with conn.transaction():
+        await conn.execute(
+            """UPDATE memstara_hypothesis_concepts SET last_error=$2, status=$3
+                              WHERE concept_id=$1""",
+            concept,
+            reason,
+            "technical_error" if terminal else "pending",
+        )
+        await conn.execute(
+            """UPDATE memstara_hypothesis_explorations
+            SET technical_error=$2, error_history=error_history || $3::jsonb WHERE exploration_id=$1""",
+            exploration,
+            reason,
+            json.dumps([{"concept_id": concept, "attempt": attempts, "error": reason}]),
+        )
+
+
+async def process_pending(conn, exploration, allowed, *, score=score_concept, resume=False, requested_only=False):
+    """Reserve attempts before computing. The caller holds the exploration session lock."""
+    concepts = await conn.fetch(
+        """SELECT concept_id, concept_name, attempts, status FROM memstara_hypothesis_concepts
+           WHERE exploration_id=$1 AND status <> 'completed' AND (NOT $2 OR match_requested)
+           ORDER BY concept_id""",
+        exploration,
+        requested_only,
+    )
+    for concept in concepts:
+        cid = concept["concept_id"]
+        if concept["status"] == "technical_error" and not resume:
+            return False
+        # A deliberate resume after terminal failure opens a new recovery budget.
+        attempts = concept["attempts"] if concept["status"] != "technical_error" else 0
+        while attempts < 3:
+            attempts += 1
+            await conn.execute(
+                """UPDATE memstara_hypothesis_concepts SET attempts=$2, status='pending'
+                                  WHERE concept_id=$1""",
+                cid,
+                attempts,
+            )
+            try:
+                scores = await asyncio.to_thread(score, concept["concept_name"], allowed)
+                await complete_matches(conn, exploration, cid, scores)
+                break
+            except Exception as exc:
+                if conn.is_closed():
+                    raise
+                transient = isinstance(
+                    exc,
+                    (
+                        TimeoutError,
+                        ConnectionError,
+                        asyncpg.PostgresConnectionError,
+                        asyncpg.SerializationError,
+                        asyncpg.DeadlockDetectedError,
+                    ),
+                )
+                terminal = attempts == 3 or not transient
+                await record_error(conn, exploration, cid, attempts, str(exc), terminal)
+                if terminal:
+                    return False
+        else:
+            await record_error(conn, exploration, cid, attempts, "Interrupted final matching attempt", True)
+            return False
+    return True
+
+
+async def handoff(conn, exploration, plan, trial):
+    async with conn.transaction():
+        run = await conn.fetchrow(
+            """SELECT * FROM memstara_hypothesis_explorations
+            WHERE exploration_id=$1 AND run_tag=$2 FOR UPDATE""",
+            exploration,
+            plan["run_tag"],
+        )
+        if not run or not run["exploration_finished"]:
+            raise ValueError("Exploration must finish before handoff")
+        if run["data_task_id"]:
+            return run["data_task_id"]
+        if await conn.fetchval(
+            """SELECT EXISTS(SELECT FROM memstara_hypothesis_concepts
+            WHERE exploration_id=$1 AND status <> 'completed')""",
+            exploration,
+        ):
+            raise ValueError("Exploration has unfinished matching")
+        rows = await conn.fetch(
+            """SELECT c.question_id,c.concept_id,c.concept_name,c.rationale,c.okf_evidence,
+                m.feature_name,m.cosine_similarity FROM memstara_hypothesis_concepts c
+                JOIN memstara_hypothesis_feature_matches m USING(concept_id)
+                WHERE c.exploration_id=$1 ORDER BY c.concept_id,m.feature_name""",
+            exploration,
+        )
+        if not rows:
+            await conn.execute(
+                """UPDATE memstara_hypothesis_explorations SET stop_reason='no_features',
+                technical_error='' WHERE exploration_id=$1""",
+                exploration,
+            )
+            return None
+        names = {row["feature_name"] for row in rows}
+        columns = [f["column"] for f in plan["feature_context"]["features"] if f["column"] in names]
+        if set(columns) != names or plan["y_column"] in names:
+            raise ValueError("Matches differ from the frozen predictor scope")
+        mappings = []
+        sources = set()
+        for row in rows:
+            origin = json.loads(row["okf_evidence"])
+            sources.add(origin["source_id"])
+            mappings.append(
+                dict(
+                    concept=row["concept_name"],
+                    column=row["feature_name"],
+                    similarity_score=row["cosine_similarity"],
+                    rationale=row["rationale"],
+                    question_id=row["question_id"],
+                    concept_id=row["concept_id"],
+                    source_id=origin["source_id"],
+                    evidence_quote=origin["evidence_quote"],
+                    concept_origin=origin,
+                )
+            )
+        evaluation = dict(
+            plan=plan["evaluation"],
+            config_hash=plan.get("config_hash"),
+            skills=task_books(plan, trial),
+            hypothesis_policy=plan["hypothesis_policy"],
+            exploration_id=exploration,
+            feature_mapping=mappings,
+            origin_wave=trial // plan["trials"],
+            replicate=run["replicate"],
+        )
+        from memstara.pipeline.feature_selection import validate
+
+        if selection := validate(columns, plan, trial):
+            evaluation["feature_selection"] = selection
+        target = plan["y_column"]
+        task = await conn.fetchval(
+            """INSERT INTO memstara_blackboard
+            (run_tag,trial,status,task_type,perspective,hypothesis,columns,y_column,okf_concept_ids,evaluation,hypothesis_id)
+            VALUES ($1,$2,'ready','data',$3,$4,$5,$6,$7,$8,'hypothesis') RETURNING task_id""",
+            plan["run_tag"],
+            trial,
+            plan.get("question") or target,
+            f"Evaluate whether the OKF-matched predictors in this replicate predict {target}.",
+            json.dumps(columns),
+            target,
+            json.dumps(sorted(sources)),
+            json.dumps(evaluation),
+        )
+        await conn.execute(
+            """UPDATE memstara_hypothesis_explorations SET data_task_id=$2, technical_error=''
+                              WHERE exploration_id=$1""",
+            exploration,
+            task,
+        )
+        return task
+
+
+async def verify_task(conn, task, evaluation, plan, source_task):
+    row = await conn.fetchrow(
+        """SELECT run_tag, replicate, pipeline_number FROM memstara_hypothesis_explorations
+        WHERE exploration_id=$1 AND data_task_id=$2 AND exploration_finished""",
+        evaluation["exploration_id"],
+        source_task,
+    )
+    if not row or row["run_tag"] != plan["run_tag"] or task["y_column"] != plan["y_column"]:
+        raise ValueError("Task does not belong to the frozen matcher exploration")
+    matches = await conn.fetch(
+        """SELECT DISTINCT feature_name FROM memstara_hypothesis_feature_matches
+        JOIN memstara_hypothesis_concepts USING(concept_id) WHERE exploration_id=$1""",
+        evaluation["exploration_id"],
+    )
+    names = {r["feature_name"] for r in matches}
+    expected = [f["column"] for f in plan["feature_context"]["features"] if f["column"] in names]
+    columns = task["columns"]
+    if not names or (json.loads(columns) if isinstance(columns, str) else columns) != expected:
+        raise ValueError("Task predictors differ from the completed matcher results")

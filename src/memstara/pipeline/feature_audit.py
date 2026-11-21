@@ -255,7 +255,7 @@ def audit_rows(results, sources):
         contract = evaluation.get("question_contract") or {}
         trial = int(result["trial"])
         # Prefer the recorded loop identity when trials-per-wave > 1.
-        wave = contract.get("origin_wave", trial)
+        wave = contract.get("origin_wave", evaluation.get("origin_wave", trial))
         plan = config.get("combination_plan")
         if plan:
             from memstara.combinations import loop_flavors
@@ -264,7 +264,7 @@ def audit_rows(results, sources):
             pipeline, replicate = flavor["combination"], flavor["repetition"]
             skill = next(a["id"] for a in flavor["agents"] if a["stage"] == "hypothesis")
         else:
-            pipeline, replicate = 1, wave + 1
+            pipeline, replicate = 1, evaluation.get("replicate", wave + 1)
             skill = ",".join(config.get("books", {}).get("hypothesis", [])) or "Not recorded"
         no_knowledge = skill == "hiv-no-knowledge" or bool(config.get("no_knowledge_condition"))
         condition = (
@@ -308,7 +308,10 @@ def audit_rows(results, sources):
                 )
             if column and column == contract.get("target", result.get("y_column")):
                 verdict, reason = "Incompatible", "The prediction target is included among input features."
-            status, origin = provenance(root, tag, contract, concept, no_knowledge)
+            origin_contract = contract
+            if evaluation.get("exploration_id") and mapping.get("concept_origin"):
+                origin_contract = {"origin_wave": wave, "concept_origins": [mapping["concept_origin"]]}
+            status, origin = provenance(root, tag, origin_contract, concept, no_knowledge)
             condition_note = "Automatic review; semantic compliance with the hypothesis skill is unverified"
             if no_knowledge:
                 condition_note += "; only the presence of No Knowledge source claims is checked"

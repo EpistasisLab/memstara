@@ -88,13 +88,16 @@ def knowledge_text(value, label, limit=4000):
 def make_contract(item, plan):
     from memstara.pipeline.feature_selection import context, scoped
 
-    selection = context(plan, item.get("origin_wave"))
+    from memstara.pipeline.stage_contracts import hypothesis_mode
+    blind_matching = hypothesis_mode(plan, item.get("origin_wave", 0)) == "matcher_no_feedback"
+    selection = None if blind_matching else context(plan, item.get("origin_wave"))
     random_selection = selection is not None and selection["mode"] == "random"
-    plan = scoped(plan, item.get("origin_wave", 0))
+    if not blind_matching:
+        plan = scoped(plan, item.get("origin_wave", 0))
     from memstara.pipeline.hybrid import selected as hybrid_selected, contract_metadata
 
     hybrid = None
-    if not plan.get("no_knowledge_condition") and hybrid_selected(plan, item.get("origin_wave", 0)):
+    if not blind_matching and not plan.get("no_knowledge_condition") and hybrid_selected(plan, item.get("origin_wave", 0)):
         hybrid = contract_metadata(plan, item.get("origin_wave", 0), item.get("proposed_mapping"))
     target = plan.get("y_column")
     if not isinstance(target, str) or not target or item.get("target", target) != target:

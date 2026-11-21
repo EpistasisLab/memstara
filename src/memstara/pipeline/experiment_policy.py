@@ -28,6 +28,8 @@ def freeze(state, args: Any, previous=None):
     if state.get("mode") == "report_only":
         return
     if getattr(args, "hypothesis_mode", "legacy") == "matcher_no_feedback":
+        if state.get("comparison_policy", {}).get("baseline_columns"):
+            raise ValueError("matcher_no_feedback uses matched predictors only; fixed baseline additions are incompatible")
         state["hypothesis_policy"]["mode"] = args.hypothesis_mode
     if state.get("controlled_comparison"):
         return

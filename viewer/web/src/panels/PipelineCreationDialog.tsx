@@ -110,7 +110,7 @@ export function CreationWizard() {
       <div className="pipeline-creation-body space-y-4">
         <h3 ref={heading} tabIndex={-1} className="text-lg font-semibold">{step + 1}. {labels[step]} <span className="text-xs font-normal text-ink-muted">· Step {step + 1} of {labels.length}</span></h3>
         {step === 0 && <><p className="text-sm text-ink-muted">Choose the evidence this pipeline will explore to generate research questions and hypotheses. Agent skills are configured in the following steps.</p>
-          <ResearchInputSelect onValidityChange={setSourceError} value={draft} onChange={patch=>{setDraft(d=>({...d,...patch}));setSourceReviewed(false);}}/>
+          <ResearchInputSelect onValidityChange={setSourceError} value={draft} onChange={patch=>{setDraft(d=>({...d,...patch,...(patch.data_mode === 'proposal' || patch.knowledge_mode === 'llm_only' ? {hypothesis_mode: 'legacy' as const} : {})}));setSourceReviewed(false);}}/>
           {!draft.research_input_id&&draft.knowledge_mode!=='llm_only'&&<KnowledgeSelect value={draft.skill} onChange={value => { setDraft(d => ({...d, skill: value})); setSourceReviewed(false); }} />}
           <label className="flex items-start gap-3 rounded-lg border border-paper-line bg-paper-panel p-3 text-sm"><input type="checkbox" checked={sourceReviewed} onChange={e => setSourceReviewed(e.target.checked)} className="mt-1"/><span>Use {sourceLabel} for this pipeline.</span></label>
           {!loading && !draft.research_input_id && draft.knowledge_mode!=='llm_only' && sources.length === 0 && <p className="text-sm text-ink-muted">No deployment source filters are available. Select a saved research input or verify the configured corpus; you can <button type="button" className="underline" onClick={() => void reload()}>reload sources</button>.</p>}
@@ -120,6 +120,17 @@ export function CreationWizard() {
             <input autoFocus required maxLength={80} className={field} placeholder="e.g. Treatment-related effects" value={name} onChange={e => setName(e.target.value)} /></label>
           <p className="text-xs text-ink-muted">Settings remain a draft until you choose Create pipeline.</p></>}
         {stage && <><p className="text-sm text-ink-muted">{guidance[stage]}</p>
+          {stage === 'hypothesis' && draft.knowledge_mode !== 'llm_only' && draft.data_mode !== 'proposal' &&
+            <label className="block space-y-2 text-sm font-medium">Hypothesis exploration
+              <select className={field} value={draft.hypothesis_mode ?? 'legacy'}
+                onChange={e => {
+                  const mode = e.target.value as RunRequest['hypothesis_mode'];
+                  setDraft(d => ({...d, hypothesis_mode: mode,
+                    baseline_columns: mode === 'matcher_no_feedback' ? [] : d.baseline_columns}));
+                }}>
+                <option value="legacy">Standard mapping</option>
+                <option value="matcher_no_feedback">Semantic matcher without feedback</option>
+              </select></label>}
           {stage === 'hypothesis' && !draft.research_input_id && draft.knowledge_mode!=='llm_only' && draft.data_mode!=='proposal' && <aside className="rounded-lg border border-paper-line bg-paper-panel p-3 text-sm" aria-label="Addiction KB skill guidance">
             <p className="font-medium">Exploring Addiction KB?</p>
             <p className="mt-1 text-ink-muted">Choose a research focus below, or browse the full skill list.</p>
@@ -153,7 +164,7 @@ export function CreationWizard() {
             <details className="mt-3"><summary className="cursor-pointer">Read skill instructions</summary><pre className="mt-2 whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-sans text-xs">{displayText(skill.content)}</pre></details></div>}
           {stage === 'ml' && <><AgentReferenceKnowledge /><EvaluationSettings proposal={draft.data_mode==='proposal'} paired={paired} dataSkill={draft.playbook_data} value={draft.evaluation} disabled={busy || loading || uploading} onChange={evaluation=>setDraft(d=>({...d,evaluation}))}/>
             <p className="text-xs text-ink-muted">Selecting another ML skill may apply its evaluation defaults. Review these settings after changing or uploading a skill.</p>
-            <BaselineSettings value={draft.baseline_columns ?? []} onChange={value=>setDraft(d=>({...d, baseline_columns:value}))}/></>}
+            {draft.hypothesis_mode !== 'matcher_no_feedback' && <BaselineSettings value={draft.baseline_columns ?? []} onChange={value=>setDraft(d=>({...d, baseline_columns:value}))}/>}</>}
         </>}
         {step === 7 && <><p className="text-sm text-ink-muted">Review your pipeline. Each replicate builds on earlier results and interpretations. The first replicate starts from knowledge. After creation, press Play when you are ready.</p>
           <div className="rounded-lg border border-paper-line bg-paper-panel p-3 text-sm" aria-label="ML settings review">
@@ -166,6 +177,7 @@ export function CreationWizard() {
           <div className="divide-y divide-paper-line rounded-lg border border-paper-line px-4">
             <div className="flex items-start justify-between gap-3 py-3"><div><p className="text-xs text-ink-muted">Knowledge sources</p><p className="text-sm">{sourceLabel}</p></div><button type="button" className="text-sm underline" onClick={() => setStep(0)}>Edit</button></div>
             <div className="py-3"><p className="text-xs text-ink-muted">Pipeline name</p><p className="font-medium">{name.trim()}</p></div>
+            {draft.hypothesis_mode === 'matcher_no_feedback' && <p className="text-sm">Hypothesis exploration: semantic matcher without feedback</p>}
             <p className="text-sm">Fixed clinical baseline: {draft.baseline_columns?.join(" · ") || "None — hypothesis-selected predictors only"}</p>
             {setupStages.map((s, index) => <div key={s} className="flex items-start justify-between gap-3 py-3"><div className="min-w-0"><p className="text-xs text-ink-muted">{labels[index + 1]}</p><p className="text-sm">{skillLabel(draft[`playbook_${s === "report" ? "explanation" : s}`],catalog.find(c => compatibleResearchSkill(c,draft) && c.stage === s && c.id === draft[`playbook_${s === "report" ? "explanation" : s}`])?.title,'Select a skill')}{s === 'ml' && (paired ? ' · selected model only' : ` · ${draft.evaluation.engine}`)}</p></div><button type="button" className="shrink-0 text-sm underline" onClick={() => setStep(index + 1)}>Edit</button></div>)}
           </div><p className="text-xs text-ink-muted">This pipeline uses the knowledge sources you confirmed above. Dataset settings are carried over from the current configuration. Data extraction uses the Data skill selected above. Each pipeline has one agent per stage.</p></>}

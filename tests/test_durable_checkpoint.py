@@ -210,3 +210,25 @@ def test_completed_null_result_is_valid_and_never_replayed(tmp_path):
         raise AssertionError('Completed work must not replay')
 
     assert asyncio.run(restored.phase('saved', forbidden)) is None
+
+
+def test_second_wave_retry_uses_recovered_first_wave_counts(tmp_path):
+    cp = Checkpoint(tmp_path)
+    failed = {0: {"stage": "okf", "reason": "disconnected"}}
+    cp.record_exploration(0, failed)
+    cp.advance(0, waves_run=1, seeded_total=0, missing_trials=[0])
+    cp.record_exploration(1, {1: failed[0]})
+    cp.rewind_exploration()
+
+    cp = Checkpoint(tmp_path, resume=True)
+    assert cp.state["next_wave"] == 0
+    cp.record_exploration(0, {})
+    cp.advance(0, waves_run=1, seeded_total=1, missing_trials=[])
+    cp.record_exploration(1, {1: failed[0]})
+    cp.rewind_exploration()
+
+    resumed = Checkpoint(tmp_path, resume=True)
+    assert resumed.state["next_wave"] == 1
+    assert resumed.state["waves_run"] == resumed.state["seeded_total"] == 1
+    assert resumed.state["missing_trials"] == []
+    assert resumed.state["exploration_failures"] == {"1": {"1": failed[0]}}

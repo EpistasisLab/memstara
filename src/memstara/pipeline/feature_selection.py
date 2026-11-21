@@ -7,18 +7,19 @@ import random
 VERSION = "original_predictors_4_20_v1"
 
 
-def freeze(plan):
+def freeze(plan, *, minimum=4):
     """Use the frozen eligible catalog; never inspect outcomes or model scores."""
     columns = [r["column"] for r in plan["feature_context"]["features"]]
-    if len(columns) < 4 or len(set(columns)) != len(columns) or plan["y_column"] in columns:
-        raise ValueError("All Combinations requires at least four distinct eligible predictors")
+    if len(columns) < minimum or len(set(columns)) != len(columns) or plan["y_column"] in columns:
+        threshold = "four" if minimum == 4 else "one"
+        raise ValueError(f"All Combinations requires at least {threshold} distinct eligible predictors")
     # Separate baseline additions would invalidate the sampled condition and its size.
     if plan.get("comparison_policy", {}).get("baseline_columns"):
         raise ValueError("4–20 feature selection requires an empty fixed baseline; no predictors may be added")
     return {
         "version": VERSION,
-        "minimum": 4,
-        "maximum": 20,
+        "minimum": minimum,
+        "maximum": len(columns) if minimum == 1 else 20,
         "seed": plan["evaluation"]["seed"],
         "eligible_features": columns,
         "pool_sha256": hashlib.sha256(json.dumps(columns, ensure_ascii=False).encode()).hexdigest(),
@@ -48,26 +49,35 @@ def context(plan, wave):
 
     flavors = loop_flavors(plan["combination_plan"], wave + 1)
     skill = next(a["id"] for a in flavors["agents"] if a["stage"] == "hypothesis")
-    mode = "all" if skill == "heart-failure-all" else "random" if skill == "random_features" else "guided"
-    # Seed derivation is independent of process hash randomization and retries.
-    seed = int.from_bytes(hashlib.sha256(f"{policy['seed']}:{wave}".encode()).digest()[:4], "big")
+    from memstara.pipeline.stage_contracts import hypothesis_mode
+
     pool = policy["eligible_features"]
-    rng = random.Random(seed)
     count = plan.get("controlled_comparison", {}).get("feature_count")
-    required = list(pool) if mode == "all" else None
-    if mode == "all":
-        count = len(pool)
-    if mode == "random":
+    minimum, maximum = count or 4, count or 20
+    required = seed = None
+    if hypothesis_mode(plan, wave) == "matcher_no_feedback":
+        mode, sampling = "matcher_no_feedback", "cosine_threshold"
+        minimum, maximum = 1, len(pool)
+    elif skill == "heart-failure-all":
+        mode, sampling = "all", "all_eligible"
+        minimum = maximum = len(pool)
+        required = list(pool)
+    elif skill == "random_features":
+        mode = "random"
+        sampling = "fixed_count_without_replacement" if count else "uniform_count_then_without_replacement"
+        seed = int.from_bytes(hashlib.sha256(f"{policy['seed']}:{wave}".encode()).digest()[:4], "big")
+        rng = random.Random(seed)
         required = rng.sample(pool, count if count is not None else rng.randint(4, min(20, len(pool))))
-    sampling = "fixed_count_without_replacement" if count else "uniform_count_then_without_replacement"
+    else:
+        mode, sampling = "guided", "llm"
     return {
         "version": VERSION,
         "mode": mode,
-        "minimum": count or 4,
-        "maximum": count or 20,
-        "seed": seed if mode == "random" else None,
+        "minimum": minimum,
+        "maximum": maximum,
+        "seed": seed,
         "required_features": required,
-        "sampling": sampling if mode == "random" else "all_eligible" if mode == "all" else "llm",
+        "sampling": sampling,
         "pool_sha256": policy["pool_sha256"],
         "pool_size": len(pool),
         "pool_source": policy["pool_source"],
@@ -102,6 +112,12 @@ def validate(columns, plan, trial):
     selected = context(plan, trial)
     if selected is None:
         return None
+    if selected["mode"] == "matcher_no_feedback":
+        pool = plan["feature_selection_policy"]["eligible_features"]
+        if (not isinstance(columns, list) or not columns or columns != list(dict.fromkeys(columns))
+                or plan["y_column"] in columns or set(columns) - set(pool)):
+            raise ValueError("Matcher handoff requires distinct eligible predictors")
+        return {**selected, "actual_count": len(columns), "features": list(columns)}
     from memstara.pipeline.continuation_review import record_and_proceed
     advisory = record_and_proceed(plan) and selected["mode"] == "guided"
     if (
@@ -135,7 +151,7 @@ def validate(columns, plan, trial):
 
 def instructions(plan, wave):
     selected = context(plan, wave)
-    if selected is None:
+    if selected is None or selected["mode"] == "matcher_no_feedback":
         return ""
     if selected["mode"] == "all":
         return (

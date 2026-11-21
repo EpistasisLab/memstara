@@ -71,6 +71,7 @@ export type RunRequest = {
   research_input_id?: string;
   model_connection_id?: string;
   knowledge_mode?: 'okf'|'llm_only';
+  hypothesis_mode?: 'legacy'|'matcher_no_feedback';
   data_mode?: 'dataset'|'proposal';
   research_objective?: string;
   explanation_words?: number;
@@ -209,7 +210,7 @@ async function readError(res: Response): Promise<string> {
 }
 
 export function applyRunConfiguration(form: RunRequest, config: RunConfiguration): RunRequest {
-  return { ...form, explanation_words:config.explanation_words??250, ml_overrides:structuredClone(config.ml_overrides??{}), research_input_id:config.research_profile?.id??'', knowledge_mode:config.knowledge_mode??'okf', data_mode:config.data_mode??'dataset', research_objective:config.research_objective??'', question: "", ...Object.fromEntries(["skill", "y_column", "provider", "model"].flatMap(k => {
+  return { ...form, hypothesis_mode:config.hypothesis_policy?.mode ?? 'legacy', explanation_words:config.explanation_words??250, ml_overrides:structuredClone(config.ml_overrides??{}), research_input_id:config.research_profile?.id??'', knowledge_mode:config.knowledge_mode??'okf', data_mode:config.data_mode??'dataset', research_objective:config.research_objective??'', question: "", ...Object.fromEntries(["skill", "y_column", "provider", "model"].flatMap(k => {
     const value = config[k as keyof RunConfiguration]; return typeof value === "string" ? [[k, value]] : [];
   })), hypothesis_agents: config.hypotheses, interpret_agents: config.interpreters ?? 1, trials: config.trials, waves: config.waves, continuous: config.continuous ?? false,
     baseline_columns: config.comparison_policy?.baseline_columns ?? [],

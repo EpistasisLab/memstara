@@ -245,3 +245,22 @@ def test_ordinary_retry_after_code_fix_accepts_stopped_pause_without_changing_sk
     (root / 'pause.request').unlink()
     with pytest.raises(ValueError):
         configuration_for_retry(record, config, 'p')
+
+@pytest.mark.parametrize("kind", ["hypothesis_exploration_interrupted", "matcher_technical_error"])
+def test_exploration_retry_resumes_existing_execution(source, tmp_path, monkeypatch, kind):
+    from pathlib import Path
+    from unittest.mock import Mock
+    from memstara.control.workspace import PipelineWorkspace
+
+    record, config = source
+    (Path(record["run_dir"]) / "pipeline_status.json").write_text(json.dumps({"status": "incomplete", "recovery_kind": kind}))
+    manager = Mock()
+    manager.running.return_value = None
+    manager.finished.return_value = [record]
+    workspace = PipelineWorkspace(tmp_path / "workspace.json", lambda _: manager)
+    item = workspace.mutate({"action": "add"})
+    monkeypatch.setattr(workspace, "configuration", lambda value: config)
+    result = workspace.start(item["id"], lambda *_: pytest.fail("Started a new execution"),
+                             mode="retry_incomplete", expected_run_tag=record["run_tag"])
+    manager.pause.assert_called_once_with(record["run_tag"], False)
+    assert result == manager.pause.return_value

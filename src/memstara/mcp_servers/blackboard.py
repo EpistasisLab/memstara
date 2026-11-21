@@ -196,6 +196,9 @@ async def create_task(
     from memstara.pipeline.feature_selection import validate as validate_selection, scoped
 
     try:
+        from memstara.pipeline.stage_contracts import hypothesis_mode
+        if snapshot and hypothesis_mode(snapshot, trial // (snapshot.get("trials") or 1)) == "matcher_no_feedback":
+            return json.dumps({"error": "The controller creates this replicate's task from its completed matches"})
         feature_selection = validate_selection(columns, snapshot, trial)
         snapshot = scoped(snapshot, trial)
         if (snapshot or {}).get("no_knowledge_condition") and (ids or path_uses):
@@ -805,9 +808,13 @@ async def submit_result(
                         payload = cur["evaluation"] or {}
                         if isinstance(payload, str):
                             payload = json.loads(payload)
-                        contract = validate_saved(payload.get("question_contract"), cur["perspective"], plan)
-                        if cur["y_column"] != contract["target"] or cur["hypothesis"] != hypothesis_text(contract):
-                            raise ValueError("Task no longer matches its fixed-target question")
+                        if payload.get("exploration_id"):
+                            from memstara.pipeline.blind_matching import verify_task
+                            await verify_task(conn, cur, payload, plan, branch["source_task_id"] if branch else task_id)
+                        else:
+                            contract = validate_saved(payload.get("question_contract"), cur["perspective"], plan)
+                            if cur["y_column"] != contract["target"] or cur["hypothesis"] != hypothesis_text(contract):
+                                raise ValueError("Task no longer matches its fixed-target question")
                     except (ValueError, TypeError, KeyError) as exc:
                         return json.dumps({"error": f"Question contract rejected: {exc}"})
 
@@ -930,7 +937,7 @@ async def submit_result(
                                 "reason": measured["error"],
                             }
                         )
-                    if (plan or {}).get("feature_selection_policy"):
+                    if (plan or {}).get("feature_selection_policy") or (previous or {}).get("exploration_id"):
                         from memstara.pipeline.feature_selection import validate_measured
 
                         try:
@@ -943,6 +950,10 @@ async def submit_result(
                                     previous["feature_selection"]["features"],
                                     measured.get("hybrid_selection"),
                                 )
+                            elif previous.get("exploration_id"):
+                                original = cur["columns"]
+                                expected = json.loads(original) if isinstance(original, str) else original
+                                fitted = validate_measured(measured.get("features"), {"features": expected})
                             else:
                                 fitted = validate_measured(measured.get("features"), previous["feature_selection"])
                         except (ValueError, KeyError) as exc:

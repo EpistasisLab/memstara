@@ -172,7 +172,7 @@ def exception_details(error, depth=0):
     return record
 
 
-def record_stop(directory, event, *, loop=None, stage=None, code=None, error=None, run_tag=None):
+def record_stop(directory, event, *, loop=None, stage=None, code=None, error=None, run_tag=None, trial=None, attempt=None):
     """Append each stop reason, including later Resume failures, without payloads.
 
     Latest-status files may be replaced on Resume. This journal retains prior
@@ -194,6 +194,8 @@ def record_stop(directory, event, *, loop=None, stage=None, code=None, error=Non
         "stage": stage,
         "run_tag": run_tag,
     }
+    if trial is not None:
+        record.update(trial=trial, attempt=attempt)
     try:
         calls = json.loads((root / "execution.json").read_text()).get("calls", [])
         if calls:

@@ -366,6 +366,8 @@ CREATE TABLE IF NOT EXISTS memstara_hypothesis_explorations (
 
 ALTER TABLE memstara_hypothesis_explorations ADD COLUMN IF NOT EXISTS
     registration_writer UUID NOT NULL DEFAULT gen_random_uuid();
+ALTER TABLE memstara_hypothesis_explorations ADD COLUMN IF NOT EXISTS
+    error_history JSONB NOT NULL DEFAULT '[]';
 
 CREATE TABLE IF NOT EXISTS memstara_hypothesis_concepts (
     concept_id BIGSERIAL PRIMARY KEY,
@@ -380,6 +382,8 @@ CREATE TABLE IF NOT EXISTS memstara_hypothesis_concepts (
     last_error TEXT NOT NULL DEFAULT '',
     UNIQUE (exploration_id, question_id, concept_position)
 );
+
+ALTER TABLE memstara_hypothesis_concepts ADD COLUMN IF NOT EXISTS match_requested BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE TABLE IF NOT EXISTS memstara_hypothesis_feature_matches (
     concept_id BIGINT NOT NULL REFERENCES memstara_hypothesis_concepts,
