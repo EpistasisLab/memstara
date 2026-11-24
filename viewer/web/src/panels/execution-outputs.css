@@ -177,3 +177,10 @@
 .output-pr-table-scroll th:nth-child(2),.output-pr-table-scroll td:nth-child(2) {text-align:left;}
 .output-tile-overviews {grid-template-columns:minmax(0,1fr);min-width:0;}
 .output-tile-overviews>div,.output-pr-thresholds>div {min-width:0;}
+
+.output-predictor-count {pointer-events:auto;position:relative;z-index:2;color:rgb(var(--accent));text-decoration:underline;padding:4px 6px;cursor:pointer;}
+.output-predictor-list {list-style:decimal;padding-inline-start:2.5rem;max-height:60vh;overflow:auto;overflow-wrap:anywhere;}
+.output-predictor-list li {padding:0.25rem 0.5rem;}
+
+.output-predictor-search {display:grid;gap:4px;margin-bottom:8px;}
+.output-predictor-search input {width:100%;padding:6px 10px;border:1px solid currentColor;border-radius:5px;}

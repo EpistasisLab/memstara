@@ -1,3 +1,4 @@
+import FloorDetailDialog from '../components/FloorDetailDialog';
 import PrecisionRecallThresholds from '../components/PrecisionRecallThresholds';
 import {resultTestBa, resultTestAveragePrecision, resultTestThresholdMetric, tileScoreMetric} from '../lib/outputTileFilters';
 import {publicEvidence} from '../lib/publicEvidence';
@@ -105,7 +106,24 @@ function ResultMetadata({result, compact = false}: {result: Result; compact?: bo
   </dl>;
 }
 
+function PredictorDialog({columns, resultId, close}: {columns: string[]; resultId: number; close: () => void}) {
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLowerCase();
+  const matches = columns.filter(column => column.toLowerCase().includes(term));
+  return <FloorDetailDialog title={`Predictors · Result ${resultId}`} close={close}
+    closeLabel="Close predictor list" initialFocus='input[type="search"]'>
+    <label className="output-predictor-search">Search input features
+      <input type="search" value={query} placeholder="e.g. CD4" onChange={event => setQuery(event.target.value)}/>
+    </label>
+    <p role="status">{matches.length} of {columns.length} predictors</p>
+    <ol className="output-predictor-list">{matches.map((column, index) => <li key={index}>{column}</li>)}</ol>
+  </FloorDetailDialog>;
+}
+
 function Tile({tile, view, target, snapshot, onOpen, scoreMetric = 'auroc'}: {tile: ExecutionTile; view: OutputView; target?: string; snapshot: Snapshot; onOpen: () => void; scoreMetric?: ReturnType<typeof tileScoreMetric>}) {
+  const [predictorResultId, setPredictorResultId] = useState<number | null>(null);
+  const predictorColumns = (result: Result) => result.columns_used?.filter(column => column !== (result.y_column || target));
+  const selectedResult = tile.results.find(result => result.result_id === predictorResultId);
   const scoreLabel = {auroc: 'Test ROC-AUC', ba: 'Test BA', ap: 'Test PR-AUC (AP)', recall: 'Test Recall', precision: 'Test Precision', f1: 'Test F1-score'}[scoreMetric];
   const score = (result: Result) => scoreMetric === 'auroc' ? testAuroc(result) : ((scoreMetric === 'ba' ? resultTestBa(result) : scoreMetric === 'ap' ? resultTestAveragePrecision(result) : resultTestThresholdMetric(result, scoreMetric))?.toFixed(3) ?? 'Not reported');
   const metric = tile.usage;
@@ -121,19 +139,25 @@ function Tile({tile, view, target, snapshot, onOpen, scoreMetric = 'auroc'}: {ti
       const ids = [...new Set(record.results.flatMap(result => result.evaluation?.skills?.hypothesis ?? []))];
       return ids.map(id => skillLabel(id, stage.options.find(option => option.id === id)?.title));
     }))];
-  return <article className="execution-output-tile" data-view={view} data-loop={tile.loop} aria-label={identityLabel(tile)} onClick={onOpen}>
+  return <><article className="execution-output-tile" data-view={view} data-loop={tile.loop} aria-label={identityLabel(tile)} onClick={onOpen}>
     <button type="button" className="output-tile-open" data-loop={tile.loop} onClick={event => {event.stopPropagation(); onOpen();}}
       aria-label={`Open ${outputViewNames[view]}: ${identityLabel(tile)}`}/>
     <header className="output-hypothesis-heading"><span>Hypothesis skill</span><strong>{hypothesisNames.length ? hypothesisNames.join(' · ') : 'Not recorded'}</strong></header>
-    <div className="output-tile-overviews">{tile.results.length ? tile.results.map(result =>
-      <div key={result.result_id}><dl className="output-tile-overview" aria-label={`Analysis ${result.result_id}`}>
+    <div className="output-tile-overviews">{tile.results.length ? tile.results.map(result => {
+      const columns = predictorColumns(result);
+      return <div key={result.result_id}><dl className="output-tile-overview" aria-label={`Analysis ${result.result_id}`}>
         <div><dt>{scoreLabel}</dt><dd title={`${scoreLabel}: ${score(result)}`}>{score(result) === 'Not reported' ? '—' : score(result)}</dd></div>
-        <div><dt>Predictors:</dt><dd>{result.columns_used?.filter(column => column !== (result.y_column || target)).length ?? '—'}</dd></div>
-      </dl>{scoreMetric === 'ap' && <PrecisionRecallThresholds result={result} runTag={result.run_tag ?? snapshot.run_tag ?? ''}/>}</div>) : <dl className="output-tile-overview"><div><dt className="sr-only">Test AUROC</dt><dd title="Test AUROC not recorded">—</dd></div><div><dt>Predictors:</dt><dd>—</dd></div></dl>}</div>
+        <div><dt>Predictors:</dt><dd>{columns?.length ? <button type="button" className="output-predictor-count"
+          aria-label={`View ${columns.length} predictors for result ${result.result_id}`} aria-haspopup="dialog"
+          onClick={event => {event.stopPropagation(); setPredictorResultId(result.result_id);}}>{columns.length}</button> : columns?.length ?? '—'}</dd></div>
+      </dl>{scoreMetric === 'ap' && <PrecisionRecallThresholds result={result} runTag={result.run_tag ?? snapshot.run_tag ?? ''}/>}</div>;}) : <dl className="output-tile-overview"><div><dt className="sr-only">Test AUROC</dt><dd title="Test AUROC not recorded">—</dd></div><div><dt>Predictors:</dt><dd>—</dd></div></dl>}</div>
     <OutputSkillFlow config={source ? tileSkillConfiguration(snapshot, source) : undefined} loop={tile.loop}
       results={source ? tile.results.filter(result => (result.run_tag ?? snapshot.run_tag) === source) : []} runTag={source ?? ''}/>
     <footer className="output-tile-footer">Rep: {tile.replicate_number ?? tile.loop}</footer>
-  </article>;
+  </article>
+    {selectedResult && <PredictorDialog resultId={selectedResult.result_id} columns={predictorColumns(selectedResult) ?? []}
+      close={() => setPredictorResultId(null)}/>}
+  </>;
 }
 
 function downloadOutput(text: string, filename: string) {

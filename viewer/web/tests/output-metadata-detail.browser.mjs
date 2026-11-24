@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {launchResponsiveBrowser} from './responsive-browser.mjs';
 
 const columns=Array.from({length:24},(_,i)=>`LAB__${i}__Long recorded predictor name with its original punctuation, intact`);
+columns[0]="LAB__CD4 ABS";
+columns[1]="LAB__CD4 PERCENT";
 const browser=await launchResponsiveBrowser();
 try {
   const page=await browser.newPage({viewport:{width:1440,height:1000}});
@@ -22,6 +24,26 @@ try {
   const tile=page.locator('.execution-output-tile');
   await expect(tile).toHaveCount(1);
   await expect(tile.locator('.output-record-meta')).toHaveCount(0);
+  const count=tile.getByRole('button',{name:'View 24 predictors for result 1'});
+  await count.click();
+  const dialog=page.getByRole('dialog',{name:'Predictors · Result 1'});
+  await expect(dialog.getByRole('listitem')).toHaveText(columns);
+  const search=dialog.getByRole('searchbox',{name:'Search input features'});
+  await expect(search).toBeFocused();
+  await search.fill(' cd4 ');
+  await expect(dialog.getByRole('listitem')).toHaveText(columns.slice(0,2));
+  await search.fill('target');
+  await expect(dialog.getByRole('status')).toHaveText('0 of 24 predictors');
+  await expect(dialog.getByRole('listitem')).toHaveCount(0);
+  await search.fill('');
+  await expect(dialog.getByRole('listitem')).toHaveText(columns);
+  await dialog.getByRole('button',{name:'Close predictor list'}).click();
+  await expect(tile).toBeVisible();
+  await count.focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
   await tile.getByRole('button',{name:/Open Results/}).focus();
   await page.keyboard.press('Enter');
   await page.locator('.output-data-details summary').click();
