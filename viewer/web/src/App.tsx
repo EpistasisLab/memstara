@@ -1,3 +1,4 @@
+import PipelineMonitor from "./components/PipelineMonitor";
 import InterfaceHelp from './components/InterfaceHelp';
 import { pipelineLoopLabel } from "./lib/pipelineProgress";
 import * as Tooltip from "@radix-ui/react-tooltip";
@@ -83,7 +84,7 @@ export default function App() {
     <InterfaceHelp />
     <AgentConfigPanel />
     <PipelineCreationDialog />
-    <WindowWorkspace items={[
+    <WindowWorkspace toolbar={<PipelineMonitor />} items={[
       { id: "control", title: "Control", content: <ControlPanel /> },
       { id: "pipeline", title: `${VIEWS[view].label}${pipeline && view !== "discovery" ? ` · ${pipeline.name}${(view === "agents" || view === "report" || view === "results") ? "" : ` · ${pipelineLoopLabel(pipeline)}`}` : ""}`, content: <TopRegion /> },
     ]} />

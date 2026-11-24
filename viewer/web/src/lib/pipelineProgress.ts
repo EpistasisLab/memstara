@@ -5,7 +5,7 @@ const stages=["hypothesis","data","ml","interpreter","report"];
 /** Completion counts are unique schedule positions; retries are separate attempts. */
 export function experimentProgressLabel(pipeline: PipelineDefinition): string {
   const progress=pipeline.experiment_progress;
-  if(progress?.status==='available')return `${progress.completed?.toLocaleString()} / ${progress.scheduled?.toLocaleString()} completed · ${progress.attempts?.toLocaleString()} attempts · ${progress.retries?.toLocaleString()} retries`;
+  if(progress?.status==='available')return `${progress.completed?.toLocaleString()} / ${progress.scheduled?.toLocaleString()} completed`;
   if(progress?.status==='unavailable')return 'Experiment totals unavailable; retained history could not be fully verified.';
   const local=pipeline.progress.exploration;
   return local?`Current execution only: ${local.completed} completed · ${local.attempted} attempts`:'Experiment totals not yet available.';
@@ -20,6 +20,7 @@ export function pipelinePercent(pipeline: PipelineDefinition): number | null {
 
 /** A loop is one iteration, whether it completes or is blocked. */
 export function pipelineLoopLabel(pipeline: PipelineDefinition): string {
+  if (pipeline.experiment_progress) return experimentProgressLabel(pipeline);
   const execution = pipeline.running ?? pipeline.latest;
   const config = execution ? execution.configuration : pipeline.configuration;
   const draft=pipeline.configuration;

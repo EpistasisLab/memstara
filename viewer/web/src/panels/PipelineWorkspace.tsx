@@ -130,7 +130,7 @@ export function PipelineStatus({ids}: {ids?: string[]} = {}){
             <strong>{percent??'—'}{percent!=null&&<small>%</small>}</strong><span>of this replicate</span>
           </div>
         </header>
-        {p.progress.exploration && <p className="text-xs text-ink-soft" role="status">
+        {(!p.experiment_progress && p.progress.exploration) && <p className="text-xs text-ink-soft" role="status">
           {experimentProgressLabel(p)}
         </p>}
         <div className="pipeline-progress-context">
@@ -139,7 +139,7 @@ export function PipelineStatus({ids}: {ids?: string[]} = {}){
         </div>
         <div className="pipeline-stage-track" role="progressbar" aria-label={`${p.name} stage-based progress`}
           aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent??undefined}
-          aria-valuetext={`${current}, replicate ${p.progress.iteration??'not started'}. ${status}. Not a time estimate.`}>
+          aria-valuetext={`${current}, ${pipelineLoopLabel(p)}. ${status}. Not a time estimate.`}>
           {shortLabels.map((label,i)=><div key={label} className={`pipeline-track-stage ${i===index?'is-current':''} ${i<index||percent===100?'is-past':''}`}>
             <span className="pipeline-track-line">{i===index&&percent!==100&&<i/>}</span><span className="pipeline-track-label">{label}</span>
           </div>)}
@@ -216,7 +216,7 @@ export default function PipelineWorkspace(){
         }),
         ...visibleItems.flatMap((p,row)=>[
           {id:`zone-${p.id}`,type:'zone',position:{x:0,y:208+row*252},zIndex:-2,selectable:false,
-            data:{title:`EXPERIMENT ${p.number} · ${p.name}`,caption:`${pipelineLoopLabel(p)} · ${experimentProgressLabel(p)}`,width:1370,height:196,execution:true,selected:p.id===selected,onSelect:()=>select(p.id),number:p.number,iteration:p.progress.iteration,loopLabel:pipelineLoopLabel(p),stageIndex:stages.indexOf(p.progress.stage as typeof stages[number])-1,percent:pipelinePercent(p),stageLabel:labels[p.progress.stage as keyof typeof labels]??"Not started",failed:(p.progress.counts?.failed??0)>0||p.progress.exploration?.outcome==='blocked'}},
+            data:{title:`EXPERIMENT ${p.number} · ${p.name}`,caption:p.experiment_progress?pipelineLoopLabel(p):`${pipelineLoopLabel(p)} · ${experimentProgressLabel(p)}`,width:1370,height:196,execution:true,selected:p.id===selected,onSelect:()=>select(p.id),number:p.number,iteration:p.progress.iteration,loopLabel:pipelineLoopLabel(p),stageIndex:stages.indexOf(p.progress.stage as typeof stages[number])-1,percent:pipelinePercent(p),stageLabel:labels[p.progress.stage as keyof typeof labels]??"Not started",failed:(p.progress.counts?.failed??0)>0||p.progress.exploration?.outcome==='blocked'}},
           ...stages.map((stage,col)=>({id:`${p.id}-${stage}`,type:'station',position:{x:24+col*224,y:260+row*252},
             data:{pipeline:p,stage,selected:selected===p.id&&inspected?.id===p.id&&inspected?.stage===stage,
               inspect:()=>configureStation(p.id,stage)}})),

@@ -75,7 +75,7 @@ export default function PipelineBrowser({items, selected, onSelect, compare, onC
             <span className="pipeline-card-stage pipeline-card-context" title={`Corpus: ${corpus} · Target: ${target}`}>{corpus} · {target}</span>
             <span className="pipeline-card-position"><span className="pipeline-card-loop">{pipelineLoopLabel(p).split(' · ').map((part,i)=>{const match=/^(Pipeline|Replicate) (.+)$/.exec(part);return <span className="pipeline-card-counter" key={i}>{match?<><span>{match[1]} </span><strong>{match[2]}</strong></>:part}</span>})}</span></span>
             {p.progress.stage&&<span className="pipeline-card-stage">{p.running?'Current':'Last'}: {stageNames[p.progress.stage]??p.progress.stage}</span>}
-            {execution&&<span className="pipeline-card-stage">{experimentProgressLabel(p)}</span>}
+            {execution&&!p.experiment_progress&&<span className="pipeline-card-stage">{experimentProgressLabel(p)}</span>}
           </button>
           <PipelineRowActions compact pipeline={p}/>
         </div>})}

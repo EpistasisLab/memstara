@@ -121,7 +121,7 @@ try {for(const width of [320,390,768,1440]) {
        evaluation:undefined}))};
    await page.evaluate(s=>window.deliverOutputs(s),large);
    await page.evaluate(()=>window.setExperimentProgress({status:'available',scheduled:1200,completed:1200,attempts:1202,retries:2},'large-history'));
-   await expect(panel.getByLabel('Experiment completion')).toHaveText('1,200 / 1,200 completed · 1,202 attempts · 2 retries');
+   await expect(panel.getByLabel('Experiment completion')).toHaveText('1,200 / 1,200 completed');
    await expect(panel.locator('.execution-output-tile')).toHaveCount(100);
    await expect(panel.locator('.output-list-heading')).toContainText('1200 replicates');
    await panel.getByRole('button',{name:'Open Results: Pipeline 1 · Replicate 1',exact:true}).click();

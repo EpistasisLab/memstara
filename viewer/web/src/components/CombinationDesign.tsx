@@ -1,3 +1,4 @@
+import {pipelineLoopLabel} from '../lib/pipelineProgress';
 import {identityLabel,scheduledLabel} from '../lib/replicateIdentity';
 import { displayText, skillLabel } from '../lib/displayText';
 import {floorCallRole as callRole, type FloorTrace as Trace, type FloorActivity, floorExecutionState} from '../lib/floorActivity';
@@ -70,7 +71,7 @@ function CombinationDesign({pipeline:p,headerHost,onActivity}:{pipeline:Pipeline
    <div className="cs-heading-row">
     <div className="cs-compact-identity"><h3 title={p.name}>{p.name}</h3><span>Pipeline design</span></div>
     <div className="cs-heading-actions">
-     {view==='floor'&&following&&<span className="cs-loop-status" data-live={live&&!error} title="Updates every 0.5 seconds · recorded skills and call status">{`${trace?.combination_plan?scheduledLabel(requestedLoop,trace.combination_plan,true):trace?.planned?identityLabel({pipeline_number:trace.planned.combination,replicate_number:trace.planned.repetition}):'Pipeline — · Replicate —'} · ${p.running?(error?'Updates unavailable':paused?'Paused':stopping?'Pausing':live?'Live':'Waiting'):'Latest execution'}`}</span>}
+     {view==='floor'&&following&&<span className="cs-loop-status" data-live={live&&!error} title="Updates every 0.5 seconds · recorded skills and call status">{`${p.experiment_progress?pipelineLoopLabel(p):trace?.combination_plan?scheduledLabel(requestedLoop,trace.combination_plan,true):trace?.planned?identityLabel({pipeline_number:trace.planned.combination,replicate_number:trace.planned.repetition}):'Pipeline — · Replicate —'} · ${p.running?(error?'Updates unavailable':paused?'Paused':stopping?'Pausing':live?'Live':'Waiting'):'Latest execution'}`}</span>}
      {!p.latest&&!p.running&&<button className="cs-run" data-help="Run combinations" data-help-description="Start this pipeline using one skill from each agent role per Replicate, up to its configured maximum Replicates." disabled={busy||!count} onClick={()=>void usePipelines.getState().play(p.id)}><Play size={16}/>Run combinations</button>}
     </div>
    </div>
