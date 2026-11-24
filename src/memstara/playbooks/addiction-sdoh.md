@@ -1,6 +1,6 @@
 # Addiction KB — Social determinants of health
 
-Generate a testable hypothesis linking social determinants of health to predict detectable HIV status after antiretroviral therapy (ART) initiation. Make missing measurements and proxies explicit.
+Generate testable outcome hypotheses linking social determinants of health to predict detectable HIV status after antiretroviral therapy (ART) initiation. Make missing measurements and proxies explicit.
 
 ## Domain focus
 

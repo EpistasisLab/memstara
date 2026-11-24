@@ -2,4 +2,5 @@
 ARG BASE_IMAGE=memstara-feature-audit:baseline
 FROM ${BASE_IMAGE}
 COPY src/memstara/pipeline/feature_audit.py /app/src/memstara/pipeline/feature_audit.py
+COPY src/memstara/pipeline/skill_alignment.py /app/src/memstara/pipeline/skill_alignment.py
 COPY deployment/feature-audit-worker.py /app/deployment/feature-audit-worker.py

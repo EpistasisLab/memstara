@@ -18,8 +18,10 @@ import tempfile
 from contextlib import asynccontextmanager
 
 from memstara.pipeline.checkpoint import atomic_json
+from memstara.pipeline.skill_alignment import assessment
 
-VERSION = "automatic_feature_audit_v3"
+VERSION = "automatic_feature_audit_v7"
+MATCH_HEADERS = ["Selection evidence", "Matcher query text", "Matched feature text", "Cosine similarity", "Minimum cosine similarity"]
 HEADERS = [
     "Pipeline",
     "Replicate",
@@ -37,6 +39,7 @@ HEADERS = [
     "Path IDs",
     "Path evidence JSON",
     "Path review notes",
+    *MATCH_HEADERS, "Path scope", "Concept OKF source category",
 ]
 # Column order follows the Experiment 17 detailed mapping report.
 DETAIL_HEADERS = [
@@ -46,7 +49,7 @@ DETAIL_HEADERS = [
     "Condition review", "Question source verification", "Question source ID", "Question source quote",
     "Source text SHA256", "Packet ID", "Mapping source ID", "Mapping quote", "Mapping quote check",
     "Mapping path ID", "Drug class to individual drug evidence rows", "Direct drug name and specific path source check",
-    "Agent mapping rationale", "Full hypothesis rationale", "Review pair ID", "Common limitations",
+    "Agent mapping rationale", "Full hypothesis rationale", "Review pair ID", "Common limitations", *MATCH_HEADERS, "Concept OKF source category",
 ]
 
 
@@ -83,6 +86,8 @@ def detailed_csv_rows(details):
             d["hypothesis_rationale"], pair_ids[pair],
             "Automatic review. Patient-level timing, coding, clinical validity and causality are unverified.",
         ]
+        values.extend(d[key] for key in MATCH_HEADERS)
+        values.append(d["Concept OKF source category"])
         yield dict(zip(DETAIL_HEADERS, values, strict=True))
 
 
@@ -129,18 +134,18 @@ def provenance(root, tag, contract, concept, no_knowledge):
             "Review required - No Knowledge includes an OKF source claim"
             if origins
             else "Not applicable - No Knowledge (no OKF source claim)"
-        ), {}
+        ), {}, ""
     if len(origins) != 1:
-        return "Unverified - no unique concept-origin record", {}
+        return "Unverified - no unique concept-origin record", {}, ""
     origin = origins[0]
     packet_id = origin.get("packet_id", "")
     # Never allow a model-provided packet ID to read outside the evidence folder.
     if not isinstance(packet_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", packet_id):
-        return "Unverified - invalid source packet ID", origin
+        return "Unverified - invalid source packet ID", origin, ""
     folder = (root / "question_source_packets").resolve()
     path = (folder / (packet_id + ".json")).resolve()
     if not path.is_relative_to(folder):
-        return "Unverified - source packet outside evidence directory", origin
+        return "Unverified - source packet outside evidence directory", origin, ""
     try:
         packet = read(path)
         docs = [d for d in packet.get("documents", []) if d.get("id") == origin.get("source_id") and not d.get("error")]
@@ -163,7 +168,55 @@ def provenance(root, tag, contract, concept, no_knowledge):
         "Verified - concept present in retrieved OKF; source hash, run and wave match"
         if verified
         else "Unverified - stored text, quote, hash, run or wave mismatch"
-    ), origin
+    ), origin, text if verified else ""
+
+
+def concept_source_category(status, origin):
+    if status.startswith("Not applicable - No Knowledge"):
+        return "No Knowledge"
+    if not status.startswith("Verified -"):
+        return "Unknown"
+    folder, separator, _ = origin["source_id"].partition("/")
+    return folder if separator and folder else "Other"
+
+
+def proposal_path_candidates(origin, text):
+    """Recover quote locations in archived relationship tables, never infer declared use."""
+    if not text:
+        return "unknown", "Concept source unverified", [], "No verified proposal excerpt available."
+    links = []
+    header = []
+    predicted_section = False
+    for line in text.splitlines():
+        if line.startswith("#"):
+            predicted_section = line.lstrip("# ").casefold().startswith("predicted edges")
+        if not line.startswith("|"):
+            header = []
+            continue
+        cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+        if not cells[0].isdigit():
+            if cells[0] in {"#", "id", "overall rank"}:
+                header = [cell.casefold() for cell in cells]
+            elif not all(re.fullmatch(r":?-+:?", cell) for cell in cells):
+                header = []
+            continue
+        if len(header) != len(cells) or origin["evidence_quote"] not in line:
+            continue
+        edge = {"source", "target"} <= set(header)
+        if not (edge or "bridge" in header or "path" in header or "evidence" in header):
+            continue
+        fields = dict(zip(header, cells))
+        kind = fields.get("evidence", "").lower()
+        if kind not in {"observed", "predicted", "mixed"}:
+            kind = "predicted" if edge and predicted_section else "unknown"
+        links.append({"source_id": origin["source_id"], "path_id": cells[0], "status": kind,
+                      "validation": "candidate_only", "packet_id": origin["packet_id"],
+                      "source_text_sha256": origin["source_text_sha256"], "row": fields})
+    if not links:
+        return "unknown", "No identifiable path row in excerpt", [], "Concept verified; specific path use was not recorded."
+    kinds = ", ".join(sorted({link["status"] for link in links}))
+    validation = "Single candidate in excerpt" if len(links) == 1 else "Multiple candidates in excerpt"
+    return f"Candidate: {kinds}", validation, links, "Archived quote locations only; agent use of these paths is unconfirmed."
 
 
 def lineage(root):
@@ -240,6 +293,23 @@ def path_attribution(evaluation, tag, trial, concept, column, no_knowledge):
             "Recorded agent-declared use checked against saved sources; not clinical or literature-novelty validation")
 
 
+def match_evidence(evaluation, config, mapping, meaning):
+    """Use the saved score for this query and column, never recompute a historical score."""
+    if evaluation.get("exploration_id") and mapping.get("concept") and mapping.get("column"):
+        policy = evaluation.get("hypothesis_policy") or config.get("hypothesis_policy") or {}
+        method = "Semantic matcher" if not evaluation.get("matched_feature_draw") else "Semantic matcher; sampled subset"
+        return [method, mapping["concept"], meaning, mapping.get("similarity_score"), policy.get("minimum_cosine_similarity")]
+    receipts = (evaluation.get("selection_search") or {}).get("mappings") or []
+    keys = ("concept", "column", "matcher_query", "retrieval_id")
+    matches = [r for r in receipts if all(mapping.get(k) and mapping[k] == r.get(k) for k in keys)]
+    if len(matches) == 1:
+        receipt = matches[0]
+        comparison = receipt.get("similarity_comparison") or {}
+        return ["Matcher retrieval", receipt["matcher_query"], comparison.get("feature_representation") or meaning,
+                receipt.get("similarity_score"), None]
+    return ["No saved matcher comparison", None, None, None, None]
+
+
 def audit_rows(results, sources):
     rows, details = [], []
     contexts = {}
@@ -265,7 +335,12 @@ def audit_rows(results, sources):
             skill = next(a["id"] for a in flavor["agents"] if a["stage"] == "hypothesis")
         else:
             pipeline, replicate = 1, evaluation.get("replicate", wave + 1)
-            skill = ",".join(config.get("books", {}).get("hypothesis", [])) or "Not recorded"
+            assigned = (evaluation.get("skills") or config.get("books") or {}).get("hypothesis") or []
+            # Standalone blind exploration rotates the frozen skill list by trial.
+            if evaluation.get("exploration_id") and assigned:
+                skill = assigned[trial % len(assigned)]
+            else:
+                skill = ",".join(assigned) or "Not recorded"
         no_knowledge = skill == "hiv-no-knowledge" or bool(config.get("no_knowledge_condition"))
         condition = (
             "No Knowledge"
@@ -311,12 +386,31 @@ def audit_rows(results, sources):
             origin_contract = contract
             if evaluation.get("exploration_id") and mapping.get("concept_origin"):
                 origin_contract = {"origin_wave": wave, "concept_origins": [mapping["concept_origin"]]}
-            status, origin = provenance(root, tag, origin_contract, concept, no_knowledge)
-            condition_note = "Automatic review; semantic compliance with the hypothesis skill is unverified"
-            if no_knowledge:
-                condition_note += "; only the presence of No Knowledge source claims is checked"
+            status, origin, verified_text = provenance(root, tag, origin_contract, concept, no_knowledge)
             path_status, path_validation, path_links, path_note = path_attribution(
                 evaluation, tag, trial, concept, column, no_knowledge
+            )
+            match = match_evidence(evaluation, config, mapping, meanings.get(column))
+            feature_path_verified = path_validation == "source_validated_declared_use"
+            path_scope = "Feature selection"
+            if evaluation.get("exploration_id") and not no_knowledge:
+                path_scope = "Hypothesis concept proposal"
+                path_status, path_validation, path_links, path_note = proposal_path_candidates(origin, verified_text)
+            elif no_knowledge:
+                path_scope = "No Knowledge"
+            prompts = config.get("prompts") or {}
+            definition = prompts.get(f"board/blind_exploration:{skill}") or prompts.get(f"board/hypothesis:{skill}") or {}
+            condition_note = assessment(
+                "hiv-no-knowledge" if no_knowledge else skill, concept, column,
+                meaning=meanings.get(column), fitted=input_ok and column in fitted,
+                source_verified=status.startswith("Verified -"),
+                source_claim=bool(origin_contract.get("concept_origins") or contract.get("source_ids")
+                                  or mapping.get("source_id") or mapping.get("evidence_quote")
+                                  or mapping.get("evidence_path_id")),
+                validated_path=feature_path_verified,
+                measurement=verdict, skill_prompt=definition.get("system_prompt", ""),
+                target=config.get("y_column") or contract.get("target") or result.get("y_column"),
+                quote=origin.get("evidence_quote") or "",
             )
             values = [
                 pipeline,
@@ -335,6 +429,9 @@ def audit_rows(results, sources):
                 json.dumps([link["path_id"] for link in path_links], ensure_ascii=False),
                 json.dumps(path_links, ensure_ascii=False),
                 path_note,
+                *match,
+                path_scope,
+                concept_source_category(status, origin),
             ]
             rows.append(dict(zip(HEADERS, values, strict=True)))
             source_id = mapping.get("source_id")

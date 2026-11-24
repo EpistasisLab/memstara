@@ -329,7 +329,7 @@ def test_experiment_csv_combines_executions_and_keeps_experiments_separate(tmp_p
     assert again['detailed_csv_sha256'] == combined['detailed_csv_sha256']
     with (destination / combined['detailed_csv']).open(encoding='utf-8-sig') as stream:
         detailed = csv.DictReader(stream)
-        assert detailed.fieldnames == audit.DETAIL_HEADERS and len(detailed.fieldnames) == 32
+        assert detailed.fieldnames == audit.DETAIL_HEADERS and len(detailed.fieldnames) == 38
         records = list(detailed)
     assert [r['Run tag'] for r in records] == ['first', 'second']
     assert all(r['Actual model input check'] == 'Verified' for r in records)
@@ -411,3 +411,91 @@ def test_experiment_lock_serializes_concurrent_publishers(tmp_path, monkeypatch)
     assert peak == 1
     assert all(s['status'] == 'completed' for s in statuses)
     assert statuses[0]['csv_sha256'] == statuses[1]['csv_sha256']
+
+
+@pytest.mark.parametrize(("skill", "concept", "column", "expected"), [
+    ("addiction-psychiatric", "bipolar disorder", "DX__F31.9__Bipolar disorder", "Both labels"),
+    ("addiction-substance-use", "Cocaine-induced mood disorder", "DX__F39__Mood disorder", "Partial topic support"),
+    ("addiction-substance-use", "body mass index", "LAB__Albumin", "Topic support not established"),
+    ("hiv-medication-treatment-pathways", "HIV Protease Inhibitors", "MED__ATAZANAVIR", "not corroborated"),
+    ("hiv-no-knowledge", "age", "age", "Conflict with No Knowledge"),
+    ("hiv-okf-whole-graph", "age", "age", "Source grounding supported"),
+    ("user-test", "age", "age", "concept=yes, feature label=yes"),
+])
+def test_assesses_actual_skill_concept_and_feature(tmp_path, skill, concept, column, expected):
+    root, config, result = fixture(tmp_path)
+    config["books"]["hypothesis"] = [skill]
+    config["prompts"] = {f"board/hypothesis:{skill}": {"system_prompt": "Study age."}}
+    evaluation = result["evaluation"]
+    evaluation["feature_mapping"] = [{"concept": concept, "column": column}]
+    evaluation["features"] = [column]
+    model = evaluation["model_results"]["model"]
+    model["features"] = [column]
+    model["evaluation"]["replicates"][0]["ml_input"]["raw_columns"] = [column]
+    rows, details = audit.audit_rows([result], {"run": (root, config)})
+    note = rows[0]["Hypothesis skill assessment"]
+    assert expected in note and concept in note and column in note
+    assert next(audit.detailed_csv_rows(details))["Condition review"] == note
+    model["features"] = []
+    rows, _ = audit.audit_rows([result], {"run": (root, config)})
+    assert rows[0]["Hypothesis skill assessment"].startswith("Insufficient evidence")
+
+
+@pytest.mark.parametrize("score", [0.91, None])
+def test_blind_comparison_records_operands_without_inventing_paths(tmp_path, score):
+    root, config, result = fixture(tmp_path)
+    config["feature_context"] = {"features": [{"column": "age", "meaning": "age in years"}]}
+    ev = result["evaluation"]
+    ev.update(exploration_id=1, hypothesis_policy={"minimum_cosine_similarity": 0.85})
+    ev["feature_mapping"][0].update(concept="patient age", similarity_score=score)
+    rows, details = audit.audit_rows([result], {"run": (root, config)})
+    for row in (rows[0], next(audit.detailed_csv_rows(details))):
+        assert [row[k] for k in audit.MATCH_HEADERS] == ["Semantic matcher", "patient age", "age in years", score, 0.85]
+    assert rows[0]["Path attribution validation"] == "Concept source unverified"
+
+
+def test_receipt_comparison_requires_exact_query_and_pair():
+    mapping = dict(concept="patient age", column="AGE", matcher_query="age", retrieval_id="r")
+    receipt = dict(mapping, similarity_score=0.87, similarity_comparison={"feature_representation": "age in years"})
+    ev = {"selection_search": {"mappings": [receipt]}}
+    assert audit.match_evidence(ev, {}, mapping, None) == ["Matcher retrieval", "age", "age in years", 0.87, None]
+    mapping["matcher_query"] = "other"
+    assert audit.match_evidence(ev, {}, mapping, None)[3] is None
+
+
+@pytest.mark.parametrize("extra, verdict", [("", "Single candidate in excerpt"), ("| 3 | age | B |", "Multiple candidates in excerpt")])
+def test_proposal_candidates_are_not_declared_paths(tmp_path, extra, verdict):
+    root, config, result = fixture(tmp_path)
+    text = "# Predicted edges\n| overall rank | source | target |\n|---|---|---|\n| 2 | age | A |\n" + extra
+    result["evaluation"]["exploration_id"] = 1
+    origin = result["evaluation"]["question_contract"]["concept_origins"][0]
+    origin.update(evidence_quote="age", source_text_sha256=hashlib.sha256(text.encode()).hexdigest())
+    save(root / "question_source_packets/packet.json", {"run_tag": "run", "origin_wave": 0, "documents": [{"id":"source","text":text}]})
+    rows, _ = audit.audit_rows([result], {"run": (root, config)})
+    row = rows[0]
+    assert row["Path scope"] == "Hypothesis concept proposal"
+    assert row["Path attribution validation"] == verdict
+    assert row["Path provenance types"] == "Candidate: predicted"
+    assert json.loads(row["Path evidence JSON"])[0]["row"]["target"] == "A"
+    assert not audit.proposal_path_candidates(origin, "| 2 | age | A |")[2]
+
+
+@pytest.mark.parametrize("category", ["mechanisms", "predictions", "anchors"])
+def test_reports_verified_concept_category_in_both_exports(tmp_path, category):
+    root, config, result = fixture(tmp_path)
+    origin = result["evaluation"]["question_contract"]["concept_origins"][0]
+    packet_file = root / "question_source_packets/packet.json"
+    packet = audit.read(packet_file)
+    origin["source_id"] = packet["documents"][0]["id"] = f"{category}/example"
+    save(packet_file, packet)
+    result["evaluation"]["feature_mapping"][0]["source_id"] = "other/feature-source"
+    rows, details = audit.audit_rows([result], {"run": (root, config)})
+    assert rows[0]["Concept OKF source category"] == category
+    assert next(audit.detailed_csv_rows(details))["Concept OKF source category"] == category
+    origin["source_text_sha256"] = "incorrect"
+    rows, _ = audit.audit_rows([result], {"run": (root, config)})
+    assert rows[0]["Concept OKF source category"] == "Unknown"
+    config["books"]["hypothesis"] = ["hiv-no-knowledge"]
+    result["evaluation"]["question_contract"]["concept_origins"] = []
+    rows, _ = audit.audit_rows([result], {"run": (root, config)})
+    assert rows[0]["Concept OKF source category"] == "No Knowledge"

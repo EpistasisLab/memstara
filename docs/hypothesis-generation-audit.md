@@ -56,18 +56,42 @@ Only the selected invocation's payload and selected step detail are read. Step m
 
 The viewer-only portion can be deployed using `bash deployment/deploy-output-viewer.sh`. This rebuilds API and web, checks that the control container remains unchanged, and does not run migrations, resets or restart experiment workers. Browser connections may briefly reconnect. It does not deploy new worker-side recording code; that requires the normal backend deployment procedure above.
 
-## Automatic feature-audit CSVs with path attribution (v3)
+## Automatic feature-audit CSVs with skill and path attribution (v7)
 
-The v3 exporter writes English column names and generated assessments by default.
+The exporter writes English column names and generated assessments by default.
 Original concept names, feature identifiers and recorded evidence remain verbatim.
 Existing Korean historical reports are not renamed or rewritten.
 
 Each experiment has two English CSVs covering all its recorded executions.
+Both append `Concept OKF source category`, the top-level folder of the verified
+concept source (e.g. mechanisms, predictions or anchors). No Knowledge is labeled
+explicitly. An unverified origin is Unknown; a verified document without a folder
+is Other. This column describes the proposed concept, independently of the matched feature.
 
-Open `mapping_details_EN.csv` for the 32-column Experiment 17 layout. Each row
+Both CSVs carry the same row-level skill assessment. For named topic skills it
+compares the recorded concept and the verified model feature independently with
+the skill's topic, reports the matched terms or missing evidence, and distinguishes
+topic support from measurement equivalence. Whole-graph and general skills use
+source grounding. No Knowledge checks for recorded source claims. For skills
+without a defined topic rule, exact mentions in the frozen instructions are
+reported for review. Topic cues do not establish a clinical relationship, drug
+class membership or the absence of a complementary relationship. An unverified
+input cannot receive a positive assessment.
+
+Open `mapping_details_EN.csv` for the original Experiment 17 columns followed by the matcher comparison. Each row
 includes the model-input check, recorded agent assessment, automatic measurement
 review and available source quotations. Drug-specific follow-up is marked
-`Not reviewed` where applicable. The core CSV retains structured path attribution.
+`Not reviewed` where applicable. Both CSVs append the selection method, exact matcher query, feature catalog text,
+saved pairwise cosine score and recorded cutoff. Empty numeric cells indicate no
+recorded value for that comparison. A sampled subset is identified when recorded.
+In the core CSV, `Path scope` identifies what the five path columns describe.
+For blind semantic matching they describe the hypothesis concept proposal. Candidate
+IDs and row contents come from numbered relationship tables in the hash-verified
+source excerpt that contain the exact proposal quote. Single and multiple matches
+are candidate locations only. Missing or partial excerpts can leave a path unknown.
+A predicted candidate label requires an explicit annotation or a predicted-edges
+section. These candidate rows do not enter novelty scores or explanation handoffs.
+Other methods retain their recorded path evidence or unresolved status.
 
 ```text
 outputs/experiment_feature_audits/<experiment-id>/

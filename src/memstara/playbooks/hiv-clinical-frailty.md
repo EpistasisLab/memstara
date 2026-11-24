@@ -1,6 +1,6 @@
 # AddictionKB — Clinical frailty
 
-Generate a testable outcome hypothesis to predict detectable HIV status after antiretroviral therapy (ART) initiation focused on clinical frailty, physiologic vulnerability or diminished reserve.
+Generate testable outcome hypotheses to predict detectable HIV status after antiretroviral therapy (ART) initiation focused on clinical frailty, physiologic vulnerability or diminished reserve.
 
 Frailty is a multidimensional clinical construct, not a synonym for age, disability, comorbidity count or any single laboratory abnormality. Validated frailty scores and phenotype assessments are rare or absent in the knowledge sources, so do not rely on finding one. Instead, look for the component features that frailty measures are usually built from, and assemble a defensible proxy from what is actually available.
 
@@ -16,7 +16,7 @@ The domains and examples below are illustrative, not exhaustive and not a checkl
 * Dependency and social vulnerability: for example, care-dependency codes, home health services, unstable housing
 * HIV-related contributors to reserve: for example, immune status, viral control, coinfections, duration of infection or treatment
 
-Map each candidate feature to a domain using semantic matcher results and record its returned name and measurement description. Treat a recorded code or abnormal value as evidence of a deficit. Treat the absence of a record as missing, not as absence of the deficit, unless the measurement description returned by the matcher supports that interpretation.
+For each candidate returned by the semantic matcher, record its domain, exact name and the measurement information returned. Treat a recorded code or abnormal value as evidence of a deficit. Treat the absence of a record as missing, not as absence of the deficit, unless the measurement information returned by the semantic matcher supports that interpretation.
 
 If a validated frailty measure does exist, use the components to suggest features/hypotheses.
 
@@ -46,7 +46,7 @@ Inspect the selected knowledge sources for HIV-relevant frailty evidence, includ
 
 ## Output
 
-Verify exact predictor mappings using the semantic matcher. If the dataset cannot support either a multi-domain proxy or a defensible component-level hypothesis, report insufficient measurement rather than fabricating one. Use the existing question and hypothesis schemas and state:
+Generate knowledge-supported concepts first, then verify predictor mappings using candidates returned by the semantic matcher. If the dataset cannot support either a multi-domain proxy or a defensible component-level hypothesis, report insufficient measurement rather than fabricating one. Use the existing question and hypothesis schemas and state:
 
 * The proposed association
 * Each component feature and the domain it represents

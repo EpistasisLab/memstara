@@ -1,6 +1,6 @@
 # AddictionKB — Psychiatric or substance use disorders
 
-Generate a testable outcome hypothesis to predict detectable HIV status after antiretroviral therapy (ART) initiation from either the psychiatric-disorder domain or the substance-use-disorder domain.
+Generate testable outcome hypotheses to predict detectable HIV status after antiretroviral therapy (ART) initiation from either the psychiatric-disorder domain or the substance-use-disorder domain.
 
 ## Scope: either domain, or both together
 
