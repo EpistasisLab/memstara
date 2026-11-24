@@ -1,12 +1,12 @@
 """The prompt files this repository actually ships.
 
-`tests/test_prompts.py` tests the loader against fixtures. This file tests the nine real
+`tests/test_prompts.py` tests the loader against fixtures. This file tests the bundled Board
 prompts, and it exists for one reason the loader tests cannot cover: **a prompt is now
 edited by someone who never opens `core.py`.** That is the whole point of the move, and
 it is also what removes the reader who used to notice.
 
 `core.py` is not imported here, so the expected agent names are written out below rather
-than read from `AGENT_NAMES` and `BOARD_AGENT_NAMES`. That duplication is deliberate and
+than read from `BOARD_AGENT_NAMES`. That duplication is deliberate and
 it is not free: adding an agent means editing this list too. CI has no `../motoro`
 checkout and no litellm, so a test that imported
 `core.py` would fail on the runner and nowhere else — a duplicated list that fails loudly
@@ -21,10 +21,9 @@ from memstara.paths import PROMPTS_DIR
 from memstara.pipeline.prompts import load_prompt, playbook_names, project_playbooks, prompt_file
 
 AGENTS = [
-    "mvp/hypothesis", "mvp/data", "mvp/ml", "mvp/interpreter",
     "board/hypothesis", "board/data", "board/ml", "board/interpreter",
     "board/question", "board/question_review", "board/blind_exploration",
-    "board/final_feature_review", "board/report", "pilot/hypothesis", "pilot/data", "pilot/ml",
+    "board/final_feature_review", "board/report",
     "board/blind_exploration_no_knowledge", "board/hypothesis_hybrid", "board/hypothesis_no_knowledge",
 ]
 
@@ -202,6 +201,6 @@ def test_optional_local_rules_do_not_change_prompt_inventory(tmp_path, monkeypat
     with pytest.raises(AssertionError):
         test_no_file_is_unaccounted_for()
     unexpected.unlink()
-    (tmp_path / f"{AGENTS[0]}.md").unlink()
+    (tmp_path / prompt_file(AGENTS[0])).unlink()
     with pytest.raises(AssertionError):
         test_no_file_is_unaccounted_for()

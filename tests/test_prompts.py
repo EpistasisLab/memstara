@@ -90,11 +90,11 @@ def test_subdirectories_work(prompt_dir):
 def test_include_resolves_beside_the_file_that_asked(prompt_dir):
     """A fragment is looked up in the including file's own directory, not the root.
 
-    `board/` and `mvp/` are separate paths on purpose; a `board/_x.md` must never be
-    what `mvp/data.md` gets.
+    `board/` and `other/` are separate paths on purpose; a `board/_x.md` must never be
+    what `other/data.md` gets.
     """
     write(prompt_dir, "board/data_agent/_shared", "the board's wording")
-    write(prompt_dir, "mvp/_shared", "the mvp's wording")
+    write(prompt_dir, "other/_shared", "other wording")
     write(prompt_dir, "board/data_agent/data", "---\ngoal: g\n---\n\n{{_shared}}\n")
     assert prompts.load_prompt("board/data")["system_prompt"] == "the board's wording"
 

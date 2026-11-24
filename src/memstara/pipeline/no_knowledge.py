@@ -7,7 +7,7 @@ SKILL = "hiv-no-knowledge"
 def selected(plan, wave):
     if not plan:
         return False
-    if plan.get("no_knowledge_condition"):
+    if plan.get("no_knowledge_condition") or plan.get("hypothesis_policy", {}).get("llm_only_exploration"):
         return True
     if plan.get("combination_plan"):
         from memstara.combinations import loop_flavors

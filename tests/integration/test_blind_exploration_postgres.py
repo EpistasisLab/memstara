@@ -72,16 +72,23 @@ def scenario(tmp_path, monkeypatch):
     return plan, proposal
 
 
-@pytest.mark.parametrize("general", [False, True])
+@pytest.mark.parametrize("condition", ["okf", "no_knowledge_skill", "llm_only"])
 @pytest.mark.parametrize("match_count", [0, 1, 2])
-async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, scenario, match_count, general):
+async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, scenario, match_count, condition):
+    general = condition != "okf"
     plan, proposal = scenario
     from memstara.pipeline import no_knowledge
     from memstara.pipeline.prompts import load_prompt
 
     skill = no_knowledge.SKILL if general else "hiv-medication-treatment-pathways"
+    template = "board/blind_exploration"
+    if condition == "llm_only":
+        skill = "hypothesis_general"
+        template = "board/blind_exploration_no_knowledge"
+        plan["knowledge_mode"] = "llm_only"
+        plan["knowledge_policy"] = {"mode": "no_okf", "retrieval_enabled": False}
     plan["books"] = {"hypothesis": [skill]}
-    definition = load_prompt("board/blind_exploration", skill, include_skill_body=True)
+    definition = load_prompt(template, skill, include_skill_body=True)
     plan["prompts"][f"board/blind_exploration:{skill}"] = definition
     if general:
         plan.update(no_knowledge_isolation=no_knowledge.VERSION)

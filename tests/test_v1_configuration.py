@@ -52,6 +52,53 @@ def test_user_skill_is_versioned_and_role_scoped(clean_data):
         catalog.validate_selection({"hypothesis_agents": 2, "playbook_hypothesis": f"{first['id']},{renamed['id']}"})
 
 
+@pytest.mark.parametrize("mode", ["legacy", "matcher_no_feedback"])
+def test_question_writer_snapshot_follows_execution_mode(clean_data, tmp_path, mode):
+    args = SimpleNamespace(
+        run_tag="question-routing", question="Predict the outcome", hypothesis_agents=1,
+        y_column="outcome", evaluation="{}", trials=1, waves=1, hypothesis_mode=mode,
+    )
+    books = {"hypothesis": ["addiction-psychiatric"]}
+    state = freeze(args, tmp_path, books)
+    prompts = state["prompts"]
+    assert ("board/question:addiction-psychiatric" in prompts) == (mode == "legacy")
+    assert ("board/blind_exploration:addiction-psychiatric" in prompts) == (mode == "matcher_no_feedback")
+    assert "board/question_review:" in prompts
+    args.resume = True
+    assert freeze(args, tmp_path, books) == state
+
+
+@pytest.mark.parametrize("historical", [False, True])
+def test_llm_only_dataset_question_routing_survives_resume(clean_data, tmp_path, historical):
+    from memstara.pipeline.no_knowledge import scope
+    from memstara.pipeline.stage_contracts import hypothesis_mode, new_hypothesis_mode
+
+    mode = new_hypothesis_mode("llm_only", "dataset")
+    assert mode == "matcher_no_feedback"
+    args = SimpleNamespace(run_tag="llm-only", question="Predict outcome", hypothesis_agents=1,
+                           y_column="outcome", evaluation="{}", trials=1, waves=1,
+                           ablate_okf=True, hypothesis_mode="legacy" if historical else mode)
+    books = {"hypothesis": ["hypothesis_general"]}
+    state = freeze(args, tmp_path, books)
+    if historical:
+        assert hypothesis_mode(state, 0) == "legacy"
+        assert "board/question:hypothesis_general" in state["prompts"]
+        args.resume = True
+        args.hypothesis_mode = mode
+        assert freeze(args, tmp_path, books) == state
+        return
+    assert hypothesis_mode(state, 0) == mode
+    assert scope(state, 0)["no_knowledge_condition"]
+    prompts = state["prompts"]
+    assert not any(key.startswith("board/question:") for key in prompts)
+    prompt = prompts["board/blind_exploration:hypothesis_general"]
+    assert "pretrained general knowledge" in prompt["system_prompt"]
+    assert prompt["skill_body"] in prompt["system_prompt"]
+    assert "Use the available predictor schema" not in prompt["system_prompt"]
+    args.resume = True
+    assert freeze(args, tmp_path, books) == state
+
+
 def test_snapshot_freezes_prompt_and_forces_model_and_seed(clean_data, tmp_path, monkeypatch):
     args = SimpleNamespace(
         run_tag="test",

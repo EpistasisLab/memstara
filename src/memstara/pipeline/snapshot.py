@@ -61,20 +61,35 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
             resolved[key] = dict(stored) if stored else load_prompt(f"board/{stage}", book)
             if stage == "report" and not stored:
                 resolved[key]["system_prompt"] += instruction(explanation_words)
+    matcher_mode = ((previous or {}).get("hypothesis_policy", {}).get("mode") if previous
+                    else getattr(args, "hypothesis_mode", "legacy"))
+    retry_policy = json.loads(getattr(args, "retry_experiment_policy", "") or "{}") if previous is None else {}
+    if retry_policy:
+        matcher_mode = retry_policy.get("hypothesis_policy", {}).get("mode", "legacy")
+    # Historical retries may run a legacy question-writing wave. On resume,
+    # reproduce exactly the prompt keys already recorded in the snapshot.
     if blind_questions:
         for book in books.get("hypothesis") or [""]:
             key = f"board/question:{book}"
-            stored = (previous or {}).get("prompts", {}).get(key)
-            resolved[key] = dict(stored) if stored else load_prompt("board/question", book)
-    matcher_mode = ((previous or {}).get("hypothesis_policy", {}).get("mode") if previous
-                    else getattr(args, "hypothesis_mode", "legacy"))
-    if previous is None and getattr(args, "retry_experiment_policy", ""):
-        matcher_mode = json.loads(args.retry_experiment_policy).get("hypothesis_policy", {}).get("mode", "legacy")
+            if previous is not None:
+                if key in previous["prompts"]:
+                    resolved[key] = dict(previous["prompts"][key])
+            elif matcher_mode != "matcher_no_feedback" or (
+                retry_policy and retry_policy.get("hypothesis_policy", {}).get("no_knowledge_matching") != "blind_v1"
+            ):
+                resolved[key] = load_prompt("board/question", book)
+    ablate_okf = bool(getattr(args, "ablate_okf", False))
+    frozen_policy = (previous or retry_policy).get("hypothesis_policy", {})
+    llm_only_exploration = (
+        frozen_policy.get("llm_only_exploration", False) if previous or retry_policy
+        else ablate_okf and matcher_mode == "matcher_no_feedback"
+    )
     if matcher_mode == "matcher_no_feedback":
         for book in books.get("hypothesis") or [""]:
             key = f"board/blind_exploration:{book}"
             if previous is None:
-                resolved[key] = load_prompt("board/blind_exploration", book, include_skill_body=True)
+                template = "board/blind_exploration_no_knowledge" if llm_only_exploration else "board/blind_exploration"
+                resolved[key] = load_prompt(template, book, include_skill_body=True)
             elif key in previous["prompts"]:
                 resolved[key] = dict(previous["prompts"][key])
     if two_way and previous is None:
@@ -141,11 +156,14 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     from memstara.study_comparison import resolve_comparison
 
     comparison_policy = resolve_comparison(json.loads(getattr(args, "baseline_columns", "[]")), args.y_column, dataset)
-    ablate_okf = bool(getattr(args, "ablate_okf", False))
     if ablate_okf:
         from memstara.pipeline.ablation import INSTRUCTIONS
 
         for key, prompt in resolved.items():
+            if llm_only_exploration and key.startswith("board/blind_exploration:"):
+                continue
+            if previous and key in previous["prompts"]:
+                continue
             if not key.startswith(("board/interpreter:", "board/report:", "board/question:", "board/question_review:")):
                 prompt["system_prompt"] = INSTRUCTIONS + "\n\n" + prompt["system_prompt"]
     digest = hashlib.sha256()

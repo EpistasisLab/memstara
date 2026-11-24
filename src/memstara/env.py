@@ -16,7 +16,7 @@ this project four times in one day.
 All four share one root: **the code that set up the environment lived separately at
 every entry point.** Separate copies always drift apart.
 
-So it is gathered here. `src/memstara/pipeline/mvp.py`, `src/memstara/pipeline/board.py`,
+So it is gathered here. `src/memstara/pipeline/board.py`,
 `debug_harness.py` and `preflight.py` all call this file, and a new entry point
 needs a single line: `load_env()`.
 

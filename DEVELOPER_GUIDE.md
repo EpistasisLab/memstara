@@ -1233,13 +1233,15 @@ existing run configurations are not rewritten.
 
 ## Agent instructions and skill locations
 
-All bundled agent instructions and skills live in [agent_guidance](src/memstara/agent_guidance/). Choose the run mode under [common_instructions](src/memstara/agent_guidance/common_instructions/) and the agent role under [agent_skills](src/memstara/agent_guidance/agent_skills/).
+All bundled agent instructions and skills live in [agent_guidance](src/memstara/agent_guidance/). Find Board procedures under [common_instructions/board](src/memstara/agent_guidance/common_instructions/board/) and the agent role under [agent_skills](src/memstara/agent_guidance/agent_skills/).
 
 ### Finding the instructions for a model call
 
-Start with the run mode. Board, MVP and Pilot have different execution procedures. In Board mode the next directory identifies the role that owns a procedure. One agent can make several kinds of calls. During Experiment 24 the hypothesis agent used [blind exploration](src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/blind_exploration.md) to propose concepts, then [final feature review](src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/final_feature_review.md) to select predictors. The independent evidence reviewer used [question review](src/memstara/agent_guidance/common_instructions/board/question_review/question_review.md).
+The app runs Board experiments. Under `common_instructions/board/`, each directory identifies the role that owns a procedure. One agent can make several kinds of calls. During Experiment 24 the hypothesis agent used [blind exploration](src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/blind_exploration.md) to propose concepts, then [final feature review](src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/final_feature_review.md) to select predictors. The independent evidence reviewer used [question review](src/memstara/agent_guidance/common_instructions/board/question_review/question_review.md).
 
-Underscored files supply parts of a prompt. For example, Data, ML and Interpreter all include [the same task-claim procedure](src/memstara/agent_guidance/common_instructions/board/shared/_claim_preamble.md). Data-specific split rules live beside the Data instructions. MVP and Pilot each keep their small set of role files directly under the mode directory.
+Underscored files supply parts of a prompt. For example, Data, ML and Interpreter all include [the same task-claim procedure](src/memstara/agent_guidance/common_instructions/board/shared/_claim_preamble.md). Data-specific split rules live beside the Data instructions.
+
+New dataset experiments propose concepts directly and omit the separate question-writing stage. OKF-backed runs use retrieved evidence and LLM-only runs use pretrained knowledge with retrieval disabled. The matcher scores concepts against the dataset in both modes. Historical dataset experiments using the legacy question writer retain [its instructions](src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/question.md). Question review is a separate evidence check.
 
 Saved run keys remain stable across file moves. For example, `board/report` resolves to `board/explanation_agent/report.md`. The [prompt loader](src/memstara/pipeline/prompts.py) maps the key and selected skill to the appropriate file when building a new prompt. On recovery, it reads the saved prompt when the run contains one.
 

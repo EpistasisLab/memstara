@@ -18,8 +18,7 @@ Usage::
     python -m memstara.trace.run --trial 0 --full     # do not truncate payloads
     python -m memstara.trace.run --from outputs/runs/<run> --trial 0
 
-src/memstara/pipeline/mvp.py calls :func:`dump_all` at the end of every run, so a run directory
-already contains these traces as files; the CLI is for going back further.
+Historical supervisor runs can still be inspected with --from.
 
 
 ==============================================================================
@@ -51,9 +50,6 @@ already contains these traces as files; the CLI is for going back further.
      database; what was missing was the side that **reads it.**
    · By default the text is trimmed for display. When you need to see everything that
      went into a tool, always add `--full`.
-   · src/memstara/pipeline/mvp.py calls dump_all at the end of every run, so a run directory
-     already holds the trace/ files. Reaching for the command line is for going back to
-     **something older than that.**
 """
 
 from __future__ import annotations
@@ -170,7 +166,7 @@ def _dump_leftovers(emit: Any, data: Any, phase: str, tag: str) -> None:
 def _load_rows(rows_file: Path = ROWS_FILE) -> list[dict[str, Any]]:
     """Read the trial list file. If it is not there, say what to run first and stop."""
     if not rows_file.is_file():
-        print(f"!! {rows_file} not found — run `python -m memstara.pipeline.mvp` first", file=sys.stderr)
+        print(f"!! {rows_file} not found — select an existing supervisor run with --from", file=sys.stderr)
         raise SystemExit(1)
     return json.loads(rows_file.read_text(encoding="utf-8"))
 
@@ -387,8 +383,6 @@ async def dump_all(rows_file: Path, out_dir: Path) -> list[Path]:
     call with its arguments and its result, but they only become something you can read
     later if someone goes and gets them — a live log never carried them at all.
 
-    src/memstara/pipeline/mvp.py calls this function at the end of every run. That is why a run
-    directory holds its trace/ from the moment it is made.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []

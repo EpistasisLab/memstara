@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The same four stages, driven by a shared board instead of a supervisor."""
+"""Run experiments through the shared Board task queue."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ from memstara.pipeline.run_ownership import (
 # memstara/logging_setup.py — makes a directory per run and also keeps the log in a file
 from memstara.logging_setup import drain_llm_requests, new_run_dir, setup_logging, tee_console
 
-# memstara/pipeline/core.py — the part the two pipelines (mvp, board) share
+# memstara/pipeline/core.py — Board worker provisioning and tool permissions
 from memstara.pipeline.core import (
     BOARD_SERVERS,  # the tool servers each stage is allowed to reach
     BOARD_TOOLS,  # the individual tool names each stage is allowed
@@ -64,7 +64,6 @@ from memstara.pipeline.failures import PipelineExecutionFailure
 # Imported so a malformed skill is refused here, by the same code that will enforce it,
 # rather than a second parser that could come to disagree with it.
 from memstara.mcp_servers.frontmatter import parse_field_filter
-from memstara.config import Settings  # the settings object that reads .env and hands it to core
 
 # memstara/paths.py, memstara/servers.py — where things are, and how the five tool
 # servers are launched. One copy each, for both pipelines and for preflight.
@@ -77,7 +76,6 @@ from memstara.servers import launch_table
 from memstara.trace.run import render
 
 # ---- motoro (the repo next door, installed editable) ------------------
-from motoro import configure
 from motoro.mcp.registry import MCPServerRegistry
 from motoro.runner import create_run, execute_run
 from motoro.services.mcp_service import (
@@ -3443,14 +3441,6 @@ async def _main() -> int:
         help="Target word count for each Explanation narrative (default 250)",
     )
     ap.add_argument("--combination-plan", default="", help="Frozen Cartesian skill schedule")
-    ap.add_argument(
-        "--specialist-pilot-config", type=Path, help="Complete isolated paired-model specialist study configuration"
-    )
-    ap.add_argument(
-        "--specialist-execute",
-        action="store_true",
-        help="Execute the specialist study; without this flag only preflight is performed",
-    )
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--run-dir", default=None)
     ap.add_argument("--hypothesis-mode", choices=("legacy", "matcher_no_feedback"), default="legacy")
@@ -3468,37 +3458,6 @@ async def _main() -> int:
     args = ap.parse_args()
     if args.start_loop < 1 or (args.start_loop > 1 and not args.retry_source_run):
         ap.error("Starting after the first scheduled run requires an explicit retry source")
-    if args.specialist_pilot_config:
-        from memstara.pipeline.specialist_pilot import preflight as pilot_preflight, run_study
-
-        config = json.loads(args.specialist_pilot_config.read_text())
-        if config.get("expected_combinations") != 64:
-            raise ValueError("This experimental entry point requires an explicit 64-condition design")
-        conditions, _ = pilot_preflight(config)
-        if not args.specialist_execute:
-            print(
-                json.dumps(
-                    {
-                        "status": "configuration_valid",
-                        "combinations": len(conditions),
-                        "paid_calls": 0,
-                        "remote_connectivity_verified": False,
-                    }
-                )
-            )
-            return 0
-        if not args.run_dir:
-            raise ValueError("Specialist execution requires an explicit --run-dir under outputs/")
-        from memstara.paths import DEFAULT_OUTPUT_DIR
-
-        destination = Path(args.run_dir).resolve()
-        destination.relative_to(Path(DEFAULT_OUTPUT_DIR).resolve())
-        configure(Settings())
-        result = await run_study(config, destination, resume=args.resume)
-        print(json.dumps(result))
-        return 0
-    if args.specialist_execute:
-        raise ValueError("--specialist-execute requires --specialist-pilot-config")
     if args.combination_plan and not args.resume:
         from memstara.combinations import validate_plan
 

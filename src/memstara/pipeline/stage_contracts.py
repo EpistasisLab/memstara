@@ -89,7 +89,7 @@ def no_external_knowledge(plan):
 
 
 def new_hypothesis_mode(knowledge_mode, data_mode):
-    return "matcher_no_feedback" if (knowledge_mode, data_mode) == ("okf", "dataset") else "legacy"
+    return "matcher_no_feedback" if data_mode == "dataset" and knowledge_mode in ("okf", "llm_only") else "legacy"
 
 
 def hypothesis_mode(plan, wave):

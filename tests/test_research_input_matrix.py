@@ -85,6 +85,10 @@ def test_four_modes_reach_control_launch_with_saved_inputs_and_no_server_environ
     argv = manager.start.call_args.args[0]
     assert (argv[argv.index('--knowledge-mode') + 1] if '--knowledge-mode' in argv else 'okf') == knowledge
     assert (argv[argv.index('--data-mode') + 1] if '--data-mode' in argv else 'dataset') == data
+    if data == "dataset":
+        assert argv[argv.index("--hypothesis-mode") + 1] == "matcher_no_feedback"
+    else:
+        assert "--hypothesis-mode" not in argv
     assert argv[argv.index('--y-column') + 1] == (cfg['target'].get('column') or 'outcome')
     assert dict(os.environ) == environment
     if knowledge == 'llm_only':

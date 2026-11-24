@@ -206,7 +206,7 @@ BOARD_FOLDERS = {
     "hypothesis_no_knowledge": "hypothesis_agent",
     "interpreter": "interpreter_agent",
     "ml": "ml_agent",
-    "question": "question_generation",
+    "question": "hypothesis_agent",
     "question_review": "question_review",
     "report": "explanation_agent",
 }
@@ -248,8 +248,7 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
     """Read one agent's prompt, optionally with a playbook spliced into it.
 
     Args:
-        name: Stable run key without a file extension — ``"board/hypothesis"``,
-            ``"mvp/hypothesis"``.
+        name: Stable run key without a file extension — ``"board/hypothesis"``.
         playbook: The stem of a file in `PLAYBOOKS_DIR` — ``"governance"`` — or ``""``
             for a prompt as written. The prompt must carry a ``{{playbook}}`` line to
             receive one; see the module docstring for why that is an error and not a

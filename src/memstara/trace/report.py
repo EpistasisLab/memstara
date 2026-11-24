@@ -257,7 +257,7 @@ def render(run_dir: Path, data: dict[str, Any], verdict: str, reasons: list[str]
     L.append("No column-count constraint — the agent decides for itself on the OKF grounds.")
     L.append("")
 
-    # Only when this dataset carries the planted answer key — see memstara.pipeline.core.aggregate.
+    # Only when this dataset carries the planted answer key.
     # On any other dataset there is no answer key, and reporting one would be a
     # failure that did not happen.
     summary = data["summary"]
@@ -319,8 +319,7 @@ def render(run_dir: Path, data: dict[str, Any], verdict: str, reasons: list[str]
 def build_report(run_dir: Path) -> tuple[str, list[str], Path]:
     """Write REPORT.md into *run_dir*. Returns the verdict, its reasons and the path.
 
-    This function is the one way in from outside. src/memstara/pipeline/mvp.py calls it at the end
-    of every run, so a run directory carries its REPORT.md from the moment it is made.
+    This also supports reports for archived supervisor runs.
     """
     data = collect(run_dir)
     verdict, reasons = judge(data)

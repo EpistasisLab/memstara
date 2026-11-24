@@ -96,7 +96,7 @@ IMPORTED_FROM_PIPELINE = "memstara.pipeline.stage_contracts" in sys.modules
 # row has to resolve to a stage before `DRAWN_AS` can fold it anywhere.
 AGENT_BY_NAME = {v: k for k, v in BOARD_AGENT_NAMES_ANY.items()}
 
-# The older supervisor path (src/memstara/pipeline/mvp.py) has its own four agents, kept side by
+# Archived supervisor runs have their own four agent identities, kept side by
 # side so the two ways of driving the same four stages can be compared. They do real
 # work — 159 runs against the board path's 48 — so the access map has to include them
 # or it understates what actually happened by about five times. The scene draws only
