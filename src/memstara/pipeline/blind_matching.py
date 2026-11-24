@@ -115,6 +115,15 @@ def select_matched_columns(names, plan, trial):
     }
 
 
+def reviewed_columns(decision, names, plan):
+    columns = decision.get("columns")
+    if not isinstance(columns, list) or any(not isinstance(name, str) or name not in names for name in columns):
+        raise ValueError("Final selection must contain only supplied feature names")
+    if len(set(columns)) != len(columns) or plan["y_column"] in columns:
+        raise ValueError("Final selection contains a duplicate feature or the target")
+    return columns
+
+
 async def handoff(conn, exploration, plan, trial):
     async with conn.transaction():
         run = await conn.fetchrow(
@@ -152,7 +161,21 @@ async def handoff(conn, exploration, plan, trial):
             )
             return None
         names = {row["feature_name"] for row in rows}
-        columns, draw = select_matched_columns(names, plan, trial)
+        draw = None
+        decision = None
+        if plan["hypothesis_policy"].get("final_feature_review"):
+            if run["final_feature_review"] is None:
+                raise ValueError("Missing final hypothesis agent selection")
+            decision = json.loads(run["final_feature_review"])
+            columns = reviewed_columns(decision, names, plan)
+            if not columns:
+                await conn.execute(
+                    "UPDATE memstara_hypothesis_explorations SET stop_reason='no_features_selected', "
+                    "technical_error='' WHERE exploration_id=$1", exploration,
+                )
+                return None
+        else:
+            columns, draw = select_matched_columns(names, plan, trial)
         selected = set(columns)
         mappings = []
         sources = set()
@@ -187,6 +210,8 @@ async def handoff(conn, exploration, plan, trial):
         )
         from memstara.pipeline.feature_selection import validate
 
+        if decision is not None:
+            evaluation["final_feature_review"] = {"candidate_count": len(names), "selected_count": len(columns)}
         if draw is not None:
             evaluation["matched_feature_draw"] = draw
         if selection := validate(columns, plan, trial):
@@ -216,7 +241,7 @@ async def handoff(conn, exploration, plan, trial):
 
 async def verify_task(conn, task, evaluation, plan, source_task):
     row = await conn.fetchrow(
-        """SELECT run_tag, replicate, pipeline_number FROM memstara_hypothesis_explorations
+        """SELECT run_tag, replicate, pipeline_number, final_feature_review FROM memstara_hypothesis_explorations
         WHERE exploration_id=$1 AND data_task_id=$2 AND exploration_finished""",
         evaluation["exploration_id"],
         source_task,
@@ -229,7 +254,13 @@ async def verify_task(conn, task, evaluation, plan, source_task):
         evaluation["exploration_id"],
     )
     names = {r["feature_name"] for r in matches}
-    expected, draw = select_matched_columns(names, plan, task["trial"])
+    draw = None
+    if plan["hypothesis_policy"].get("final_feature_review"):
+        if row["final_feature_review"] is None:
+            raise ValueError("Missing final hypothesis agent selection")
+        expected = reviewed_columns(json.loads(row["final_feature_review"]), names, plan)
+    else:
+        expected, draw = select_matched_columns(names, plan, task["trial"])
     if evaluation.get("matched_feature_draw") != draw:
         raise ValueError("Task sampling record differs from the frozen matcher draw")
     columns = task["columns"]

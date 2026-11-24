@@ -298,6 +298,8 @@ def match_evidence(evaluation, config, mapping, meaning):
     if evaluation.get("exploration_id") and mapping.get("concept") and mapping.get("column"):
         policy = evaluation.get("hypothesis_policy") or config.get("hypothesis_policy") or {}
         method = "Semantic matcher" if not evaluation.get("matched_feature_draw") else "Semantic matcher; sampled subset"
+        if evaluation.get("final_feature_review"):
+            method = "Semantic matcher; hypothesis agent final selection"
         return [method, mapping["concept"], meaning, mapping.get("similarity_score"), policy.get("minimum_cosine_similarity")]
     receipts = (evaluation.get("selection_search") or {}).get("mappings") or []
     keys = ("concept", "column", "matcher_query", "retrieval_id")

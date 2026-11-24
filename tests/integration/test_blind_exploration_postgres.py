@@ -76,17 +76,35 @@ def scenario(tmp_path, monkeypatch):
 @pytest.mark.parametrize("match_count", [0, 1, 2])
 async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, scenario, match_count, general):
     plan, proposal = scenario
+    from memstara.pipeline import no_knowledge
+    from memstara.pipeline.prompts import load_prompt
+
+    skill = no_knowledge.SKILL if general else "hiv-medication-treatment-pathways"
+    plan["books"] = {"hypothesis": [skill]}
+    definition = load_prompt("board/blind_exploration", skill, include_skill_body=True)
+    plan["prompts"][f"board/blind_exploration:{skill}"] = definition
     if general:
-        from memstara.pipeline import no_knowledge
-        from memstara.pipeline.prompts import load_prompt
-        plan.update(books={"hypothesis": [no_knowledge.SKILL]}, no_knowledge_isolation=no_knowledge.VERSION)
+        plan.update(no_knowledge_isolation=no_knowledge.VERSION)
         plan["hypothesis_policy"]["no_knowledge_matching"] = "blind_v1"
-        plan["prompts"]["board/blind_exploration:hiv-no-knowledge"] = load_prompt("board/blind_exploration", no_knowledge.SKILL)
-        (tmp_path / "config.json").write_text(json.dumps(plan))
         proposal = {"predictor_concepts": proposal["predictor_concepts"], "rationale": "General knowledge of symptoms"}
+    (tmp_path / "config.json").write_text(json.dumps(plan))
+    from memstara.pipeline.experiment_policy import freeze
+    freeze(plan, SimpleNamespace(hypothesis_mode="matcher_no_feedback"))
+    review_calls = []
+    async def choose(scoped, messages, *, tools):
+        review_calls.append(messages)
+        assert definition["skill_body"] in messages[0]["content"]
+        assert messages[0]["content"].endswith(plan["hypothesis_policy"]["final_feature_review"]["prompt"])
+        assert bool(scoped.get("no_knowledge_condition")) == general
+        assert [tool["function"]["name"] for tool in tools] == ["submit_final_features"]
+        data = json.loads(messages[-1]["content"])
+        assert "source_id" not in data and "source_id" not in data["concepts"][0]
+        return call("submit_final_features", {"columns": [c["column"] for c in data["candidates"]]})
+
     turns = []
 
     async def ask(plan, messages):
+        assert definition["skill_body"] in messages[0]["content"]
         if general:
             assert plan["no_knowledge_condition"]
             assert "Procedure for this blind replicate" in messages[0]["content"]
@@ -101,16 +119,17 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
         return {"role": "assistant", "content": "Done"}
 
     def score(concept, allowed):
-        return dict(list({"first": 0.71, "second": 0.79}.items())[:match_count])
+        return dict(list({"first": 0.85, "second": 0.92}.items())[:match_count])
 
     async def run(conn):
-        return await explore(conn, tmp_path, plan, 0, 0, ask=ask, score=score)
+        return await explore(conn, tmp_path, plan, 0, 0, ask=ask, score=score, select_features=choose)
 
     second = await asyncpg.connect(blackboard.dsn())
     try:
         a, b = await asyncio.gather(run(database), run(second))
     finally:
         await second.close()
+    assert len(review_calls) == int(bool(match_count))
     assert len(turns) == 3 and a == b
     assert await database.fetchval("SELECT count(*) FROM memstara_hypothesis_feature_matches") == 2 * match_count
     if match_count:
@@ -507,10 +526,10 @@ async def test_rejected_arguments_get_a_user_turn_before_recovery(database, tmp_
 async def test_matched_feature_sampling_at_handoff(database, scenario, tmp_path, count):
     from memstara.pipeline.blind_matching import handoff, verify_task
     from memstara.pipeline.hypothesis_storage import open_exploration, register_concept, complete_matches
-    from memstara.pipeline.experiment_policy import freeze
 
     plan, proposal = scenario
-    freeze(plan, SimpleNamespace(hypothesis_mode="matcher_no_feedback"))
+    # Historical snapshots must replay the original overflow draw.
+    plan["hypothesis_policy"]["uniform_subset_on_overflow"] = 64
     names = [f"column_{i}" for i in range(count)]
     plan["feature_context"]["features"] = [{"column": name} for name in names]
     eid = await open_exploration(database, plan["run_tag"], tmp_path, None, 1)
@@ -577,3 +596,114 @@ async def test_no_proposal_requires_resolution(database, tmp_path, scenario, end
         assert not result.tasks and result.no_task_reasons == {0: reason} and calls == expected
         replay = await explore_wave(lambda: asyncpg.connect(blackboard.dsn()), tmp_path, plan, 0, [0], ask=ask)
         assert replay.no_task_reasons == result.no_task_reasons and calls == expected
+
+
+@pytest.mark.parametrize("count,selected_count", [(0, 0), (1, 0), (64, 2), (65, 65), (100, 1)])
+async def test_final_review_controls_data_handoff(database, scenario, tmp_path, count, selected_count):
+    from memstara.pipeline.blind_matching import verify_task
+    from memstara.pipeline.experiment_policy import freeze
+    from memstara.pipeline.hypothesis_storage import open_exploration, register_concept, complete_matches
+
+    plan, proposal = scenario
+    freeze(plan, SimpleNamespace(hypothesis_mode="matcher_no_feedback"))
+    names = [f"feature_{i}" for i in range(count)]
+    plan["feature_context"]["features"] = [{"column": name, "meaning": name} for name in names]
+    eid = await open_exploration(database, plan["run_tag"], tmp_path, None, 1)
+    for i, concept in enumerate(proposal["predictor_concepts"]):
+        cid = await register_concept(database, eid, 1, i, concept, "test", proposal["concept_origins"][i])
+        await complete_matches(database, eid, cid, dict.fromkeys(names, 0.85 + i * 0.1))
+    await database.execute(
+        "UPDATE memstara_hypothesis_explorations SET exploration_finished=true WHERE exploration_id=$1", eid
+    )
+    selected = list(reversed(names))[:selected_count]
+    calls = 0
+
+    async def choose(plan, messages, *, tools):
+        nonlocal calls
+        calls += 1
+        assert [t["function"]["name"] for t in tools] == ["submit_final_features"]
+        data = json.loads(messages[-1]["content"])
+        assert [f["column"] for f in data["candidates"]] == names
+        assert len(data["concepts"]) == 2
+        assert all([m["cosine"] for m in f["matches"]] == [0.85, 0.95] for f in data["candidates"])
+        return call("submit_final_features", {"columns": selected})
+
+    reasons = {}
+    options = {"select_features": choose, "no_task_reasons": reasons}
+    task = await explore(database, tmp_path, plan, 0, 0, **options)
+    assert await explore(database, tmp_path, plan, 0, 0, **options) == task
+    assert calls == int(bool(count))
+    if not selected_count:
+        assert task is None and reasons[0] == ("no_features_selected" if count else "no_features")
+        return
+    row = dict(await database.fetchrow("SELECT * FROM memstara_blackboard WHERE task_id=$1", task))
+    evaluation = json.loads(row["evaluation"])
+    assert json.loads(row["columns"]) == selected
+    from memstara.pipeline.feature_audit import match_evidence
+
+    mapping = evaluation["feature_mapping"][0]
+    evidence = match_evidence(evaluation, plan, mapping, mapping["column"])
+    assert evidence == ["Semantic matcher; hypothesis agent final selection", mapping["concept"],
+                        mapping["column"], mapping["similarity_score"], 0.85]
+    assert len(evaluation["feature_mapping"]) == len(selected) * 2
+    assert evaluation["final_feature_review"] == {"candidate_count": count, "selected_count": selected_count}
+    await verify_task(database, row, evaluation, plan, task)
+    with pytest.raises(ValueError, match="predictors differ"):
+        await verify_task(database, {**row, "columns": []}, evaluation, plan, task)
+
+
+@pytest.mark.parametrize("invalid", [["unknown"], ["first", "first"], ["Y"], "first"])
+async def test_review_failure_and_resume_after_saved_decision(database, scenario, tmp_path, monkeypatch, invalid):
+    from memstara.pipeline import blind_exploration
+    from memstara.pipeline.experiment_policy import freeze
+    from memstara.pipeline.hypothesis_storage import open_exploration, register_concept, complete_matches
+
+    plan, proposal = scenario
+    freeze(plan, SimpleNamespace(hypothesis_mode="matcher_no_feedback"))
+    eid = await open_exploration(database, plan["run_tag"], tmp_path, None, 1)
+    cid = await register_concept(database, eid, 1, 0, "Fatigue", "test", proposal["concept_origins"][0])
+    await complete_matches(database, eid, cid, {"first": 0.9})
+    await database.execute(
+        "UPDATE memstara_hypothesis_explorations SET exploration_finished=true WHERE exploration_id=$1", eid
+    )
+    decisions = iter([invalid, ["first"]])
+
+    async def choose(plan, messages, *, tools):
+        return call("submit_final_features", {"columns": next(decisions)})
+
+    async def interrupt(*args):
+        raise asyncio.CancelledError()
+
+    async def run():
+        return await explore(database, tmp_path, plan, 0, 0, select_features=choose)
+
+    with pytest.raises(ExplorationInterrupted) as error:
+        await run()
+    assert error.value.stage == "final_feature_review"
+    assert await database.fetchval("SELECT final_feature_review FROM memstara_hypothesis_explorations") is None
+    assert await database.fetchval("SELECT count(*) FROM memstara_blackboard") == 0
+    with monkeypatch.context() as patch:
+        patch.setattr(blind_exploration, "handoff", interrupt)
+        with pytest.raises(asyncio.CancelledError):
+            await run()
+    assert await run()
+    assert await database.fetchval("SELECT count(*) FROM memstara_blackboard") == 1
+
+
+def test_review_budget_counts_complete_messages_and_tool_schema(monkeypatch):
+    import litellm
+    from memstara.pipeline.final_feature_review import check_input_size, ReviewInputTooLarge
+    from memstara.pipeline.blind_exploration import FINAL_FEATURE_TOOL
+
+    messages = [{"role": "user", "content": "all candidates"}]
+    tools = [FINAL_FEATURE_TOOL]
+    model = "review-test"
+    monkeypatch.setitem(litellm.model_cost, model, {"max_input_tokens": 10})
+
+    def count(**request):
+        assert request == {"model": model, "messages": messages, "tools": tools}
+        return 11
+
+    monkeypatch.setattr(litellm, "token_counter", count)
+    with pytest.raises(ReviewInputTooLarge):
+        check_input_size(model, messages, tools)

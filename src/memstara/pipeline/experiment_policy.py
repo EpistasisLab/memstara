@@ -34,7 +34,12 @@ def freeze(state, args: Any, previous=None):
         state["hypothesis_policy"]["mode"] = args.hypothesis_mode
         state["hypothesis_policy"]["no_knowledge_matching"] = "blind_v1"
         state["hypothesis_policy"]["minimum_cosine_similarity"] = MATCH_COSINE_MINIMUM
-        state["hypothesis_policy"]["uniform_subset_on_overflow"] = 64
+        from memstara.pipeline.prompts import load_prompt
+
+        state["hypothesis_policy"]["final_feature_review"] = {
+            "version": "hypothesis_agent_v1",
+            "prompt": load_prompt("board/final_feature_review")["system_prompt"],
+        }
     if state.get("controlled_comparison"):
         return
     if getattr(args, "no_curator", False):

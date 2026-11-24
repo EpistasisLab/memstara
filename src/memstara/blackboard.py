@@ -365,6 +365,8 @@ CREATE TABLE IF NOT EXISTS memstara_hypothesis_explorations (
 );
 
 ALTER TABLE memstara_hypothesis_explorations ADD COLUMN IF NOT EXISTS
+    final_feature_review JSONB;
+ALTER TABLE memstara_hypothesis_explorations ADD COLUMN IF NOT EXISTS
     registration_writer UUID NOT NULL DEFAULT gen_random_uuid();
 ALTER TABLE memstara_hypothesis_explorations ADD COLUMN IF NOT EXISTS
     error_history JSONB NOT NULL DEFAULT '[]';

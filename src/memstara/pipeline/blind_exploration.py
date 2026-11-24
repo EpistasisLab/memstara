@@ -9,6 +9,7 @@ import asyncpg
 
 from memstara.combinations import task_books
 from memstara.pipeline.blind_matching import handoff, process_pending, score_concept
+from memstara.pipeline.final_feature_review import check_input_size, review_candidates
 from memstara.pipeline.failures import PipelineExecutionFailure
 from memstara.pipeline.run_ownership import RunOwnershipLost
 from memstara.pipeline.hypothesis_storage import open_exploration, register_proposals
@@ -136,6 +137,9 @@ TOOLS = [
 ]
 
 
+FINAL_FEATURE_TOOL = tool("submit_final_features", "Submit the final input columns.", {"columns": STRINGS}, ["columns"])
+
+
 GENERAL_KNOWLEDGE_PROPOSAL = {
     "type": "object",
     "properties": {"predictor_concepts": STRINGS, "rationale": TEXT},
@@ -152,7 +156,7 @@ GENERAL_KNOWLEDGE_TOOLS = [
 REJECTED_TOOL_ARGUMENTS = "Tool arguments were rejected. Correct them and try again."
 
 
-async def model_turn(plan, messages):
+async def model_turn(plan, messages, *, tools=None):
     from motoro.schemas.agent import ModelConfig
     from memstara.pipeline.motoro_transport import SingleAttemptLLMService
     from memstara.pipeline.llm import request_scope
@@ -162,7 +166,10 @@ async def model_turn(plan, messages):
     with request_scope(config.model):
         # Keep blank responses in the audit trail, but omit empty assistant turns on provider replay.
         history = [m for m in messages if m["role"] != "assistant" or m.get("tool_calls") or (m.get("content") or "").strip()]
-        tools = GENERAL_KNOWLEDGE_TOOLS if plan.get("no_knowledge_condition") else TOOLS
+        if tools is not None:
+            check_input_size(config.model, history, tools)
+        else:
+            tools = GENERAL_KNOWLEDGE_TOOLS if plan.get("no_knowledge_condition") else TOOLS
         result = await SingleAttemptLLMService().complete_with_tools(config, history, tools, max_retries=0)
     if result.record.failure_reason:
         correction = "Reissue the tool call using all required arguments in its schema."
@@ -332,6 +339,7 @@ async def explore(
     trial,
     *,
     ask=model_turn,
+    select_features=None,
     read_okf=None,
     wait=None,
     review=None,
@@ -421,8 +429,20 @@ async def explore(
             turns = await process_model_turn(conn, eid, state, turns, plan, ask)
         if not await process_pending(conn, eid, allowed, resume=recover_errors, score=scorer):
             raise ExplorationInterrupted("matcher", "Matching interrupted before data handoff")
-        if review:
+        if review and run["final_feature_review"] is None:
             await review(conn, eid, plan, wave)
+        if plan["hypothesis_policy"].get("final_feature_review") and run["final_feature_review"] is None:
+            if wait:
+                await wait()
+            try:
+                await review_candidates(conn, eid, plan, book, select_features or model_turn, FINAL_FEATURE_TOOL)
+            except ValueError as exc:
+                await conn.execute(
+                    """UPDATE memstara_hypothesis_explorations SET technical_error=$2,
+                       error_history=error_history || $3::jsonb WHERE exploration_id=$1""",
+                    eid, str(exc), json.dumps([{"stage": "final_feature_review", "error": str(exc)}]),
+                )
+                raise ExplorationInterrupted("final_feature_review", str(exc)) from exc
         task = await handoff(conn, eid, plan, trial)
         if task is None and no_task_reasons is not None:
             no_task_reasons[trial] = await conn.fetchval(

@@ -1221,7 +1221,7 @@ async def write_factors(run_dir: Path, calls: list) -> None:
                 "calls": count,
                 "investigated": bool(attempted) or any(c.get("stage", "").startswith("hypothesis") for c in actual),
                 "completed": sum(c.get("status") == "completed" for c in actual) + sum(
-                    bool(e["data_task_id"] or e["stop_reason"] == "no_features") for e in attempted
+                    bool(e["data_task_id"] or e["stop_reason"] in {"no_features", "no_features_selected"}) for e in attempted
                 ),
                 **({"exploration_model_turns": sum(e["model_turns"] for e in attempted)} if attempted else {}),
             }
@@ -2243,6 +2243,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 missing_trials.extend(i for i in trials if i not in matcher_wave.tasks)
                 if not matcher_wave.tasks:
                     descriptions = {
+                        "no_features_selected": "The hypothesis agent selected none of the matched features.",
                         "no_features": "Registered concepts matched no eligible dataset columns.",
                         "insufficient_evidence": INSUFFICIENT_EVIDENCE,
                         "turn_limit_without_proposal": "Model turn limit reached without a registered proposal.",

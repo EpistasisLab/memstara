@@ -24,7 +24,7 @@ AGENTS = [
     "mvp/hypothesis", "mvp/data", "mvp/ml", "mvp/interpreter",
     "board/hypothesis", "board/data", "board/ml", "board/interpreter",
     "board/question", "board/question_review", "board/blind_exploration",
-    "board/report", "pilot/hypothesis", "pilot/data", "pilot/ml",
+    "board/final_feature_review", "board/report", "pilot/hypothesis", "pilot/data", "pilot/ml",
     "board/blind_exploration_no_knowledge", "board/hypothesis_hybrid", "board/hypothesis_no_knowledge",
 ]
 

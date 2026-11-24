@@ -120,7 +120,6 @@ def test_matcher_snapshot_accepts_small_pool_and_replays_selection(tmp_path, mon
     monkeypatch.setenv("AGENTIC_OKF_BUNDLE_DIR", str(tmp_path / "knowledge"))
     monkeypatch.setenv("MEMSTARA_RUN_CONFIG", "")
     monkeypatch.setenv("MEMSTARA_OUTCOME_COLUMN", "")
-    monkeypatch.setattr(snapshot, "load_prompt", lambda *args: {"goal": "fixture", "system_prompt": "fixture"})
     stages = {"hypothesis": "random_features", "data": "data_manual_split", "ml": "ml_logistic_regression",
               "interpreter": "", "report": ""}
     choice = {"version": 1, "combinations": 1, "total_loops": 1,
@@ -131,6 +130,8 @@ def test_matcher_snapshot_accepts_small_pool_and_replays_selection(tmp_path, mon
     run = tmp_path / "run"
     run.mkdir()
     plan = snapshot.freeze(args, run, {})
+    prompt = plan["prompts"]["board/blind_exploration:random_features"]
+    assert prompt["skill_body"] and prompt["skill_body"] in prompt["system_prompt"]
     assert len(plan["feature_context"]["features"]) == columns
     assert fs.validate(["feature_0"], plan, 0)["mode"] == "matcher_no_feedback"
     assert replay(run / "feature_reproduction")["random_loops_replayed"] == 0

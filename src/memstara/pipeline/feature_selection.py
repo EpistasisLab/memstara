@@ -59,7 +59,9 @@ def context(plan, wave):
         mode, sampling = "matcher_no_feedback", "cosine_threshold"
         minimum, maximum = 1, len(pool)
         limit = plan["hypothesis_policy"].get("uniform_subset_on_overflow")
-        if limit is not None:
+        if plan["hypothesis_policy"].get("final_feature_review"):
+            sampling = "cosine_threshold_then_hypothesis_review"
+        elif limit is not None:
             maximum = min(limit, maximum)
             sampling = "cosine_threshold_then_uniform_subset_on_overflow"
     elif skill == "heart-failure-all":

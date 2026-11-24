@@ -74,7 +74,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
         for book in books.get("hypothesis") or [""]:
             key = f"board/blind_exploration:{book}"
             if previous is None:
-                resolved[key] = load_prompt("board/blind_exploration", book)
+                resolved[key] = load_prompt("board/blind_exploration", book, include_skill_body=True)
             elif key in previous["prompts"]:
                 resolved[key] = dict(previous["prompts"][key])
     if two_way and previous is None:

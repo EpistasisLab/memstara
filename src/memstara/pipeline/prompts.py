@@ -192,7 +192,7 @@ def accepts_playbook(name: str) -> bool:
     return bool(_PLAYBOOK.search(body))
 
 
-def load_prompt(name: str, playbook: str = "") -> dict[str, str]:
+def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = False) -> dict[str, str]:
     """Read one agent's prompt, optionally with a playbook spliced into it.
 
     Args:
@@ -218,7 +218,10 @@ def load_prompt(name: str, playbook: str = "") -> dict[str, str]:
 
     snapshot = active_plan()
     if snapshot and f"{name}:{playbook}" in snapshot.get("prompts", {}):
-        return dict(snapshot["prompts"][f"{name}:{playbook}"])
+        stored = dict(snapshot["prompts"][f"{name}:{playbook}"])
+        if not include_skill_body:
+            stored.pop("skill_body", None)
+        return stored
     from memstara.control.catalog import canonical_name
 
     playbook = canonical_name(playbook) if playbook else playbook
@@ -261,21 +264,17 @@ def load_prompt(name: str, playbook: str = "") -> dict[str, str]:
             )
         if playbook.startswith("shared-") and item and name != f"board/{item['stage']}":
             raise ValueError(f"{playbook}: skill belongs to {item['stage']}, not {name}")
-        if item and item.get("source", "").startswith("Shared document"):
-            text = item["content"]
-            body = _PLAYBOOK.sub(lambda _: f"{text}\n\n", body, count=1)
-        elif playbook.startswith("user-"):
+        if playbook.startswith("user-") or (item and item.get("source", "").startswith("Shared document")):
             if not item:
                 raise FileNotFoundError(f"Unknown user skill: {playbook}")
-            body = _PLAYBOOK.sub(lambda _: f"{item['content']}\n\n", body, count=1)
+            text = item["content"]
         else:
             if not book.is_file():
                 raise FileNotFoundError(f"Unknown skill: {playbook}; available: {playbook_names()}")
             _, text = _read(book)
             if not text:
                 raise ValueError(f"{book}: the playbook is empty")
-            body = _PLAYBOOK.sub(lambda _: f"{text}\n\n", body, count=1)
-        # Skill content has already been resolved above.
+        body = _PLAYBOOK.sub(lambda _: f"{text}\n\n", body, count=1)
 
     # Whatever is left goes, playbook or not: a marker nobody filled is a line of syntax
     # for the model to puzzle over, and a second marker is a stage asking for two
@@ -302,7 +301,10 @@ def load_prompt(name: str, playbook: str = "") -> dict[str, str]:
                 f"Source: {reference['source']}\nContent SHA-256: {reference['hash']}\n\n" + reference["content"]
             )
 
-    return {"goal": front["goal"], "system_prompt": body}
+    definition = {"goal": front["goal"], "system_prompt": body}
+    if include_skill_body and playbook:
+        definition["skill_body"] = _INCLUDE.sub(_include_beside(path), _PLAYBOOK.sub("", text))
+    return definition
 
 
 def _include_beside(path: Path) -> Callable[[re.Match[str]], str]:
