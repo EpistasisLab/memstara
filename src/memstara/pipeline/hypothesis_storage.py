@@ -91,13 +91,21 @@ async def register_proposals(conn, plan, wave, writer, proposals):
             try:
                 if not isinstance(item, dict):
                     raise ValueError("Each proposal must be an object")
+                general = plan.get("no_knowledge_condition", False)
+                if general and set(item) != {"predictor_concepts", "rationale"}:
+                    raise ValueError("Submit only predictor_concepts and a general-knowledge rationale")
                 item = {**item, "origin_wave": wave}
                 contract = make_contract(item, plan)
-                if "concept_origins" not in contract:
-                    contract["concept_origins"] = validate_origins(item, plan)
-                tags = item.get("okf_tags")
-                if not isinstance(tags, list) or not tags or any(not isinstance(t, str) or not t.strip() for t in tags):
-                    raise ValueError("Supply nonempty OKF tags")
+                if general:
+                    tags = []
+                    origins = [{} for _ in contract["predictor_concepts"]]
+                else:
+                    if "concept_origins" not in contract:
+                        contract["concept_origins"] = validate_origins(item, plan)
+                    origins = contract["concept_origins"]
+                    tags = item.get("okf_tags")
+                    if not isinstance(tags, list) or not tags or any(not isinstance(t, str) or not t.strip() for t in tags):
+                        raise ValueError("Supply nonempty OKF tags")
             except ValueError as exc:
                 rejected.append({"proposal_index": index, "reason": str(exc)})
                 continue
@@ -117,7 +125,7 @@ async def register_proposals(conn, plan, wave, writer, proposals):
                 rejected.append({"proposal_index": index, "reason": "Existing registration has different evidence"})
                 continue
             ids = []
-            for position, (name, origin) in enumerate(zip(contract["predictor_concepts"], contract["concept_origins"], strict=True)):
+            for position, (name, origin) in enumerate(zip(contract["predictor_concepts"], origins, strict=True)):
                 ids.append(await register_concept(conn, run["exploration_id"], qid, position, name, contract["rationale"], origin))
             accepted.append({"proposal_index": index, "question_id": qid, "concept_ids": ids})
     return {"registered": accepted, "rejected": rejected}

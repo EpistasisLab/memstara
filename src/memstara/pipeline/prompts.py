@@ -224,7 +224,10 @@ def load_prompt(name: str, playbook: str = "") -> dict[str, str]:
     playbook = canonical_name(playbook) if playbook else playbook
     path = (PROMPTS_DIR / name).with_suffix(".md")
     front, body = _read(path)
-    if name == "board/hypothesis" and playbook == "hiv-no-knowledge":
+    if name == "board/blind_exploration" and playbook == "hiv-no-knowledge":
+        path = PROMPTS_DIR / "board/blind_exploration_no_knowledge.md"
+        front, body = _read(path)
+    elif name == "board/hypothesis" and playbook == "hiv-no-knowledge":
         path = PROMPTS_DIR / "board/hypothesis_no_knowledge.md"
         front, body = _read(path)
     elif name == "board/hypothesis" and playbook == "hiv-model-knowledge-with-graph-augmentation":

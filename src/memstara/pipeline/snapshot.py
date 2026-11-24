@@ -152,7 +152,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     from memstara.pipeline.feature_context import freeze_feature_context, minimum_predictors
-    minimum = minimum_predictors(matcher_mode, books.get("hypothesis", []), getattr(args, "knowledge_mode", "okf"))
+    minimum = minimum_predictors(matcher_mode)
     from memstara.stage_models import for_stage
 
     state = {

@@ -94,11 +94,13 @@ def new_hypothesis_mode(knowledge_mode, data_mode):
 
 def hypothesis_mode(plan, wave):
     mode = (plan or {}).get("hypothesis_policy", {}).get("mode", "legacy")
-    if mode == "legacy" or no_external_knowledge(plan):
+    if mode == "legacy":
         return "legacy"
     from memstara.pipeline.no_knowledge import selected
 
-    return "legacy" if selected(plan, wave) else mode
+    if selected(plan, wave):
+        return mode if plan["hypothesis_policy"].get("no_knowledge_matching") == "blind_v1" else "legacy"
+    return "legacy" if no_external_knowledge(plan) else mode
 
 
 def question_tool_names(plan):

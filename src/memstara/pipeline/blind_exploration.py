@@ -136,6 +136,19 @@ TOOLS = [
 ]
 
 
+GENERAL_KNOWLEDGE_PROPOSAL = {
+    "type": "object",
+    "properties": {"predictor_concepts": STRINGS, "rationale": TEXT},
+    "required": ["predictor_concepts", "rationale"],
+    "additionalProperties": False,
+}
+GENERAL_KNOWLEDGE_TOOLS = [
+    tool("propose_questions", "Register concepts with a general-knowledge rationale.",
+         {"questions": {"type": "array", "items": GENERAL_KNOWLEDGE_PROPOSAL, "minItems": 1}}, ["questions"]),
+    next(item for item in TOOLS if item["function"]["name"] == "submit_to_matcher"),
+]
+
+
 REJECTED_TOOL_ARGUMENTS = "Tool arguments were rejected. Correct them and try again."
 
 
@@ -149,7 +162,8 @@ async def model_turn(plan, messages):
     with request_scope(config.model):
         # Keep blank responses in the audit trail, but omit empty assistant turns on provider replay.
         history = [m for m in messages if m["role"] != "assistant" or m.get("tool_calls") or (m.get("content") or "").strip()]
-        result = await SingleAttemptLLMService().complete_with_tools(config, history, TOOLS, max_retries=0)
+        tools = GENERAL_KNOWLEDGE_TOOLS if plan.get("no_knowledge_condition") else TOOLS
+        result = await SingleAttemptLLMService().complete_with_tools(config, history, tools, max_retries=0)
     if result.record.failure_reason:
         correction = "Reissue the tool call using all required arguments in its schema."
         if "propose_questions" in result.record.failure_reason:
@@ -175,6 +189,8 @@ async def model_turn(plan, messages):
 
 async def dispatch(conn, run, plan, wave, name, args, read_okf):
     if name in {"okf_list_domains", "okf_browse"}:
+        if plan.get("no_knowledge_condition"):
+            return {"error": "OKF tools are unavailable for this replicate"}
         arguments = {**args, "origin_wave": wave} if name == "okf_browse" else {}
         try:
             return await read_okf(name, arguments)
@@ -323,6 +339,9 @@ async def explore(
     resume_database=False,
     no_task_reasons=None,
 ):
+    from memstara.pipeline.no_knowledge import scope
+
+    plan = scope(plan, wave)
     eid = await open_exploration(conn, plan["run_tag"], root, plan.get("combination_plan"), trial + 1)
     # A dropped database session releases ownership. Concurrent resumes read the winner's durable state.
     await conn.execute("SELECT pg_advisory_lock(-$1::bigint)", eid)
@@ -344,6 +363,8 @@ async def explore(
         definition = plan["prompts"].get(f"board/blind_exploration:{book}")
         if definition:
             system = definition["system_prompt"]
+        elif plan.get("no_knowledge_condition"):
+            raise ValueError("Missing frozen No Knowledge exploration prompt")
         else:
             system = plan["prompts"][f"board/question:{book}"]["system_prompt"] + (
                 "\nFor this exploration submit each registered concept ID to submit_to_matcher, then "

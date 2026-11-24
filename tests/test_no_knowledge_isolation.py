@@ -45,6 +45,9 @@ def test_scope_is_per_scheduled_condition_and_does_not_mutate_frozen_plan(monkey
     assert hypothesis_mode(p, 0) == "legacy"
     assert hypothesis_mode(p, 1) == "matcher_no_feedback"
     assert nk.scope(p, 1) is p and p == before
+    p["hypothesis_policy"]["no_knowledge_matching"] = "blind_v1"
+    assert hypothesis_mode(p, 0) == hypothesis_mode(p, 1) == "matcher_no_feedback"
+    assert hypothesis_mode(nk.scope(p, 0), 0) == "matcher_no_feedback"
     from memstara.pipeline.iteration_learning import enabled
     assert not enabled(scoped)
 
@@ -138,3 +141,13 @@ def test_actual_agent_execution_receives_only_control_tools_and_no_corpus_metada
     assert "Use only the selected corpus" not in create.call_args.kwargs["user_input"]
     assert entry['dataset_access'] == 'none'
     assert entry['question_input_policy'] == QUESTION_VERSION
+
+
+async def test_blind_no_knowledge_rejects_okf_reads_before_dispatch():
+    from memstara.pipeline.blind_exploration import dispatch, GENERAL_KNOWLEDGE_TOOLS
+    assert {t["function"]["name"] for t in GENERAL_KNOWLEDGE_TOOLS} == {"propose_questions", "submit_to_matcher"}
+    reader = AsyncMock()
+    for name in ("okf_list_domains", "okf_browse", "match_concept", "lookup_predictor_catalog"):
+        answer = await dispatch(None, {}, {"no_knowledge_condition": True}, 0, name, {}, reader)
+        assert "error" in answer
+    reader.assert_not_awaited()

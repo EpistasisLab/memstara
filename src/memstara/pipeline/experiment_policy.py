@@ -32,6 +32,7 @@ def freeze(state, args: Any, previous=None):
         if state.get("comparison_policy", {}).get("baseline_columns"):
             raise ValueError("matcher_no_feedback uses matched predictors only; fixed baseline additions are incompatible")
         state["hypothesis_policy"]["mode"] = args.hypothesis_mode
+        state["hypothesis_policy"]["no_knowledge_matching"] = "blind_v1"
         state["hypothesis_policy"]["minimum_cosine_similarity"] = MATCH_COSINE_MINIMUM
         state["hypothesis_policy"]["uniform_subset_on_overflow"] = 64
     if state.get("controlled_comparison"):

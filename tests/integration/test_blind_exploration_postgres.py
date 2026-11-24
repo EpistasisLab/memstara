@@ -72,12 +72,24 @@ def scenario(tmp_path, monkeypatch):
     return plan, proposal
 
 
+@pytest.mark.parametrize("general", [False, True])
 @pytest.mark.parametrize("match_count", [0, 1, 2])
-async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, scenario, match_count):
+async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, scenario, match_count, general):
     plan, proposal = scenario
+    if general:
+        from memstara.pipeline import no_knowledge
+        from memstara.pipeline.prompts import load_prompt
+        plan.update(books={"hypothesis": [no_knowledge.SKILL]}, no_knowledge_isolation=no_knowledge.VERSION)
+        plan["hypothesis_policy"]["no_knowledge_matching"] = "blind_v1"
+        plan["prompts"]["board/blind_exploration:hiv-no-knowledge"] = load_prompt("board/blind_exploration", no_knowledge.SKILL)
+        (tmp_path / "config.json").write_text(json.dumps(plan))
+        proposal = {"predictor_concepts": proposal["predictor_concepts"], "rationale": "General knowledge of symptoms"}
     turns = []
 
     async def ask(plan, messages):
+        if general:
+            assert plan["no_knowledge_condition"]
+            assert "Procedure for this blind replicate" in messages[0]["content"]
         turns.append(messages[-1].copy())
         if len(turns) == 1:
             return call("propose_questions", {"questions": [proposal]})
@@ -85,7 +97,7 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
             ids = json.loads(turns[-1]["content"])["registered"][0]["concept_ids"]
             return call("submit_to_matcher", {"concept_ids": ids})
         assert json.loads(turns[-1]["content"]) == {"accepted": True}
-        assert "first" not in json.dumps(messages) and "second" not in json.dumps(messages)
+        assert "first" not in json.dumps(messages[1:]) and "second" not in json.dumps(messages[1:])
         return {"role": "assistant", "content": "Done"}
 
     def score(concept, allowed):
@@ -103,6 +115,10 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
     assert await database.fetchval("SELECT count(*) FROM memstara_hypothesis_feature_matches") == 2 * match_count
     if match_count:
         row = await database.fetchrow("SELECT * FROM memstara_blackboard")
+        if general:
+            assert json.loads(row["okf_concept_ids"]) == []
+            mappings = json.loads(row["evaluation"])["feature_mapping"]
+            assert all(not m["concept_origin"] and not m["source_id"] for m in mappings)
         columns = json.loads(row["columns"])
         assert columns == (["first"] if match_count == 1 else ["second", "first"])
         sliced = json.loads(slice_columns(columns, "Y", "sample"))

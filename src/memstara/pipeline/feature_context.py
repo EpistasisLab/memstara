@@ -6,12 +6,8 @@ from pathlib import Path
 from memstara.matcher.catalog import build_catalog
 
 
-def minimum_predictors(mode, hypothesis_skills=(), knowledge_mode="okf"):
-    from memstara.pipeline.no_knowledge import SKILL
-
-    if mode == "matcher_no_feedback" and knowledge_mode != "llm_only" and SKILL not in hypothesis_skills:
-        return 1
-    return 4
+def minimum_predictors(mode):
+    return 1 if mode == "matcher_no_feedback" else 4
 
 
 def freeze_feature_context(

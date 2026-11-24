@@ -160,7 +160,8 @@ async def handoff(conn, exploration, plan, trial):
             if row["feature_name"] not in selected:
                 continue
             origin = json.loads(row["okf_evidence"])
-            sources.add(origin["source_id"])
+            if not plan.get("no_knowledge_condition"):
+                sources.add(origin["source_id"])
             mappings.append(
                 dict(
                     concept=row["concept_name"],
@@ -169,8 +170,8 @@ async def handoff(conn, exploration, plan, trial):
                     rationale=row["rationale"],
                     question_id=row["question_id"],
                     concept_id=row["concept_id"],
-                    source_id=origin["source_id"],
-                    evidence_quote=origin["evidence_quote"],
+                    source_id=origin.get("source_id", ""),
+                    evidence_quote=origin.get("evidence_quote", ""),
                     concept_origin=origin,
                 )
             )
@@ -198,7 +199,7 @@ async def handoff(conn, exploration, plan, trial):
             plan["run_tag"],
             trial,
             plan.get("question") or target,
-            f"Evaluate whether the OKF-matched predictors in this replicate predict {target}.",
+            f"Evaluate whether the matched predictors in this replicate predict {target}.",
             json.dumps(columns),
             target,
             json.dumps(sorted(sources)),
