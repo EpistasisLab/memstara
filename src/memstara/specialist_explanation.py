@@ -364,13 +364,13 @@ def finish(prepared, text, entry, directory, *, normalization=None):
 
 def assemble(snapshot, directory):
     """Assemble the logical experiment across verified immutable attempt receipts."""
-    from memstara.logical_experiment import report_index
+    from memstara.logical_experiment import report_index, report_text
     from memstara.pipeline.checkpoint import atomic_json
 
     index, reports = report_index(snapshot, Path(directory).parent)
     atomic_json(Path(directory).parent / "experiment_index.json", index)
     missing = index["missing_loops"]
-    text = "\n\n".join(reports[loop]["output"] for loop in sorted(reports))
+    text = report_text(index, reports)
     return text, {
         "status": "failed" if missing else "completed",
         "error": "Missing per-condition Explanation reports" if missing else None,
@@ -381,6 +381,7 @@ def assemble(snapshot, directory):
             "source_run_tags": [attempt["run_tag"] for attempt in index["attempts"]],
             "expected_combinations": index["expected_combinations"],
             "missing_loops": missing,
+            "blocked_loops": index["blocked_loops"],
             "aggregation": "verbatim saved reports; no new LLM call",
         },
     }

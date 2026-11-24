@@ -88,6 +88,10 @@ def no_external_knowledge(plan):
     return bool((plan or {}).get("no_knowledge_condition")) or (plan or {}).get("knowledge_policy", {}).get("mode") == "no_okf"
 
 
+def new_hypothesis_mode(knowledge_mode, data_mode):
+    return "matcher_no_feedback" if (knowledge_mode, data_mode) == ("okf", "dataset") else "legacy"
+
+
 def hypothesis_mode(plan, wave):
     mode = (plan or {}).get("hypothesis_policy", {}).get("mode", "legacy")
     if mode == "legacy" or no_external_knowledge(plan):

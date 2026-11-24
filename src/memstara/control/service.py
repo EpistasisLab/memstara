@@ -1274,6 +1274,12 @@ class Handler(BaseHTTPRequestHandler):
                     research_objective=config["target"]["description"],
                     y_column=config["target"]["column"] or "outcome",
                 )
+            from memstara.pipeline.stage_contracts import new_hypothesis_mode
+
+            if not body.get("_retry_source_run"):
+                body["hypothesis_mode"] = new_hypothesis_mode(
+                    body.get("knowledge_mode", "okf"), body.get("data_mode", "dataset")
+                )
             if not research:
                 if body.get("knowledge_mode", "okf") == "okf" and not os.environ.get("AGENTIC_OKF_BUNDLE_DIR"):
                     raise ValueError(

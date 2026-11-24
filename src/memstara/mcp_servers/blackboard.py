@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import difflib
 import json
 import os
@@ -430,10 +431,12 @@ async def read_context_payload(reference: str, pointer: str = "", offset: int = 
 
 
 @mcp.tool()
-async def claim_task(task_type: str, run_tag: str = "", worker: str = "") -> str:
+async def claim_task(task_type: str, run_tag: str = "", worker: str = "", saved_columns: bool = False) -> str:
     """Take one waiting task of your type, so nobody else can take it.
 
     Args:
+        saved_columns: for a named data worker, return a compact task reference and
+            resume its existing claim. Use submit_result(extract_saved_columns=True).
         task_type: one of "data", "ml", "interpret" — the stage you are.
         run_tag: the run you are working. Pass the one you were told to work and you
             will only ever be handed tasks from it. Leaving it empty takes the oldest
@@ -461,6 +464,8 @@ async def claim_task(task_type: str, run_tag: str = "", worker: str = "") -> str
         if run_tag and run_tag != scope:
             return json.dumps({"error": "This tool is scoped to its pipeline run"})
         run_tag = scope
+    if saved_columns and (task_type != "data" or not worker or not run_tag):
+        return json.dumps({"error": "Saved-column claims require a data worker and run tag"})
     try:
         conn = await asyncpg.connect(_dsn())
         try:
@@ -480,11 +485,20 @@ async def claim_task(task_type: str, run_tag: str = "", worker: str = "") -> str
             # work, on that run's money, and files the result under the dead run's tag.
             # run_lock() does not cover this: it only stops two drivers on the *same* tag.
             async with conn.transaction():
+                owned_id = None
+                if run_tag and worker and task_type in ("data", "ml", "interpret"):
+                    await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", run_tag, worker)
+                    # Wait for a concurrent submission to finish before choosing another task.
+                    owned_id = await conn.fetchval(
+                        "SELECT task_id FROM memstara_blackboard WHERE run_tag=$1 AND claimed_by=$2 "
+                        "AND task_type=$3 AND status='in_progress' ORDER BY task_id LIMIT 1 FOR UPDATE",
+                        run_tag, worker, task_type,
+                    )
                 row = await conn.fetchrow(
                     """
                     UPDATE memstara_blackboard SET
                         status     = 'in_progress',
-                        attempts   = attempts + 1,
+                        attempts   = attempts + CASE WHEN status = 'ready' THEN 1 ELSE 0 END,
                         claimed_at = now(),
                         -- Written in the same statement that takes the row, not in a
                         -- second one afterwards. Between two statements there is a
@@ -492,7 +506,7 @@ async def claim_task(task_type: str, run_tag: str = "", worker: str = "") -> str
                         -- and that moment is exactly what the column exists to close.
                         claimed_by = $3,
                         updated_at = now()
-                    WHERE task_id = (
+                    WHERE task_id = COALESCE($5::bigint, (
                         SELECT task_id FROM memstara_blackboard
                         WHERE task_type = $1 AND status = 'ready'
                           -- An empty string reads the whole board, as before
@@ -503,15 +517,18 @@ async def claim_task(task_type: str, run_tag: str = "", worker: str = "") -> str
                         ORDER BY task_id
                         FOR UPDATE SKIP LOCKED
                         LIMIT 1
-                    )
+                    ))
                     RETURNING task_id, run_tag, trial, perspective, hypothesis,
-                              columns, y_column, okf_concept_ids, subset_path,
-                              columns_used, auc, feature_importance, model, claimed_by, evaluation, hypothesis_id,
+                              CASE WHEN NOT $4 THEN columns END AS columns, y_column, okf_concept_ids, subset_path,
+                              columns_used, auc, feature_importance, model, claimed_by,
+                              CASE WHEN NOT $4 THEN evaluation END AS evaluation, hypothesis_id,
                               question_id
                     """,
                     task_type,
                     run_tag,
                     worker,
+                    saved_columns,
+                    owned_id,
                 )
         finally:
             await conn.close()
@@ -535,6 +552,9 @@ async def claim_task(task_type: str, run_tag: str = "", worker: str = "") -> str
         from memstara.evaluation import active_plan
         from memstara.data_allocation import request as allocation_request
 
+        if saved_columns:
+            out = {k: out[k] for k in ("task_id", "run_tag", "trial", "y_column", "claimed_by")}
+            out["extract_saved_columns"] = True
         specification = allocation_request(active_plan(), out["trial"])
         if specification:
             out["data_allocation_request"] = specification
@@ -676,8 +696,12 @@ async def submit_result(
     data_plan: dict | None = None,
     limitations: str = "",
     execution_failed: bool = False,
+    extract_saved_columns: bool = False,
 ) -> str:
     """Save a successful result. Put scientific caveats in limitations, not error.
+
+    With extract_saved_columns=true, extract the owned data task directly and
+    advance it to ML. Supply task_id, worker and any requested data_plan.
 
     error reports a technical inability to execute, never uncertain findings,
     changing SHAP directions, small samples, absent reference scales or low AUC.
@@ -748,6 +772,16 @@ async def submit_result(
                 )
                 if cur is None:
                     return json.dumps({"error": f"no task {task_id}"})
+                if extract_saved_columns:
+                    if error or not worker or subset_path or columns_used is not None or columns_missing is not None:
+                        return json.dumps({"error": "Saved-column extraction requires a worker and no supplied result"})
+                    if cur["task_type"] != "data":
+                        receipt = metadata(cur["evaluation"]).get("data_extraction")
+                        if receipt == {"worker": worker} and cur["task_type"] in ("ml", "interpret"):
+                            return json.dumps({"ok": True, "task_id": task_id, "data_already_submitted": True})
+                        return json.dumps({"error": "Expected a data task"})
+                    if cur["claimed_by"] != worker:
+                        return json.dumps({"error": "Only the assigned data worker may extract this task"})
                 # Only Data publishes a subset. Later stages identify the task,
                 # never rewrite its path (including accidental LLM transcription).
                 if cur["task_type"] != "data":
@@ -822,6 +856,20 @@ async def submit_result(
                 if (plan or {}).get("feature_selection_policy"):
                     # Only verified extraction/model artifacts can update these fields.
                     used_json = missing_json = ""
+                if extract_saved_columns:
+                    from memstara.mcp_servers.data import slice_columns
+
+                    columns = cur["columns"]
+                    if isinstance(columns, str):
+                        columns = json.loads(columns)
+                    extracted = json.loads(await asyncio.to_thread(
+                        slice_columns, columns, cur["y_column"], f"board_{task_id}"
+                    ))
+                    if "error" in extracted:
+                        return json.dumps({"error": extracted["error"], "task_id": task_id})
+                    subset_path = extracted["path"]
+                    used_json = json.dumps(extracted["columns_used"])
+                    missing_json = json.dumps(extracted["columns_missing"])
                 if stage == "data" and plan is not None and plan.get("comparison_policy"):
                     from memstara.comparisons import write_context
 
@@ -966,6 +1014,13 @@ async def submit_result(
                         "UPDATE memstara_blackboard SET evaluation=$2::jsonb WHERE task_id=$1",
                         task_id,
                         json.dumps({**(previous or {}), **measured}),
+                    )
+                if extract_saved_columns:
+                    await conn.execute(
+                        "UPDATE memstara_blackboard SET evaluation = COALESCE(evaluation, '{}'::jsonb) "
+                        "|| jsonb_build_object('data_extraction', jsonb_build_object('worker', $2::text)) "
+                        "WHERE task_id=$1",
+                        task_id, worker,
                     )
                 nxt = NEXT_STAGE.get(stage)  # the next stage (None = this was the last)
                 new_status = "ready" if nxt else "done"  # waiting again if there is a next

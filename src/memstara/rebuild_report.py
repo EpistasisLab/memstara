@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 from memstara.control.history_gate import execution_guard
-from memstara.logical_experiment import lineage, read, report_index
+from memstara.logical_experiment import lineage, read, report_index, report_text
 from memstara.paths import RUNS_DIR
 from memstara.pipeline.checkpoint import atomic_json
 
@@ -72,7 +72,7 @@ def recovered(root):
         return (
             index.get("status") == "completed"
             and not index.get("missing_loops")
-            and len(index["reports"]) == index["expected_combinations"]
+            and len(index["reports"]) + len(index.get("blocked_loops", [])) == index["expected_combinations"]
         )
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return False
@@ -148,7 +148,7 @@ def rebuild(root, *, recover_final_board=False):
                 },
                 overwrite=False,
             )
-        text = "\n\n".join(reports[loop]["output"] for loop in sorted(reports))
+        text = report_text(index, reports)
         status = {
             "status": "completed",
             "agent_run_id": None,
@@ -159,6 +159,7 @@ def rebuild(root, *, recover_final_board=False):
                 "logical_experiment_id": index["id"],
                 "reports": [reports[loop]["summary"] for loop in sorted(reports)],
                 "missing_loops": [],
+                "blocked_loops": index["blocked_loops"],
                 "aggregation": "verbatim verified reports across explicit continuation attempts; no new LLM call",
             },
         }
@@ -177,9 +178,12 @@ def rebuild(root, *, recover_final_board=False):
         if board_timeout:
             paths.append(root / "board.json")
         paths += [Path(row["receipt"]["path"]) for row in index["reports"]]
+        sources = lineage(config, root)
         paths += [
-            directory / "config.json" for _, directory in lineage(config, root) if (directory / "config.json").exists()
+            directory / "config.json" for _, directory in sources if (directory / "config.json").exists()
         ]
+        for row in index["blocked_loops"]:
+            paths.append(next(directory for cfg, directory in sources if cfg["run_tag"] == row["run_tag"]) / "iteration_outcomes.json")
         receipt = {
             "status": "completed",
             "run_tag": config["run_tag"],
@@ -201,8 +205,8 @@ def rebuild(root, *, recover_final_board=False):
                 "recovery_receipt": "report_rebuild.json",
                 "logical_experiment_id": index["id"],
                 "code": "report_rebuilt",
-                "message": "All scheduled analyses and the final report are complete. "
-                "Original attempt diagnostics are retained.",
+                "blocked_insufficient_evidence": [row["loop"] for row in index["blocked_loops"]],
+                "message": "Final report assembled from verified analyses and recorded exploration outcomes.",
             },
         )
         return {key: value for key, value in receipt.items() if key != "files"}

@@ -86,7 +86,7 @@ def normalize_agent_configuration(body):
 DEFAULTS: dict[str, Any] = {
     "research_input_id": "",
     "knowledge_mode": "okf",
-    "hypothesis_mode": "legacy",
+    "hypothesis_mode": "matcher_no_feedback",
     "data_mode": "dataset",
     "research_objective": "",
     "question": "",
@@ -370,7 +370,12 @@ def build_argv(
         validate_skills(selected_books, profile if research_id else None, knowledge_mode=knowledge_mode)
         if research_id:
             argv += ["--research-input-id", research_id]
-    if body.get("hypothesis_mode") == "matcher_no_feedback":
+    from memstara.pipeline.stage_contracts import new_hypothesis_mode
+
+    mode = new_hypothesis_mode(knowledge_mode, data_mode)
+    if body.get("_retry_source_run"):
+        mode = body.get("_retry_experiment_policy", {}).get("hypothesis_policy", {}).get("mode", "legacy")
+    if mode == "matcher_no_feedback":
         if data_mode != "dataset":
             raise ValueError("matcher_no_feedback requires a dataset")
         if baseline:

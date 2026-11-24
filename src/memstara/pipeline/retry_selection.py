@@ -49,7 +49,13 @@ def pending_loops(outcomes, total, saved):
             or value.get("outcome") not in allowed
         ):
             raise ValueError("Invalid saved Loop outcome; review before selective retry")
-    pending = [i for i in candidates if outcomes.get(str(i), {}).get("outcome") != "completed"]
+    from memstara.pipeline.exploration import evidence_block
+
+    pending = []
+    for loop in candidates:
+        row = outcomes.get(str(loop), {})
+        if row.get("outcome") != "completed" and not evidence_block(row, loop, saved.get("trials", 1)):
+            pending.append(loop)
     if not pending:
-        raise ValueError("All selected combinations are already completed")
+        raise ValueError("All selected combinations are already completed or blocked for insufficient evidence")
     return pending

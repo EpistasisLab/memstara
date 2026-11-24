@@ -3,11 +3,12 @@
 import json
 import logging
 from dataclasses import dataclass, field
+from functools import partial
 
 import asyncpg
 
 from memstara.combinations import task_books
-from memstara.pipeline.blind_matching import handoff, process_pending
+from memstara.pipeline.blind_matching import handoff, process_pending, score_concept
 from memstara.pipeline.failures import PipelineExecutionFailure
 from memstara.pipeline.run_ownership import RunOwnershipLost
 from memstara.pipeline.hypothesis_storage import open_exploration, register_proposals
@@ -25,6 +26,7 @@ class ExplorationInterrupted(RuntimeError):
 class ExplorationWave:
     tasks: dict[int, int] = field(default_factory=dict)
     failures: dict[int, dict] = field(default_factory=dict)
+    no_task_reasons: dict[int, str] = field(default_factory=dict)
 
 
 async def explore_wave(connect, root, plan, wave, trials, *, previous_failures=None, **options):
@@ -36,7 +38,8 @@ async def explore_wave(connect, root, plan, wave, trials, *, previous_failures=N
             conn = None
             try:
                 conn = await connect()
-                task = await explore(conn, root, plan, wave, trial, resume_database=resume_database, **options)
+                task = await explore(conn, root, plan, wave, trial, resume_database=resume_database,
+                                     no_task_reasons=result.no_task_reasons, **options)
                 if task is not None:
                     result.tasks[trial] = task
                 break
@@ -133,6 +136,9 @@ TOOLS = [
 ]
 
 
+REJECTED_TOOL_ARGUMENTS = "Tool arguments were rejected. Correct them and try again."
+
+
 async def model_turn(plan, messages):
     from motoro.schemas.agent import ModelConfig
     from memstara.pipeline.motoro_transport import SingleAttemptLLMService
@@ -141,11 +147,17 @@ async def model_turn(plan, messages):
 
     config = ModelConfig(**for_stage(plan.get("stage_models") or deployment_profiles(), "hypothesis"))
     with request_scope(config.model):
-        result = await SingleAttemptLLMService().complete_with_tools(config, messages, TOOLS, max_retries=0)
+        # Keep blank responses in the audit trail, but omit empty assistant turns on provider replay.
+        history = [m for m in messages if m["role"] != "assistant" or m.get("tool_calls") or (m.get("content") or "").strip()]
+        result = await SingleAttemptLLMService().complete_with_tools(config, history, TOOLS, max_retries=0)
     if result.record.failure_reason:
+        correction = "Reissue the tool call using all required arguments in its schema."
+        if "propose_questions" in result.record.failure_reason:
+            correction = "Reissue propose_questions with a nonempty questions array and all required proposal fields."
         return {
+            "correction": correction,
             "role": "assistant",
-            "content": "Tool arguments were rejected. Correct them and try again.",
+            "content": REJECTED_TOOL_ARGUMENTS,
             "invalid_arguments": True,
             "usage_record": result.record.model_dump(mode="json", exclude={"failure_reason"}),
         }
@@ -217,6 +229,9 @@ async def process_tool(conn, run, state, plan, wave, read_okf):
 
 async def process_model_turn(conn, eid, state, turns, plan, ask):
     messages = state["messages"]
+    # Older checkpoints can end at this same rejected call. A tool retry needs a user turn.
+    if messages[-1] == {"role": "assistant", "content": REJECTED_TOOL_ARGUMENTS}:
+        messages.append({"role": "user", "content": "Reissue the tool call using all required arguments in its schema."})
     state["awaiting_turn"] = turns + 1
     turns = await conn.fetchval(
         """UPDATE memstara_hypothesis_explorations SET model_turns=model_turns+1, resume_state=$2
@@ -252,11 +267,45 @@ async def process_model_turn(conn, eid, state, turns, plan, ask):
     if usage := response.pop("usage_record", None):
         state.setdefault("model_calls", {})[str(turns)] = usage
     invalid = response.pop("invalid_arguments", False)
+    correction = response.pop("correction", None)
     messages.append(response)
+    if invalid and correction:
+        messages.append({"role": "user", "content": correction})
     state["pending"] = list(response.get("tool_calls", []))
     state["finished"] = not state["pending"] and not invalid
     await save_state(conn, eid, state)
     return turns
+
+
+async def completion_reason(conn, eid, state, turns):
+    """Require a registered concept or an explicit, recorded abstention."""
+    if await conn.fetchval(
+        "SELECT EXISTS(SELECT FROM memstara_hypothesis_concepts WHERE exploration_id=$1)", eid
+    ):
+        return "agent_finished" if state.get("finished") else "turn_limit"
+
+    messages = state["messages"]
+    last = messages[-1]
+    content = (last.get("content") or "").strip()
+    prefix = "INSUFFICIENT_EVIDENCE:"
+    if last["role"] == "assistant" and content.startswith(prefix) and content[len(prefix):].strip():
+        return "insufficient_evidence"
+    if turns >= 15:
+        return "turn_limit_without_proposal"
+    retries = state.get("completion_retries", 0)
+    if retries >= 2:
+        return "ended_without_proposal"
+    messages.append({
+        "role": "user",
+        "content": (
+            "No proposal was registered. Use propose_questions with a nonempty questions array "
+            "grounded in the sources. If the available evidence cannot support a proposal, reply "
+            "INSUFFICIENT_EVIDENCE: followed by what you examined and why it cannot support one."
+        ),
+    })
+    state.update(finished=False, completion_retries=retries + 1)
+    await save_state(conn, eid, state)
+    return None
 
 
 async def explore(
@@ -272,6 +321,7 @@ async def explore(
     review=None,
     score=None,
     resume_database=False,
+    no_task_reasons=None,
 ):
     eid = await open_exploration(conn, plan["run_tag"], root, plan.get("combination_plan"), trial + 1)
     # A dropped database session releases ownership. Concurrent resumes read the winner's durable state.
@@ -316,13 +366,15 @@ async def explore(
         allowed = {row["column"] for row in plan["feature_context"]["features"]} - {plan["y_column"]}
         if policy := plan.get("feature_selection_policy"):
             allowed.intersection_update(policy["eligible_features"])
-        kwargs = {"score": score} if score else {}
+        # Earlier snapshots used a fixed 0.70 floor for every concept.
+        minimum = plan["hypothesis_policy"].get("minimum_cosine_similarity", 0.70)
+        scorer = score or partial(score_concept, minimum=minimum)
         recover_errors = bool(run["technical_error"])
         while not run["exploration_finished"]:
             if wait:
                 await wait()
             if state.get("requested_work"):
-                if not await process_pending(conn, eid, allowed, requested_only=True, resume=recover_errors, **kwargs):
+                if not await process_pending(conn, eid, allowed, requested_only=True, resume=recover_errors, score=scorer):
                     raise ExplorationInterrupted("matcher", "Matching interrupted before the next model turn")
                 recover_errors = False
                 del state["requested_work"]
@@ -335,19 +387,27 @@ async def explore(
                 state.setdefault("interrupted_turns", []).append(state.pop("awaiting_turn"))
                 await save_state(conn, eid, state)
             if state.get("finished") or turns >= 15:
+                reason = await completion_reason(conn, eid, state, turns)
+                if reason is None:
+                    continue
                 await conn.execute(
                     """UPDATE memstara_hypothesis_explorations SET exploration_finished=TRUE,
                     stop_reason=$2 WHERE exploration_id=$1""",
                     eid,
-                    "agent_finished" if state.get("finished") else "turn_limit",
+                    reason,
                 )
                 break
             turns = await process_model_turn(conn, eid, state, turns, plan, ask)
-        if not await process_pending(conn, eid, allowed, resume=recover_errors, **kwargs):
+        if not await process_pending(conn, eid, allowed, resume=recover_errors, score=scorer):
             raise ExplorationInterrupted("matcher", "Matching interrupted before data handoff")
         if review:
             await review(conn, eid, plan, wave)
-        return await handoff(conn, eid, plan, trial)
+        task = await handoff(conn, eid, plan, trial)
+        if task is None and no_task_reasons is not None:
+            no_task_reasons[trial] = await conn.fetchval(
+                "SELECT stop_reason FROM memstara_hypothesis_explorations WHERE exploration_id=$1", eid
+            )
+        return task
     finally:
         if not conn.is_closed():
             await conn.execute("SELECT pg_advisory_unlock(-$1::bigint)", eid)

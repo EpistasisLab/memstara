@@ -73,8 +73,31 @@ def reference(root, owner, content):
     preview = index(value)
     if len(json.dumps(preview)) > LIMIT // 2:
         preview = {"$keys": list(value) if isinstance(value, dict) else None, "$characters": len(content)}
+    # Wide specialist claims can collapse to a keys-only index. Supply exact
+    # paths into the selected model so the worker can skip raw evaluation pages.
+    paths = []
+    specialist = structured(value.get("interpretation_input")) if isinstance(value, dict) else None
+    if isinstance(specialist, dict):
+        models = specialist.get("models")
+        for name, model in (models.items() if isinstance(models, dict) else ()):
+            if not isinstance(model, dict):
+                continue
+            base = "/interpretation_input/models/" + name.replace("~", "~0").replace("/", "~1")
+            evaluation = model.get("evaluation")
+            replicas = evaluation.get("replicates") if isinstance(evaluation, dict) else None
+            for i, replica in enumerate(replicas if isinstance(replicas, list) else []):
+                performance = replica.get("performance") if isinstance(replica, dict) else None
+                if isinstance(performance, dict):
+                    for split in ("test", "cross_validation", "training"):
+                        if split in performance:
+                            paths.append(f"{base}/evaluation/replicates/{i}/performance/{split}")
+            if "attributions" in model:
+                paths.append(base + "/attributions")
+        if "feature_importance" in value:
+            paths.append("/feature_importance")
     return json.dumps(
         {
+            **({"interpretation_evidence_pointers": paths} if paths else {}),
             "context_reference": ref,
             "partial_view": True,
             "index": preview,

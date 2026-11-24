@@ -159,8 +159,9 @@ async def test_final_turn_and_technical_error_recovery(database, tmp_path, scena
 
 
 def test_unrounded_scores_and_full_scope():
-    entries = [SimpleNamespace(feature_name=str(i), similarity=0.7) for i in range(120)]
-    entries[0].similarity = 0.69996
+    entries = [SimpleNamespace(feature_name=str(i), similarity=0.85) for i in range(120)]
+    entries[0].similarity = 0.849999
+    entries[1].similarity = 0.99
 
     def match(concepts, top_k):
         assert top_k == len(entries)
@@ -320,8 +321,15 @@ async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypa
         requests.append(messages[-1])
         assert {t["function"]["name"] for t in kwargs["tools"]} == {t["function"]["name"] for t in TOOLS}
         if len(requests) == 1:
-            message = call("propose_questions", {"questions": [proposal]})
+            message = {"role": "assistant", "content": ""}
         elif len(requests) == 2:
+            assert "No proposal was registered" in messages[-1]["content"]
+            assert not any(m["role"] == "assistant" for m in messages)
+            message = call("propose_questions", {})
+        elif len(requests) == 3:
+            assert messages[-1]["role"] == "user" and "questions" in messages[-1]["content"]
+            message = call("propose_questions", {"questions": [proposal]})
+        elif len(requests) == 4:
             ids = json.loads(requests[-1]["content"])["registered"][0]["concept_ids"]
             message = call("submit_to_matcher", {"concept_ids": ids})
         else:
@@ -334,14 +342,14 @@ async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypa
 
     monkeypatch.setattr(llm_service, "_acompletion", completion)
     task = await explore(database, tmp_path, plan, 0, 0, score=lambda c, a: {"second": 0.72})
-    assert task and len(requests) == 3
+    assert task and len(requests) == 5
     assert (
         len(
             json.loads(await database.fetchval("SELECT resume_state FROM memstara_hypothesis_explorations"))[
                 "model_calls"
             ]
         )
-        == 3
+        == 5
     )
 
 
@@ -452,3 +460,104 @@ async def test_replicate_isolation_at_external_boundaries(database, tmp_path, sc
     assert set(result.tasks) == {0, 1} and not result.failures
     assert await database.fetchval("SELECT count(*) FROM memstara_blackboard") == 2
     assert await database.fetchval("SELECT sum(model_turns) FROM memstara_hypothesis_explorations") == 6
+
+
+async def test_rejected_arguments_get_a_user_turn_before_recovery(database, tmp_path, scenario):
+    from memstara.pipeline.blind_exploration import REJECTED_TOOL_ARGUMENTS
+
+    plan, proposal = scenario
+    visits = 0
+
+    async def ask(plan, messages):
+        nonlocal visits
+        visits += 1
+        if visits == 1:
+            return {"role": "assistant", "content": REJECTED_TOOL_ARGUMENTS, "invalid_arguments": True}
+        if visits in (2, 3):
+            assert [m["role"] for m in messages][-2:] == ["assistant", "user"]
+            if visits == 2:
+                raise asyncio.CancelledError()
+            return call("propose_questions", {"questions": [proposal]})
+        return {"role": "assistant", "content": "Done"}
+
+    options = dict(ask=ask, score=lambda concept, allowed: {"first": 0.8})
+    with pytest.raises(asyncio.CancelledError):
+        await explore(database, tmp_path, plan, 0, 0, **options)
+    assert await explore(database, tmp_path, plan, 0, 0, **options)
+    assert visits == 4
+
+
+@pytest.mark.parametrize("count", [1, 64, 65, 530])
+async def test_matched_feature_sampling_at_handoff(database, scenario, tmp_path, count):
+    from memstara.pipeline.blind_matching import handoff, verify_task
+    from memstara.pipeline.hypothesis_storage import open_exploration, register_concept, complete_matches
+    from memstara.pipeline.experiment_policy import freeze
+
+    plan, proposal = scenario
+    freeze(plan, SimpleNamespace(hypothesis_mode="matcher_no_feedback"))
+    names = [f"column_{i}" for i in range(count)]
+    plan["feature_context"]["features"] = [{"column": name} for name in names]
+    eid = await open_exploration(database, plan["run_tag"], tmp_path, None, 1)
+    for i, concept in enumerate(proposal["predictor_concepts"]):
+        cid = await register_concept(database, eid, 1, i, concept, "test", proposal["concept_origins"][i])
+        await complete_matches(database, eid, cid, dict.fromkeys(names, 0.9))
+    await database.execute("UPDATE memstara_hypothesis_explorations SET exploration_finished=true WHERE exploration_id=$1", eid)
+    task_id = await handoff(database, eid, plan, 0)
+    assert await handoff(database, eid, plan, 0) == task_id
+    row = dict(await database.fetchrow("SELECT * FROM memstara_blackboard WHERE task_id=$1", task_id))
+    evaluation = json.loads(row["evaluation"])
+    columns = json.loads(row["columns"])
+    if count <= 64:
+        assert columns == names and "matched_feature_draw" not in evaluation
+    else:
+        assert 1 <= len(columns) <= 64
+        assert columns == [name for name in names if name in columns]
+        assert evaluation["matched_feature_draw"]["candidate_count"] == count
+        assert evaluation["matched_feature_draw"]["selected_count"] == len(columns)
+    assert len(evaluation["feature_mapping"]) == len(columns) * 2
+    assert {item["column"] for item in evaluation["feature_mapping"]} == set(columns)
+    assert await database.fetchval("SELECT count(*) FROM memstara_hypothesis_feature_matches") == count * 2
+    await verify_task(database, row, evaluation, plan, task_id)
+    with pytest.raises(ValueError, match="predictors differ"):
+        await verify_task(database, {**row, "columns": []}, evaluation, plan, task_id)
+
+
+@pytest.mark.parametrize("ending", ["recover", "abstain", "empty", "limit"])
+async def test_no_proposal_requires_resolution(database, tmp_path, scenario, ending):
+    from memstara.pipeline.blind_exploration import explore_wave
+    from memstara.pipeline.hypothesis_storage import open_exploration
+
+    plan, proposal = scenario
+    if ending == "limit":
+        eid = await open_exploration(database, plan["run_tag"], tmp_path, None, 1)
+        await database.execute("UPDATE memstara_hypothesis_explorations SET model_turns=14 WHERE exploration_id=$1", eid)
+    calls = 0
+
+    async def ask(plan, messages):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return {"role": "assistant", "content": ""}
+        if messages[-1]["role"] == "user":
+            assert "No proposal was registered" in messages[-1]["content"]
+            if ending == "recover":
+                return call("propose_questions", {"questions": [proposal]})
+            if ending == "abstain":
+                return {"role": "assistant", "content": "INSUFFICIENT_EVIDENCE: Sources do not support the relationship."}
+        return {"role": "assistant", "content": ""}
+
+    result = await explore_wave(
+        lambda: asyncpg.connect(blackboard.dsn()), tmp_path, plan, 0, [0],
+        ask=ask, score=lambda concept, allowed: {"first": 0.8},
+    )
+    if ending == "recover":
+        assert result.tasks[0] and not result.no_task_reasons and calls == 3
+    else:
+        reason, expected = {
+            "abstain": ("insufficient_evidence", 2),
+            "empty": ("ended_without_proposal", 3),
+            "limit": ("turn_limit_without_proposal", 1),
+        }[ending]
+        assert not result.tasks and result.no_task_reasons == {0: reason} and calls == expected
+        replay = await explore_wave(lambda: asyncpg.connect(blackboard.dsn()), tmp_path, plan, 0, [0], ask=ask)
+        assert replay.no_task_reasons == result.no_task_reasons and calls == expected

@@ -58,6 +58,10 @@ def context(plan, wave):
     if hypothesis_mode(plan, wave) == "matcher_no_feedback":
         mode, sampling = "matcher_no_feedback", "cosine_threshold"
         minimum, maximum = 1, len(pool)
+        limit = plan["hypothesis_policy"].get("uniform_subset_on_overflow")
+        if limit is not None:
+            maximum = min(limit, maximum)
+            sampling = "cosine_threshold_then_uniform_subset_on_overflow"
     elif skill == "heart-failure-all":
         mode, sampling = "all", "all_eligible"
         minimum = maximum = len(pool)
@@ -115,7 +119,7 @@ def validate(columns, plan, trial):
     if selected["mode"] == "matcher_no_feedback":
         pool = plan["feature_selection_policy"]["eligible_features"]
         if (not isinstance(columns, list) or not columns or columns != list(dict.fromkeys(columns))
-                or plan["y_column"] in columns or set(columns) - set(pool)):
+                or len(columns) > selected["maximum"] or plan["y_column"] in columns or set(columns) - set(pool)):
             raise ValueError("Matcher handoff requires distinct eligible predictors")
         return {**selected, "actual_count": len(columns), "features": list(columns)}
     from memstara.pipeline.continuation_review import record_and_proceed

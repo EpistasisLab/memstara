@@ -170,3 +170,27 @@ def test_malformed_receipts_fail_with_a_reviewable_error_and_do_not_break_status
     (root/'report_rebuild.json').write_text('[]')
     (root/'pipeline_status.json').write_text('[]')
     assert not recovered(root)
+
+
+def test_evidence_block_finishes_report_and_is_excluded_from_retry(experiment):
+    from memstara.pipeline.exploration import INSUFFICIENT_EVIDENCE
+    from memstara.pipeline.retry_selection import pending_loops
+
+    configs, roots = experiment
+    root = roots[0]
+    (root / "explanation_io/loop-25.json").unlink()
+    path = root / "iteration_outcomes.json"
+    outcomes = json.loads(path.read_text())
+    outcomes["25"] = {"outcome": "blocked", "reason": f"Replicate 25: {INSUFFICIENT_EVIDENCE}"}
+    path.write_text(json.dumps(outcomes))
+    text, entry = assemble(configs[-1], roots[-1] / "explanation_io")
+    assert entry["status"] == "completed" and "Loop 25 (blocked)" in text
+    assert len(entry["specialist_explanation"]["reports"]) == 63
+    assert pending_loops(outcomes, 29, {}) == [29]
+    assert rebuild(roots[-1])["combinations"] == 63
+    assert recovered(roots[-1])
+    outcomes["25"]["reason"] = "Exploration produced no data tasks."
+    path.write_text(json.dumps(outcomes))
+    assert not recovered(roots[-1])
+    assert pending_loops(outcomes, 29, {}) == [25, 29]
+    assert report_index(configs[-1], roots[-1])[0]["missing_loops"] == [25]

@@ -1139,6 +1139,7 @@ async def write_traces(run_dir: Path) -> int:
     shape, so `render()`, one layer below, is called directly.
     """
     if not _CALLS:
+        await write_factors(run_dir, [])
         return 0
 
     out_dir = run_dir / "trace"
@@ -1154,41 +1155,79 @@ async def write_traces(run_dir: Path) -> int:
 
     for call in _CALLS:
         await _trace_one(call)
+    await write_factors(run_dir, _CALLS)
+    return len(_CALLS)
+
+
+async def write_factors(run_dir: Path, calls: list) -> None:
+    from memstara.experiment_registry import identity
+    from memstara.pipeline.checkpoint import atomic_json
+
+    config_path = run_dir / "config.json"
+    config = json.loads(config_path.read_text()) if config_path.exists() else {}
+    explorations = []
+    if config.get("hypothesis_policy", {}).get("mode") == "matcher_no_feedback":
+        experiment, combination, _ = identity(config, run_dir)
+        conn = await asyncpg.connect(dsn())
+        try:
+            explorations = [dict(row) for row in await conn.fetch(
+                """SELECT exploration_id, pipeline_number, replicate, model_turns,
+                          exploration_finished, stop_reason, technical_error, data_task_id
+                   FROM memstara_hypothesis_explorations
+                   WHERE experiment_id=$1 AND combination_id=$2 AND run_tag=$3
+                   ORDER BY pipeline_number, replicate""",
+                experiment, combination, config["run_tag"],
+            )]
+        finally:
+            await conn.close()
+    if not calls and not explorations:
+        return
     roster_path = run_dir / "prompts.json"
     roster = json.loads(roster_path.read_text()) if roster_path.exists() else {}
     # Combination agents are provisioned per combination; the initial roster is
     # only a template and must not falsely report that those agents never ran.
     manifests = sorted(run_dir.glob("loop_*_flavors.json"))
+    hypothesis_ids = {}
     if manifests:
         roster = {}
         for path in manifests:
-            for agent in json.loads(path.read_text())["agents"]:
+            manifest = json.loads(path.read_text())
+            for agent in manifest["agents"]:
+                if agent["stage"] == "hypothesis" and explorations:
+                    hypothesis_ids[manifest["combination"], manifest["repetition"]] = agent["agent_id"]
                 roster[agent["agent_id"]] = {
                     "stage": agent["stage"],
                     "agent_id": agent["agent_id"],
                     "playbook": agent["id"],
                     "skill_hash": agent["hash"],
                 }
+    for row in explorations:
+        row["agent_id"] = (hypothesis_ids[row["pipeline_number"], row["replicate"]]
+                           if manifests else roster["hypothesis"]["agent_id"])
     factors = []
     for key, agent in roster.items():
         if key.startswith("_"):
             continue
-        actual = [c for c in _CALLS if c.get("agent_id") == agent.get("agent_id")]
+        actual = [c for c in calls if c.get("agent_id") == agent.get("agent_id")]
+        attempted = [e for e in explorations if e["agent_id"] == agent.get("agent_id") and e["model_turns"]]
+        count = len(actual) + len(attempted)
         factors.append(
             {
                 "agent": agent.get("stage", key),
                 "agent_id": agent.get("agent_id"),
                 "enabled": True,
                 "skill": agent.get("playbook"),
-                "called": bool(actual),
-                "calls": len(actual),
-                "investigated": any(c.get("stage", "").startswith("hypothesis") for c in actual),
-                "completed": sum(c.get("status") == "completed" for c in actual),
+                "called": bool(count),
+                "calls": count,
+                "investigated": bool(attempted) or any(c.get("stage", "").startswith("hypothesis") for c in actual),
+                "completed": sum(c.get("status") == "completed" for c in actual) + sum(
+                    bool(e["data_task_id"] or e["stop_reason"] == "no_features") for e in attempted
+                ),
+                **({"exploration_model_turns": sum(e["model_turns"] for e in attempted)} if attempted else {}),
             }
         )
-    (run_dir / "factors.json").write_text(json.dumps({"agents": factors, "calls": _CALLS}, indent=2))
+    atomic_json(run_dir / "factors.json", {"agents": factors, "calls": calls, "explorations": explorations})
     print("Execution factors: " + json.dumps(factors))
-    return len(_CALLS)
 
 
 def board_tool_text(raw) -> str:
@@ -2139,6 +2178,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         seeded_total = checkpoint.state["seeded_total"]  # Actual hypotheses requested; used by Explanation.
         from memstara.pipeline.exploration import (
             rounds,
+            INSUFFICIENT_EVIDENCE,
+            evidence_block,
             wait_for_new_questions,
             write_progress,
             record_round,
@@ -2201,7 +2242,22 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 missing_trials = [i for i in missing_trials if i not in trials]
                 missing_trials.extend(i for i in trials if i not in matcher_wave.tasks)
                 if not matcher_wave.tasks:
-                    record_round(run_dir, wave + 1, "blocked", "Exploration produced no data tasks; see replicate records.")
+                    descriptions = {
+                        "no_features": "Registered concepts matched no eligible dataset columns.",
+                        "insufficient_evidence": INSUFFICIENT_EVIDENCE,
+                        "turn_limit_without_proposal": "Model turn limit reached without a registered proposal.",
+                        "ended_without_proposal": "No proposal or evidence explanation after completion prompts.",
+                    }
+                    reasons = {
+                        trial: descriptions.get(reason, reason) for trial, reason in matcher_wave.no_task_reasons.items()
+                    }
+                    reasons.update((trial, error["reason"]) for trial, error in matcher_wave.failures.items())
+                    detail = "; ".join(f"Replicate {trial + 1}: {reason}" for trial, reason in sorted(reasons.items()))
+                    evidence_only = not matcher_wave.failures and all(
+                        matcher_wave.no_task_reasons.get(trial) == "insufficient_evidence" for trial in trials
+                    )
+                    record_round(run_dir, wave + 1, "blocked", detail or "Exploration produced no data tasks.",
+                                 reason_code="insufficient_evidence" if evidence_only else None)
                     waves_run += 1
                     checkpoint.advance(wave, dry_streak=0, waves_run=waves_run,
                                        seeded_total=seeded_total, missing_trials=missing_trials)
@@ -2886,7 +2942,11 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 "message": f"Hypothesis exploration interrupted ({reason}). Resume the saved execution after recovery.",
             })
             return 1
-        if not seeded_total and missing_trials and "matcher_recovery" in checkpoint.state:
+        journal_path = run_dir / "iteration_outcomes.json"
+        journal = json.loads(journal_path.read_text()) if journal_path.exists() else {}
+        evidence_loops = {int(k) for k, row in journal.items() if evidence_block(row, int(k), args.trials)}
+        unresolved_trials = [trial for trial in missing_trials if trial // args.trials + 1 not in evidence_loops]
+        if not seeded_total and unresolved_trials and "matcher_recovery" in checkpoint.state:
             atomic_json(run_dir / "pipeline_status.json", {"status": "incomplete", "missing_trials": missing_trials,
                         "exploration": summary, "report_completed": False})
             checkpoint.finish()
@@ -3001,13 +3061,15 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         if not report_ok:
             note("Report failed; see report_status.json. Completed analysis results are preserved.")
         validation_ok = final_validation is None or final_validation.get("status") == "completed"
+        if not task_count and evidence_loops and (final_validation or {}).get("status") == "not_run":
+            validation_ok = True
         successful_analyses = (
             report_ok
             and validation_ok
-            and task_count > 0
+            and (task_count > 0 or bool(evidence_loops))
             and not unfinished
-            and not missing_trials
-            and not (summary or {}).get("blocked", 0)
+            and not unresolved_trials
+            and (summary or {}).get("blocked", 0) == len(evidence_loops)
         )
         skipped = (summary or {}).get("skipped", 0)
         complete = successful_analyses and not skipped
@@ -3026,6 +3088,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                     else "incomplete",
                     "exploration": summary,
                     "report_completed": report_ok,
+                    "blocked_insufficient_evidence": sorted(evidence_loops),
                     "feature_audit": audit_status,
                     "unfinished_task_ids": unfinished,
                     "missing_trials": sorted(set(missing_trials)),
@@ -3497,6 +3560,10 @@ async def _main() -> int:
     args.knowledge_mode = getattr(args, "knowledge_mode", "okf")
     args.research_objective = getattr(args, "research_objective", "")
     args.ablate_okf = args.ablate_okf or args.knowledge_mode == "llm_only"
+    if not (args.resume or args.retry_source_run or args.report_only):
+        from memstara.pipeline.stage_contracts import new_hypothesis_mode
+
+        args.hypothesis_mode = new_hypothesis_mode("llm_only" if args.ablate_okf else args.knowledge_mode, args.data_mode)
     from memstara.corpus_skills import corpus_profile
 
     if args.ablate_okf or args.data_mode == "proposal" or corpus_profile() != "general":

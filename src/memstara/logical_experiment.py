@@ -122,19 +122,28 @@ def verified_report(snapshot, directory, loop):
 
 def report_index(snapshot, run_root):
     sources = lineage(snapshot, run_root)
-    reports, attempts = {}, []
+    from memstara.pipeline.exploration import evidence_block
+
+    reports, attempts, blocked = {}, [], {}
     for config, directory in sources:
         selected = selected_loops(config, directory)
         attempts.append(
             {"run_tag": config["run_tag"], "config_hash": config["config_hash"], "selected_loops": selected}
         )
+        journal_path = directory / "iteration_outcomes.json"
+        journal = read(journal_path) if journal_path.exists() else {}
         for loop in selected:
+            blocked.pop(loop, None)
+            row = journal.get(str(loop), {})
+            if evidence_block(row, loop, config.get("trials", 1)):
+                blocked[loop] = {"loop": loop, "run_tag": config["run_tag"], "reason": row["reason"]}
             report = verified_report(config, directory, loop)
             if report:
                 # Last verified attempt wins by lineage order, never by AUROC.
                 reports[loop] = report
     total = snapshot["combination_plan"]["total_loops"]
-    missing = [loop for loop in range(1, total + 1) if loop not in reports]
+    blocked = {loop: row for loop, row in blocked.items() if loop not in reports}
+    missing = [loop for loop in range(1, total + 1) if loop not in reports and loop not in blocked]
     return {
         "version": VERSION,
         "id": sources[0][0]["run_tag"],
@@ -143,9 +152,20 @@ def report_index(snapshot, run_root):
         "expected_combinations": total,
         "attempts": attempts,
         "selection_policy": "latest_verified_completed_attempt_per_original_loop",
+        "blocked_loops": [blocked[i] for i in sorted(blocked)],
         "missing_loops": missing,
         "status": "incomplete" if missing else "completed",
         "reports": [
             {key: value for key, value in reports[loop].items() if key != "output"} for loop in sorted(reports)
         ],
     }, reports
+
+
+def report_text(index, reports):
+    parts = [reports[loop]["output"] for loop in sorted(reports)]
+    if index["blocked_loops"]:
+        lines = ["## Hypothesis exploration outcomes",
+                 f"{len(reports)} of {index['expected_combinations']} conditions produced reports."]
+        lines.extend(f"- Loop {row['loop']} (blocked): {row['reason']}" for row in index["blocked_loops"])
+        parts.insert(0, "\n".join(lines))
+    return "\n\n".join(parts)

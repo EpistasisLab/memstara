@@ -65,7 +65,22 @@ def write_progress(run_dir, iteration, stage, tasks=None, *, completed=False):
     atomic_json(target, data)
 
 
-def record_round(run_dir, iteration, outcome, reason=""):
+INSUFFICIENT_EVIDENCE = "Agent explicitly reported insufficient evidence for a proposal."
+
+
+def evidence_block(row, loop, trials=1):
+    if row.get("outcome") != "blocked":
+        return False
+    if row.get("reason_code"):
+        return row["reason_code"] == "insufficient_evidence"
+    # Older controllers only persisted their exact per-replicate reason.
+    first = (loop - 1) * trials + 1
+    return row.get("reason") == "; ".join(
+        f"Replicate {trial}: {INSUFFICIENT_EVIDENCE}" for trial in range(first, first + trials)
+    )
+
+
+def record_round(run_dir, iteration, outcome, reason="", *, reason_code=None):
     """Keep attempted rounds separate from verified end-to-end completion.
 
     A round is updated, not appended twice, so replaying a status write cannot
@@ -85,6 +100,8 @@ def record_round(run_dir, iteration, outcome, reason=""):
     elif outcome != "analysis_complete":
         timing["ended_at"] = time.time()
     state[str(iteration)] = {"outcome": outcome, "reason": reason, **timing}
+    if reason_code:
+        state[str(iteration)]["reason_code"] = reason_code
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(state))
     temporary.replace(path)

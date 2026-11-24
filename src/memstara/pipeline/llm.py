@@ -6,6 +6,7 @@ The temporary transport compatibility boundary lives in motoro_transport.py.
 import asyncio
 import copy
 import json
+import re
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -263,6 +264,33 @@ def provider_messages(messages, model):
     return [{"role": "system", "content": blocks}, *messages[end:]]
 
 
+async def with_current_assignment(messages, worker, run_tag):
+    """Pin live ownership outside the bounded tool history on every board-worker request."""
+    if not run_tag or not re.fullmatch(r"(data|ml|interpret)#[1-9][0-9]*", worker):
+        return messages
+    import asyncpg
+    from memstara.blackboard import dsn
+
+    conn = await asyncpg.connect(dsn(), timeout=10)
+    try:
+        task_id = await conn.fetchval(
+            "SELECT task_id FROM memstara_blackboard WHERE run_tag=$1 AND claimed_by=$2 "
+            "AND task_type=$3 AND status='in_progress' ORDER BY task_id LIMIT 1",
+            run_tag, worker, worker.split("#")[0], timeout=10,
+        )
+    finally:
+        await conn.close()
+    if task_id is None:
+        return messages
+    note = (f"Current board assignment: worker {worker} owns task_id={task_id}. "
+            "Continue this task and use this ID when submitting its result.")
+    if not messages or messages[0]["role"] != "system":
+        return [{"role": "system", "content": note}, *messages]
+    first = messages[0]["content"]
+    content = first + "\n\n" + note if isinstance(first, str) else [*first, {"type": "text", "text": note}]
+    return [{**messages[0], "content": content}, *messages[1:]]
+
+
 async def request_ready(context):
     """Respect user pause, another worker's failure, and execution ownership."""
     from memstara.pipeline.failures import ensure_not_failed
@@ -304,6 +332,37 @@ def record_retry(context, loop, state, attempt, error=None, delay=0):
 
 
 class PipelineLLMService(SingleAttemptLLMService):
+    # The board creates a fresh service for each worker invocation. Count engine
+    # turns outside the transport/validation retries and the rolling message window.
+    _interpretation_turn = 0
+    _interpretation_task_id = None
+
+    def _interpretation_submission(self, context, history, tools):
+        if not context or not re.fullmatch(r"interpret#[1-9][0-9]*", context[2]):
+            return None
+        self._interpretation_turn += 1
+        if interpretation_saved(history):
+            self._interpretation_task_id = None
+            return None
+        claim_ids = {
+            call["id"] for m in history for call in m.get("tool_calls", []) if call.get("id")
+            if call.get("function", {}).get("name", "").endswith("claim_task")
+        }
+        for message in history:
+            if message.get("role") != "tool" or message.get("tool_call_id") not in claim_ids:
+                continue
+            try:
+                claim = json.loads(message["content"])
+            except (TypeError, ValueError):
+                continue
+            if isinstance(claim, dict) and claim.get("claimed_by") == context[2] and type(claim.get("task_id")) is int:
+                self._interpretation_task_id = claim["task_id"]
+        # Reserve the final five of the standard fifteen turns for submission,
+        # validation feedback and acknowledgement.
+        if self._interpretation_turn < 11 or self._interpretation_task_id is None:
+            return None
+        return next((t for t in tools if t["function"]["name"].endswith("submit_result")), None)
+
     async def _request(self, method, config, messages, *args, **kwargs):
         from memstara.pipeline.diagnostics import call_context, call_loop, request_id, record_event
         from memstara.pipeline.failures import stop_execution, retryable_model_error
@@ -320,7 +379,11 @@ class PipelineLLMService(SingleAttemptLLMService):
         if (
             context
             and enabled(active_plan())
-            and any("read_context_payload" in json.dumps(tool, default=str) for tool in tools)
+            and (
+                any("read_context_payload" in json.dumps(tool, default=str) for tool in tools)
+                or (context[2].startswith("interpret") and len(tools) == 1
+                    and tools[0].get("function", {}).get("name", "").endswith("submit_result"))
+            )
         ):
             prepared = prepare(prepared, context)
         if context and context[2] == "report":
@@ -330,11 +393,14 @@ class PipelineLLMService(SingleAttemptLLMService):
                 from memstara.specialist_explanation import record_model
 
                 record_model(config, context, call_loop.get())
+        base_messages = prepared
         with request_scope(config.model):
             attempt = 0
             resumed_from = None
             while attempt < 6:
                 await request_ready(context)
+                if context:
+                    prepared = await with_current_assignment(base_messages, context[2], (active_plan() or {}).get("run_tag"))
                 identity_token = request_id.set(str(uuid4()))
                 started = time.monotonic()
                 provider = getattr(getattr(config, "provider", None), "value", getattr(config, "provider", None))
@@ -499,6 +565,15 @@ class PipelineLLMService(SingleAttemptLLMService):
         submission_instructions = question_submission_instructions(tools)
         if submission_instructions:
             history.append({"role": "user", "content": submission_instructions})
+        required_submission = self._interpretation_submission(call_context.get(), history, tools)
+        if required_submission:
+            tools = [required_submission]
+            history.append({"role": "user", "content": (
+                f"Evidence collection has ended for task_id={self._interpretation_task_id}, "
+                f"worker={call_context.get()[2]}. Submit the interpretation now using the measured "
+                "evidence already retrieved. Follow the selected skill and state any evidence limitations. "
+                "If a genuine technical failure prevents interpretation, report it through submit_result."
+            )})
         pending_repairs = set()
         current_config = config
         for attempt in range(6):
@@ -562,6 +637,10 @@ class PipelineLLMService(SingleAttemptLLMService):
                 )
                 continue
             reason = getattr(getattr(result, "record", None), "failure_reason", None)
+            if required_submission and not reason:
+                calls = getattr(result, "tool_calls", [])
+                if len(calls) != 1 or calls[0].name != required_submission["function"]["name"]:
+                    reason = "tool_args_schema_invalid: this turn requires exactly one submit_result call"
             if not reason:
                 record_repair_recovery(context, pending_repairs, attempt + 1)
                 return defer_question_termination(result, tools, context)

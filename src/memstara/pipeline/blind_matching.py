@@ -2,22 +2,29 @@
 
 import asyncio
 import json
+import random
 
 import asyncpg
 
 from memstara.combinations import task_books
+from memstara.seed_schedule import task_seed
+from memstara.pipeline.experiment_policy import MATCH_COSINE_MINIMUM
 from memstara.pipeline.hypothesis_storage import complete_matches
 
 
-def accepted_scores(matcher, concept, allowed):
+def accepted_scores(matcher, concept, allowed, *, minimum=MATCH_COSINE_MINIMUM):
     (result,) = matcher.match_many([concept], top_k=max(1, len(matcher.entries)))
-    return {m.feature_name: m.similarity for m in result.matches if m.feature_name in allowed and m.similarity >= 0.7}
+    return {
+        m.feature_name: m.similarity
+        for m in result.matches
+        if m.feature_name in allowed and m.similarity >= minimum
+    }
 
 
-def score_concept(concept, allowed):
+def score_concept(concept, allowed, *, minimum=MATCH_COSINE_MINIMUM):
     from memstara.matcher.service import get_matcher
 
-    return accepted_scores(get_matcher(), concept, allowed)
+    return accepted_scores(get_matcher(), concept, allowed, minimum=minimum)
 
 
 async def record_error(conn, exploration, concept, attempts, reason, terminal):
@@ -88,6 +95,26 @@ async def process_pending(conn, exploration, allowed, *, score=score_concept, re
     return True
 
 
+def select_matched_columns(names, plan, trial):
+    """Sample only after unioning accepted matches, retaining dataset column order."""
+    columns = [f["column"] for f in plan["feature_context"]["features"] if f["column"] in names]
+    if len(columns) != len(names) or set(columns) != names or plan["y_column"] in names:
+        raise ValueError("Matches differ from the frozen predictor scope")
+    limit = plan["hypothesis_policy"].get("uniform_subset_on_overflow")
+    if limit is None or len(columns) <= limit:
+        return columns, None
+    base_seed = task_seed(plan, trial)
+    if base_seed is None:
+        base_seed = plan["evaluation"]["seed"]
+    seed = f"matched_features_v1:{base_seed}:{trial}"
+    rng = random.Random(seed)
+    count = rng.randint(1, limit)
+    indices = sorted(rng.sample(range(len(columns)), count))
+    return [columns[i] for i in indices], {
+        "seed": seed, "candidate_count": len(columns), "selected_count": count,
+    }
+
+
 async def handoff(conn, exploration, plan, trial):
     async with conn.transaction():
         run = await conn.fetchrow(
@@ -115,18 +142,23 @@ async def handoff(conn, exploration, plan, trial):
         )
         if not rows:
             await conn.execute(
-                """UPDATE memstara_hypothesis_explorations SET stop_reason='no_features',
+                """UPDATE memstara_hypothesis_explorations SET stop_reason=CASE
+                    WHEN EXISTS (SELECT FROM memstara_hypothesis_concepts WHERE exploration_id=$1) THEN 'no_features'
+                    WHEN stop_reason IN ('insufficient_evidence','turn_limit_without_proposal','ended_without_proposal')
+                        THEN stop_reason
+                    ELSE 'ended_without_proposal' END,
                 technical_error='' WHERE exploration_id=$1""",
                 exploration,
             )
             return None
         names = {row["feature_name"] for row in rows}
-        columns = [f["column"] for f in plan["feature_context"]["features"] if f["column"] in names]
-        if set(columns) != names or plan["y_column"] in names:
-            raise ValueError("Matches differ from the frozen predictor scope")
+        columns, draw = select_matched_columns(names, plan, trial)
+        selected = set(columns)
         mappings = []
         sources = set()
         for row in rows:
+            if row["feature_name"] not in selected:
+                continue
             origin = json.loads(row["okf_evidence"])
             sources.add(origin["source_id"])
             mappings.append(
@@ -154,6 +186,8 @@ async def handoff(conn, exploration, plan, trial):
         )
         from memstara.pipeline.feature_selection import validate
 
+        if draw is not None:
+            evaluation["matched_feature_draw"] = draw
         if selection := validate(columns, plan, trial):
             evaluation["feature_selection"] = selection
         target = plan["y_column"]
@@ -194,7 +228,9 @@ async def verify_task(conn, task, evaluation, plan, source_task):
         evaluation["exploration_id"],
     )
     names = {r["feature_name"] for r in matches}
-    expected = [f["column"] for f in plan["feature_context"]["features"] if f["column"] in names]
+    expected, draw = select_matched_columns(names, plan, task["trial"])
+    if evaluation.get("matched_feature_draw") != draw:
+        raise ValueError("Task sampling record differs from the frozen matcher draw")
     columns = task["columns"]
     if not names or (json.loads(columns) if isinstance(columns, str) else columns) != expected:
         raise ValueError("Task predictors differ from the completed matcher results")

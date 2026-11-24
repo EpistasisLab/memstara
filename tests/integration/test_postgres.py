@@ -149,3 +149,54 @@ async def test_board_read_preserves_final_validation_candidate(database):
     candidates = eligible_tasks(state['tasks'])
     assert [row['task_id'] for row in candidates] == [task]
     assert candidates[0]['subset_path'] == '/synthetic/saved.csv'
+
+
+async def test_saved_column_claim_resumes_and_submits_wide_csv_once(database, tmp_path, monkeypatch):
+    import csv
+    from pathlib import Path
+
+    columns = [f"measurement, {i}" for i in range(1391)]
+    dataset = tmp_path / "wide.csv"
+    with dataset.open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow([*columns, "outcome"])
+        writer.writerow([0] * len(columns) + [1])
+    monkeypatch.setenv("MEMSTARA_DATASET_PATH", str(dataset))
+    task = json.loads(await board.create_task("wide", 0, "fixture", "Wide data", columns, "outcome"))["task_id"]
+    await create("wide", trial=1)
+    replies = await asyncio.gather(*(board.claim_task("data", "wide", "data#1", saved_columns=True) for _ in range(2)))
+    for reply in map(json.loads, replies):
+        assert reply["task_id"] == task and "columns" not in reply and "evaluation" not in reply
+    assert await database.fetchval("SELECT attempts FROM memstara_blackboard WHERE task_id=$1", task) == 1
+    assert "error" in json.loads(await board.submit_result(task, worker="wrong", extract_saved_columns=True))
+    assert json.loads(await board.submit_result(task, worker="data#1", extract_saved_columns=True))["ok"]
+    replay = json.loads(await board.submit_result(task, worker="data#1", extract_saved_columns=True))
+    assert replay["data_already_submitted"]
+    assert "error" in json.loads(await board.submit_result(task, worker="wrong", extract_saved_columns=True))
+    row = await database.fetchrow("SELECT * FROM memstara_blackboard WHERE task_id=$1", task)
+    assert (row["task_type"], row["status"]) == ("ml", "ready")
+    assert json.loads(row["columns_used"]) == columns + ["outcome"]
+    with Path(row["subset_path"]).open(newline="") as stream:
+        assert next(csv.reader(stream)) == columns + ["outcome"]
+
+
+@pytest.mark.parametrize("stage", ["data", "ml", "interpret"])
+async def test_live_assignment_survives_missing_history_and_duplicate_claim(database, stage):
+    from memstara.pipeline.llm import with_current_assignment
+
+    task = await create()
+    other = await create(trial=1)
+    await database.execute("UPDATE memstara_blackboard SET task_type=$1", stage)
+    worker = stage + "#1"
+    messages = [{"role": "system", "content": "Work on the board."}]
+    assert await with_current_assignment(messages, worker, "test-run") == messages
+    replies = await asyncio.gather(*(board.claim_task(stage, "test-run", worker) for _ in range(2)))
+    assert [json.loads(reply)["task_id"] for reply in replies] == [task, task]
+    pinned = await with_current_assignment(messages, worker, "test-run")
+    assert f"task_id={task}" in pinned[0]["content"]
+    assert await with_current_assignment(messages, stage + "#2", "test-run") == messages
+    assert await with_current_assignment(messages, worker, "another-run") == messages
+    assert await database.fetchval("SELECT attempts FROM memstara_blackboard WHERE task_id=$1", task) == 1
+    assert await database.fetchval("SELECT status FROM memstara_blackboard WHERE task_id=$1", other) == "ready"
+    await database.execute("UPDATE memstara_blackboard SET status='done',claimed_by='' WHERE task_id=$1", task)
+    assert await with_current_assignment(messages, worker, "test-run") == messages

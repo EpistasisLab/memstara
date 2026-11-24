@@ -190,3 +190,15 @@ def test_serialized_interpretation_input_supports_direct_nested_json_pointers(tm
     assert json.loads(page["content"]) == evidence
     assert page["index"]["models"]["$pointer"] == "/interpretation_input/models"
     assert "irrelevant_large_array" not in page["content"]
+
+
+def test_wide_claim_advertises_resolvable_specialist_measurements(tmp_path):
+    perf = {"test": {"auc": 0.72}, "cross_validation": {"auc": 0.68}}
+    model = {"evaluation": {"replicates": [{"performance": perf}]}, "attributions": [{"method": "shap"}]}
+    claim = {"interpretation_input": {"models": {"tree/model": model}}, "feature_importance": {"x": 1},
+             "extra": {str(i): "a" * 590 for i in range(50)}}
+    result = json.loads(payloads.reference(tmp_path, "worker", json.dumps(claim)))
+    pages = [payloads.read(tmp_path, result["context_reference"], pointer)
+             for pointer in result["interpretation_evidence_pointers"]]
+    assert [json.loads(p["content"]) for p in pages] == [perf["test"], perf["cross_validation"],
+                                                          model["attributions"], {"x": 1}]

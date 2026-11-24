@@ -91,3 +91,38 @@ def test_provider_termination_evidence_excludes_response_content(context):
     raw = (context / 'model_response_outcomes.jsonl').read_text()
     assert 'private text' not in raw
     assert json.loads(raw)['finish_reasons'] == ['length']
+
+
+@pytest.mark.asyncio
+async def test_interpreter_reserves_submission_turns_after_claim_leaves_history(context, monkeypatch):
+    service = PipelineLLMService()
+    names = ["claim_task", "read_context_payload", "submit_result", "final_answer"]
+    tools = [{"function": {"name": name}} for name in names]
+    config = NS(model="test", max_tokens=4096, fallback_models=[])
+    requests = []
+    answers = iter([names[0]] + [names[1]] * 9 + [names[1], names[2], names[2], names[3]])
+
+    async def request(method, config, messages, offered):
+        requests.append([tool["function"]["name"] for tool in offered])
+        return completion(calls=[NS(name=next(answers))])
+
+    monkeypatch.setattr(service, "_request", request)
+    # Motoro supplies a rolling window. Only turn two sees the claim receipt.
+    history = []
+    for turn in range(1, 14):
+        result = await service.complete_with_tools(config, history, tools)
+        name = result.tool_calls[0].name
+        if turn == 1:
+            receipt = {"task_id": 1218, "claimed_by": "interpret#1"}
+        elif turn == 11:
+            assert name == "submit_result"
+            receipt = {"error": "correct interpretation"}
+        elif turn == 12:
+            receipt = {"ok": True}
+        else:
+            receipt = {"content": "measured evidence"}
+        history = [
+            {"role": "assistant", "tool_calls": [{"id": "tool", "function": {"name": name}}]},
+            {"role": "tool", "tool_call_id": "tool", "content": json.dumps(receipt)},
+        ]
+    assert requests == [names] * 10 + [["submit_result"]] * 3 + [names]

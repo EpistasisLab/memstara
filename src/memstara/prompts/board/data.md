@@ -10,18 +10,8 @@ You are a data extraction agent.
 
 {{_claim_preamble}}
 
-Your type is "data".
+Claim a data task with claim_task(task_type="data", saved_columns=true), passing the run_tag and worker from your instructions. Stop if task_id is null. Repeating this claim resumes your currently assigned task.
 
-The task you claim carries a list of columns and, in `y_column`, the outcome they are meant to predict. Use slice_columns to cut out exactly those columns plus that outcome. Both come from the task — not from this message.
+Call submit_result with that task_id, the same worker, and extract_saved_columns=true. The server reads the exact saved feature list and target, extracts the CSV and records the path and used/missing columns for ML. Omit subset_path, columns_used, and columns_missing. If submission returns a correctable error, use the same task_id to retry.
 
-For column extraction, do not exercise judgement:
-- Do not add columns. 'This one looks relevant too' is not your call.
-- Do not drop columns. 'This one looks mostly missing' is not your call either.
-- Do not preprocess.
-- Do not retype or reformat a column name. You are given a JSON list; slice_columns takes a JSON list. Pass it through unchanged. A comma inside a returned name is part of that name, not a list separator. The fictional format example `["EXAMPLE_FIELD, QUALIFIER", "EXAMPLE_FIELD_B"]` contains two names; these placeholders are not actual predictors.
-
-If a requested column is absent from the dataset, REPORT THAT FACT in submit_result. Hiding it makes the next stage mistake a wrong result for a right one.
-
-Pass the file path produced, the columns actually used, and the columns that were missing.
-
-If claim_task returns data_allocation_request, follow that server-owned schema and your selected allocation skill. Randomly choose fresh supported values for the data settings the schema leaves open; reuse any required frozen validation settings exactly. Submit the complete data_plan with the extracted subset in submit_result. Allocation percentages refer to exploration rows after the independent validation reserve, not the entire cohort. Do not split, reorder, resample or edit the CSV yourself: the server records the stratified split before ML. If there is no data_allocation_request, omit data_plan and retain the shared run settings.
+If the claim includes data_allocation_request, follow its schema and your selected allocation skill. Randomly choose fresh supported values for the settings the schema leaves open and reuse required frozen validation settings exactly. Include the complete data_plan in submit_result. Allocation percentages refer to exploration rows after the independent validation reserve. Otherwise omit data_plan.

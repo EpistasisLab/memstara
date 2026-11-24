@@ -323,3 +323,40 @@ def test_pipeline_first_workspace_launch_and_retry_preserve_order(skills, monkey
     assert json.loads(argv[argv.index('--combination-plan') + 1]) == plan
     with pytest.raises(ValueError, match='execution order'):
         PipelineWorkspace.configuration({**config, 'combination_execution_order': 'unsupported'})
+
+
+def test_blind_factors_count_replicates_and_keep_turns_separate(tmp_path, monkeypatch):
+    import json
+    from unittest.mock import AsyncMock
+
+    pytest.importorskip("motoro")
+    from memstara.pipeline import board
+
+    def write(name, value):
+        (tmp_path / name).write_text(json.dumps(value))
+
+    write("config.json", {"run_tag": "blind", "hypothesis_policy": {"mode": "matcher_no_feedback"}})
+    rows = []
+    for replicate, (turns, task, reason) in enumerate(
+        [(4, 1, "agent_finished"), (3, None, "no_features"), (2, None, ""), (0, None, "")], 1
+    ):
+        write(f"loop_{replicate}_flavors.json", {
+            "combination": 1, "repetition": replicate, "agents": [
+                {"stage": "hypothesis", "agent_id": "actual-h", "id": "okf", "hash": "sha"}
+            ],
+        })
+        rows.append(dict(pipeline_number=1, replicate=replicate, model_turns=turns,
+                         data_task_id=task, stop_reason=reason))
+    db = AsyncMock()
+    db.fetch.return_value = rows
+    monkeypatch.setattr(board.asyncpg, "connect", AsyncMock(return_value=db))
+    monkeypatch.setattr(board, "dsn", lambda: "")
+    monkeypatch.setattr(board, "_CALLS", [])
+    for _ in range(2):
+        asyncio.run(board.write_traces(tmp_path))
+        summary = json.loads((tmp_path / "factors.json").read_text())
+        agent, = summary["agents"]
+        assert agent["called"] and agent["investigated"]
+        assert (agent["calls"], agent["completed"], agent["exploration_model_turns"]) == (3, 2, 9)
+        assert len(summary["explorations"]) == 4
+    assert db.fetch.await_args.args[1:] == ("standalone:blind", "C01", "blind")

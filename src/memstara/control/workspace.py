@@ -352,6 +352,9 @@ class PipelineWorkspace:
                 research_objective=research["target"]["description"],
                 y_column=research["target"]["column"] or "outcome",
             )
+        from memstara.pipeline.stage_contracts import new_hypothesis_mode
+
+        config["hypothesis_mode"] = new_hypothesis_mode(config["knowledge_mode"], config["data_mode"])
         if config.get("knowledge_mode") not in ("okf", "llm_only") or config.get("data_mode") not in (
             "dataset",
             "proposal",
