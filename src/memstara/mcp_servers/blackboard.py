@@ -295,7 +295,7 @@ async def create_task(
                 from memstara.pipeline.evidence_review import final_review
                 evidence_review = final_review(snapshot, os.environ.get("MEMSTARA_RUN_CONFIG", ""), trial,
                                                feature_mapping, perspective, path_uses)
-                from memstara.pipeline.question_semantic_review import task_review
+                from memstara.pipeline.concept_evidence_review import task_review
                 semantic_review = task_review(os.environ.get("MEMSTARA_RUN_CONFIG", ""), question_id, run_tag)
                 task_id = await conn.fetchval(
                     """
@@ -326,7 +326,7 @@ async def create_task(
                             "question_contract": contract,
                             "feature_mapping": feature_mapping,
                             **({"selection_search": selection_search} if selection_search else {}),
-                            **({"question_semantic_review": semantic_review} if semantic_review is not None else {}),
+                            **({"concept_evidence_review": semantic_review} if semantic_review is not None else {}),
                             **({"evidence_review": evidence_review} if evidence_review is not None else {}),
                             **({"hybrid": contract["hybrid"]} if contract and contract.get("hybrid") else {}),
                             "critic": critic,

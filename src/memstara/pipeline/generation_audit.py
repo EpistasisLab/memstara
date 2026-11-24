@@ -14,7 +14,7 @@ def record(root, call, run_tag):
     one small index per call/loop so later calls never scan earlier conversations.
     Model private reasoning is not copied into this index.
     """
-    if root is None or not run_tag or not call.get("stage", "").startswith(("question", "hypothesis")):
+    if root is None or not run_tag or not call.get("stage", "").startswith(("question", "hypothesis", "concept-evidence-review-")):
         return
     try:
         loop = call.get("loop")

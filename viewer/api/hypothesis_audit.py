@@ -119,7 +119,7 @@ def loop_context(tag, loop, config, root=None, candidates=None):
     if candidates is None:
         candidates = recorded_calls(root)
     candidates = [c for c in candidates if isinstance(c, dict) and c.get('loop') == loop
-                  and str(c.get('stage', '')).startswith(('question', 'hypothesis'))]
+                  and str(c.get('stage', '')).startswith(('question', 'hypothesis', 'concept-evidence-review-'))]
     if not candidates:
         context['missing'].append('No question/hypothesis call identities were recorded for this loop.')
     for call in candidates:
@@ -147,12 +147,16 @@ def loop_context(tag, loop, config, root=None, candidates=None):
         except (OSError, ValueError, TypeError, AttributeError):
             context['missing'].append(f"Verified step evidence unavailable for {call.get('run_id')}.")
         skill_id = obj(call.get('skill') or call.get('generation_skill')).get('id')
+        stage = str(call.get('stage', ''))
+        review_key = ('board/concept_evidence_review:' if stage.startswith('concept-evidence-review-')
+                      else 'board/question_review:' if stage.startswith('question-review-') else None)
         # Preserve matching frozen instructions only; do not consult the live catalog.
         record['frozen_instructions'] = [
             {'key': key, 'text': safe(value['system_prompt']),
              'sha256': hashlib.sha256(value['system_prompt'].encode()).hexdigest()}
             for key, value in obj(config.get('prompts')).items()
-            if skill_id and key.endswith(':' + skill_id) and isinstance(value, dict)
+            if (key == review_key if review_key else skill_id and key.endswith(':' + skill_id))
+            and isinstance(value, dict)
             and isinstance(value.get('system_prompt'), str)
         ]
         if not record['frozen_instructions']:
@@ -225,7 +229,7 @@ def assemble(row, config, context):
         'submission_review': safe(evaluation.get('evidence_review')),
         'selection_search': safe(evaluation.get('selection_search')),
         'selection_search_policy': config.get('selection_search_policy'),
-        'question_semantic_review': safe(evaluation.get('question_semantic_review')),
+        'concept_evidence_review': safe(evaluation.get('concept_evidence_review', evaluation.get('question_semantic_review'))),
         'path_provenance': safe(obj(evaluation.get('knowledge_provenance')).get('path_reporting')),
         'path_disclosures': safe([i.get('path_disclosure') for i in evaluation.get('interpretations', []) if isinstance(i, dict) and i.get('path_disclosure')] or evaluation.get('path_disclosure')),
         'path_uses': [safe(obj(e['arguments']).get('path_uses', [])) for e in task_events],

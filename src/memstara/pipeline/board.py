@@ -559,8 +559,11 @@ async def _call_agent_uncontrolled(
         entry["question_input_policy"] = plan["question_input_policy"]
         entry["dataset_access"] = "none"
     if semantic_review:
-        entry["question_semantic_review_policy"] = plan.get("question_semantic_review_policy")
-        entry["skill"] = {"id": "question-semantic-review", "title": "Question evidence review",
+        from memstara.pipeline.concept_evidence_review import frozen_layout
+        layout = frozen_layout(plan)
+        if layout:
+            entry[layout.policy_key] = layout.version
+        entry["skill"] = {"id": "concept-evidence-review", "title": "Concept evidence review",
                           "agent_id": str(agent_id), "phase": "semantic_review"}
     if flavors:
         if BASE_CALL.get():
@@ -1853,7 +1856,7 @@ def chosen_playbooks(args: argparse.Namespace) -> dict[str, list[str]]:
 async def explore_matcher_wave(registry, root, plan, wave, trials, previous_failures):
     from motoro.services.mcp_service import call_server_tool
     from memstara.pipeline.blind_exploration import explore_wave
-    from memstara.pipeline.question_semantic_review import review_exploration
+    from memstara.pipeline.concept_evidence_review import review_exploration
 
     async def read_okf(name, arguments):
         okf_server = await get_server_by_name("okf")

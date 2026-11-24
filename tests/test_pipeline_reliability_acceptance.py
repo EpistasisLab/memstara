@@ -12,7 +12,7 @@ from test_paused_recovery import frozen
 
 @pytest.mark.parametrize('stage,tools', [
     ('question1-1', ['okf_browse', 'propose_questions']),
-    ('question-review-1', []),
+    ('concept-evidence-review-1', []),
     ('hypothesis1', ['lookup_predictor_catalog', 'create_task']),
     ('hypothesis1', ['review_candidate', 'create_task']),
 ])
@@ -29,7 +29,7 @@ def test_new_calls_recover_only_with_acknowledged_pause(tmp_path, stage, tools):
     assert Checkpoint(tmp_path, resume=True).state['calls'] == {'call': 'active'}
     bad = recovery.metadata(tmp_path, (), {'stage': stage, 'tools': [{'tool_name': 'send_email'}]}, None)
     assert not bad['safe']
-    if stage.startswith('question-review'):
+    if stage.startswith('concept-evidence-review'):
         assert not recovery.metadata(tmp_path, (), {'stage': stage, 'tools': [{'tool_name': 'read_results'}]}, None)['safe']
 
 

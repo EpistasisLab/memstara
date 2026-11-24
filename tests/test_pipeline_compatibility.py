@@ -339,7 +339,7 @@ def test_advisory_reviewer_call_releases_gate_and_preserves_run(isolated_board, 
     monkeypatch.setattr(board, "_EXECUTION_GATE", gate)
     if failure_point == "create":
         board.create_run.side_effect = ConnectionError("review provider unavailable")
-    stage = "question-review-27"
+    stage = "concept-evidence-review-27"
     token = advisory_review_stage.set(stage)
     try:
         with pytest.raises(AdvisoryReviewFailure):

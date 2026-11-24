@@ -49,11 +49,11 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     resolved = {}
     from memstara.pipeline.question_isolation import VERSION as question_input_version
     blind_questions = previous is None or previous.get("question_input_policy") == question_input_version
-    from memstara.pipeline.question_semantic_review import VERSION as semantic_review_version
-    semantic_review = previous is None or previous.get("question_semantic_review_policy") == semantic_review_version
+    from memstara.pipeline.concept_evidence_review import CURRENT, frozen_layout
+    semantic_review = CURRENT if previous is None else frozen_layout(previous)
     if semantic_review:
-        key = "board/question_review:"
-        resolved[key] = dict(previous["prompts"][key]) if previous else load_prompt("board/question_review")
+        key = semantic_review.prompt + ":"
+        resolved[key] = dict(previous["prompts"][key]) if previous else load_prompt(semantic_review.prompt)
     for stage in ("hypothesis", "data", "ml", "interpreter", "report"):
         for book in books.get(stage) or [""]:
             key = f"board/{stage}:{book}"
@@ -164,7 +164,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
                 continue
             if previous and key in previous["prompts"]:
                 continue
-            if not key.startswith(("board/interpreter:", "board/report:", "board/question:", "board/question_review:")):
+            if not key.startswith(("board/interpreter:", "board/report:", "board/question:", "board/concept_evidence_review:", "board/question_review:")):
                 prompt["system_prompt"] = INSTRUCTIONS + "\n\n" + prompt["system_prompt"]
     digest = hashlib.sha256()
     with dataset.open("rb") as stream:
@@ -257,7 +257,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     if blind_questions:
         state["question_input_policy"] = question_input_version
     if semantic_review:
-        state["question_semantic_review_policy"] = semantic_review_version
+        state[semantic_review.policy_key] = semantic_review.version
     from memstara.pipeline.context_payloads import VERSION as context_version
 
     if previous is None:

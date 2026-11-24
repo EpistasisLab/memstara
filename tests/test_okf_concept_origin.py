@@ -83,7 +83,7 @@ def test_question_contract_roundtrip_keeps_origin_receipts(receipt):
 
 def test_browse_receipt_is_used_by_semantic_review_only_before_submission(tmp_path):
     import hashlib
-    from memstara.pipeline.question_semantic_review import receipt_evidence
+    from memstara.pipeline.concept_evidence_review import receipt_evidence
     trace={'run_id':'writer','stage':'question0-1','loop':1,'steps':[
         {'tool_call':{'tool':'okf_browse','result':{'documents':[{'id':'s','text':'Source concept.'}]}}},
         {'tool_call':{'tool':'propose_questions','result':{'added':[{'question_id':1}]}}},

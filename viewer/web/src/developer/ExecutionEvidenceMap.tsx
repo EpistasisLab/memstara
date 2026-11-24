@@ -1,3 +1,4 @@
+import {isConceptEvidenceReview} from '../lib/conceptEvidenceReview';
 import {useEffect, useState} from 'react';
 import {ArrowDown, ArrowUpRight, Code2, FileText, Database, Brain, Wrench, CornerDownRight} from 'lucide-react';
 import './execution-evidence-map.css';
@@ -10,7 +11,8 @@ const serialize=(v:unknown)=>typeof v==='string'?v:JSON.stringify(v,null,2);
 const source=(file:string)=>`/developer.html?view=dependencies&file=${encodeURIComponent(file)}`;
 function CodeLinks({stage,tool}:{stage:string;tool:string}) {
  const paths:[string,string][]=[['src/memstara/pipeline/board.py','call_agent → _call_agent_uncontrolled'],['src/memstara/pipeline/llm.py','PipelineLLMService · model service integration']];
- if(stage.startsWith('question'))paths.unshift(['src/memstara/pipeline/question_isolation.py','generate · isolated question phase']);
+ if(isConceptEvidenceReview(stage))paths.unshift(['src/memstara/pipeline/concept_evidence_review.py','review_concepts · assess recorded evidence']);
+ else if(stage.startsWith('question'))paths.unshift(['src/memstara/pipeline/question_isolation.py','generate · isolated question phase']);
  if(stage.startsWith('interpret'))paths.unshift(['src/memstara/interpretation_fanout.py','expand / aggregate · interpretation branches']);
  if(stage.startsWith('report')||stage.startsWith('explanation'))paths.unshift(['src/memstara/specialist_explanation.py','prepare / execute / finish · explanation']);
  const name=tool.split(/[.:/]/).at(-1)??'';

@@ -1,3 +1,4 @@
+import {isConceptEvidenceReview} from '../lib/conceptEvidenceReview';
 import {useEffect, useState} from 'react';
 
 type RecordValue = Record<string, unknown>;
@@ -14,7 +15,7 @@ function timestamp(value: unknown) {
 }
 function time(value: unknown) {const n = timestamp(value); return Number.isFinite(n) ? new Date(n).toISOString() : 'Not recorded';}
 function role(stage: string) {
-  if (stage.startsWith('question-review-')) return 'Question evidence review';
+  if (isConceptEvidenceReview(stage)) return 'Concept evidence review';
   if (stage.startsWith('question')) return 'Question generation';
   if (stage.startsWith('hypothesis')) return 'Hypothesis';
   if (stage.startsWith('data')) return 'Data';

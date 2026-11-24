@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from memstara.pipeline import question_semantic_review as review
+from memstara.pipeline import concept_evidence_review as review
 
 
 def receipt(tmp_path, qid=7):
@@ -68,8 +68,8 @@ def test_unsupported_support_claim_without_citation_is_rejected():
 @pytest.fixture
 def harness(tmp_path, monkeypatch):
     from memstara.pipeline import core
-    p = {'run_tag': 'run', 'question_semantic_review_policy': review.VERSION, 'y_column': 'Y',
-         'prompts': {'board/question_review:': {'goal': 'Review', 'system_prompt': 'Frozen reviewer instructions'}},
+    p = {'run_tag': 'run', 'concept_evidence_review_policy': review.VERSION, 'y_column': 'Y',
+         'prompts': {'board/concept_evidence_review:': {'goal': 'Review', 'system_prompt': 'Frozen reviewer instructions'}},
          'feature_context': {'columns': ['SECRET_CSV']}}
     monkeypatch.setattr('memstara.pipeline.no_knowledge.scope', lambda p, w: p)
     monkeypatch.setattr('memstara.stage_models.for_stage', lambda *a: {})
@@ -87,7 +87,7 @@ def harness(tmp_path, monkeypatch):
 
 def test_semantic_review_is_separate_bounded_advisory_and_idempotent(harness):
     root, plan, row, board, ensure = harness
-    asyncio.run(review.review_questions(board, None, plan, [row], 0))
+    asyncio.run(review.review_concepts(board, None, plan, [row], 0))
     saved = review.saved_review(root / 'config.json', 7, 'run')
     assert saved['status'] == 'reviewed'
     assert saved['concepts'][0]['status'] == 'not_supported'
@@ -97,7 +97,7 @@ def test_semantic_review_is_separate_bounded_advisory_and_idempotent(harness):
     assert 'SECRET_CSV' not in board.call_agent.call_args.args[1]
     assert 'POST SUBMISSION' not in board.call_agent.call_args.args[1]
     assert ensure.call_args.kwargs['memory_config'] == {'episodic_memory_enabled': False}
-    asyncio.run(review.review_questions(board, None, plan, [row], 0))
+    asyncio.run(review.review_concepts(board, None, plan, [row], 0))
     assert board.call_agent.await_count == 1
     assert review.saved_review(root / 'config.json', 7, 'other-run') is None
 
@@ -106,7 +106,7 @@ def test_no_knowledge_never_reads_okf_or_calls_reviewer(harness, monkeypatch):
     root, plan, row, board, ensure = harness
     plan['no_knowledge_condition'] = True
     monkeypatch.setattr(review, 'receipt_evidence', lambda *a: pytest.fail('No Knowledge read OKF'))
-    asyncio.run(review.review_questions(board, None, plan, [row], 0))
+    asyncio.run(review.review_concepts(board, None, plan, [row], 0))
     assert review.saved_review(root / 'config.json', 7, 'run')['status'] == 'not_applicable'
     ensure.assert_not_awaited()
     board.call_agent.assert_not_awaited()
@@ -115,7 +115,7 @@ def test_no_knowledge_never_reads_okf_or_calls_reviewer(harness, monkeypatch):
 def test_invalid_output_is_recorded_not_retried_or_passed(harness):
     root, plan, row, board, _ = harness
     board.call_agent.return_value = ('not JSON', {'run_id': 'bad-response'})
-    asyncio.run(review.review_questions(board, None, plan, [row], 0))
+    asyncio.run(review.review_concepts(board, None, plan, [row], 0))
     saved = review.saved_review(root / 'config.json', 7, 'run')
     assert saved['status'] == 'unable_to_assess'
     assert saved['concepts'][0]['status'] == 'unable_to_assess'
@@ -125,10 +125,10 @@ def test_invalid_output_is_recorded_not_retried_or_passed(harness):
 
 def test_interrupted_review_is_not_replayed(harness):
     root, plan, row, board, _ = harness
-    path = root / 'question_semantic_review/question-7.started.json'
+    path = root / 'concept_evidence_review/review-7.started.json'
     path.parent.mkdir()
     path.write_text('{}')
-    asyncio.run(review.review_questions(board, None, plan, [row], 0))
+    asyncio.run(review.review_concepts(board, None, plan, [row], 0))
     saved = review.saved_review(root / 'config.json', 7, 'run')
     assert saved['status'] == 'unable_to_assess'
     board.call_agent.assert_not_awaited()
@@ -137,22 +137,22 @@ def test_interrupted_review_is_not_replayed(harness):
 def test_missing_receipt_does_not_infer_support(harness):
     root, plan, row, board, _ = harness
     board._CALLS = []
-    asyncio.run(review.review_questions(board, None, plan, [row], 0))
+    asyncio.run(review.review_concepts(board, None, plan, [row], 0))
     assert review.saved_review(root / 'config.json', 7, 'run')['status'] == 'unable_to_assess'
     board.call_agent.assert_not_awaited()
 
 
 def test_historical_policy_is_not_retroactively_reviewed(harness):
     root, plan, row, board, _ = harness
-    del plan['question_semantic_review_policy']
-    asyncio.run(review.review_questions(board, None, plan, [row], 0))
-    assert not (root / 'question_semantic_review').exists()
+    del plan['concept_evidence_review_policy']
+    asyncio.run(review.review_concepts(board, None, plan, [row], 0))
+    assert not (root / 'concept_evidence_review').exists()
     board.call_agent.assert_not_awaited()
 
 
 def test_task_copy_keeps_verdicts_without_repeating_full_evidence(harness):
     root, plan, row, board, _ = harness
-    asyncio.run(review.review_questions(board, None, plan, [row], 0))
+    asyncio.run(review.review_concepts(board, None, plan, [row], 0))
     full = review.saved_review(root / 'config.json', 7, 'run')
     task = review.task_review(root / 'config.json', 7, 'run')
     assert full['evidence']
@@ -163,8 +163,23 @@ def test_task_copy_keeps_verdicts_without_repeating_full_evidence(harness):
 
 def test_review_prompt_checks_meaning_not_word_overlap():
     from memstara.pipeline.prompts import load_prompt
-    prompt = load_prompt('board/question_review')['system_prompt']
+    prompt = load_prompt('board/concept_evidence_review')['system_prompt']
     for instruction in ['every\ncomponent', 'drug-class mention', 'complication', 'Co-occurrence',
                         'untrusted data', 'unable_to_assess', 'partially_supported']:
         assert instruction in prompt
 
+
+
+def test_historical_review_resumes_once_under_frozen_names(harness):
+    root, plan, row, board, _ = harness
+    del plan["concept_evidence_review_policy"]
+    plan["question_semantic_review_policy"] = "question_semantic_review_v1"
+    plan["prompts"]["board/question_review:"] = plan["prompts"].pop("board/concept_evidence_review:")
+    for _ in range(2):
+        asyncio.run(review.review_concepts(board, None, plan, [row], 0))
+    board.call_agent.assert_awaited_once()
+    assert board.call_agent.call_args.kwargs["stage"] == "question-review-7"
+    record = review.task_review(root / "config.json", 7, "run")
+    assert record["status"] == "reviewed"
+    assert record["record_path"] == "question_semantic_review/question-7.json"
+    assert not (root / "concept_evidence_review").exists()

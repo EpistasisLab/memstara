@@ -9,7 +9,7 @@ from memstara.pipeline.failures import require_tools
 from memstara.pipeline.scientific_policy import check_primary_tools
 
 
-@pytest.mark.parametrize('stage,key', [('question0-1','question'), ('question-review-7','question_review'),
+@pytest.mark.parametrize('stage,key', [('question0-1','question'), ('concept-evidence-review-7','concept_evidence_review'),
     ('hypothesis2','hypothesis'), ('data#1','data'), ('ml#1','ml'), ('interpret#2','interpreter'), ('report','report')])
 def test_recorded_stage_names_resolve_without_renaming(stage,key):
     assert contracts.stage_key(stage) == key
@@ -46,12 +46,12 @@ def test_provisioned_tools_satisfy_shared_startup_requirements(monkeypatch,tmp_p
 def test_question_and_reviewer_do_not_receive_mapping_metadata(monkeypatch):
     plan={'question_input_policy':contracts.QUESTION_INPUT_POLICY,
           'research_profile':{'configuration':{'predictor_types':{'SECRET':'numeric'}}}}
-    for stage in ['question0-1','question-review-7']:
+    for stage in ['question0-1','concept-evidence-review-7']:
         result=prepare_call(stage,'input',[],plan,1)
         assert result.prompt=='input'
         assert result.instruction_layers==('stage_driver_input',)
     with pytest.raises(ValueError,match='must not have tools'):
-        prepare_call('question-review-7','input',[{'tool_name':'okf_read'}],plan,1)
+        prepare_call('concept-evidence-review-7','input',[{'tool_name':'okf_read'}],plan,1)
 
 
 def test_final_boundary_uses_scoped_no_knowledge_plan():
@@ -60,12 +60,12 @@ def test_final_boundary_uses_scoped_no_knowledge_plan():
         check_primary_tools('question0-1',[{'tool_name':'okf_read'}],plan)
     check_primary_tools('question0-1',[{'tool_name':'propose_questions'}],plan)
     with pytest.raises(ValueError,match='boundary'):
-        check_primary_tools('question-review-7',[{'tool_name':'propose_questions'}],plan)
+        check_primary_tools('concept-evidence-review-7',[{'tool_name':'propose_questions'}],plan)
 
 
 def test_reviewer_json_survives_motoro_output_unwrapping():
     structured=json.dumps({'concepts':[{'concept':'X','status':'not_supported'}]})
-    assert response_text(structured,'question-review-7')==structured
-    assert response_text(json.dumps({'result':structured}),'question-review-7')==structured
+    assert response_text(structured,'concept-evidence-review-7')==structured
+    assert response_text(json.dumps({'result':structured}),'concept-evidence-review-7')==structured
     assert response_text(json.dumps({'result':'old report'}),'report')=='old report'
     assert response_text('plain report','report')=='plain report'

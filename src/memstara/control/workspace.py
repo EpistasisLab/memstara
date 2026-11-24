@@ -34,7 +34,7 @@ def execution_progress(record):
                 stage = str(call.get("stage", "")).split("#", 1)[0]
                 stage = (
                     "hypothesis"
-                    if stage.startswith(("question", "hypothesis"))
+                    if stage.startswith(("question", "hypothesis", "concept-evidence-review-"))
                     else "interpreter"
                     if stage.startswith("interpret")
                     else stage

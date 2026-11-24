@@ -1,3 +1,4 @@
+import {isConceptEvidenceReview} from '../lib/conceptEvidenceReview';
 import {useEffect, useRef, useState} from 'react';
 import {ArrowDownToLine, ArrowUpFromLine, Activity, ChevronRight, CircleCheck, CircleAlert, Clock3, Play, Pause, Workflow, Search, Database, Brain, FlaskConical, ChartNoAxesCombined, FileText, MessageSquare} from 'lucide-react';
 import '../index.css';
@@ -31,7 +32,7 @@ const payloadHelp: Record<string, string> = {
   'Request event and verified input/output receipts': 'Individual request lifecycle record. Verified receipts match saved file hashes and identities, not semantic correctness. Recorded messages are application-service inputs, not a capture of the provider’s HTTP request.',
 };
 function agentGuide(stage: string) {
-  if (stage.startsWith('question-review-')) return {name: 'Question evidence review', input: 'Proposed concepts and verified OKF excerpts returned before question submission; no CSV or tools.', output: 'Advisory semantic support assessments, evidence quotes and reasons. Findings do not block analysis.'};
+  if (isConceptEvidenceReview(stage)) return {name: 'Concept evidence review', input: 'Proposed concepts and verified OKF excerpts returned before question submission; no CSV or tools.', output: 'Advisory semantic support assessments, evidence quotes and reasons. Findings do not block analysis.'};
   if (stage.startsWith('question')) return {name: 'Question generation', input: 'Current policy: study contract, selected hypothesis skill and permitted knowledge; the question phase cannot inspect CSV columns. Historical runs may use older policies; inspect their frozen prompts.', output: 'A proposed question, concepts and their stated origins. CSV feature selection belongs to the later hypothesis mapping stage.'};
   if (stage.startsWith('hypothesis')) return {name: 'Hypothesis mapping', input: 'Assigned question, study contract and permitted evidence/catalog tools.', output: 'Selected CSV predictors, their rationale and source attribution, recorded as a task.'};
   if (stage.startsWith('data')) return {name: 'Data preparation', input: 'The selected columns and task allocation settings.', output: 'Extracted data references and recorded allocation information for ML.'};
@@ -225,7 +226,7 @@ export default function ExecutionReplay() {
         <div className="replay-track">{agentEvents.map((e, i) => {
           const status = e.call.status ?? 'unknown';
           const failed = /failed|cancelled|error/.test(status);
-          const Icon = e.call.stage.startsWith('question') ? MessageSquare : e.call.stage.startsWith('hypothesis') ? Brain : e.call.stage.startsWith('data') ? Database : e.call.stage.startsWith('ml') ? FlaskConical : e.call.stage.startsWith('interpret') ? ChartNoAxesCombined : FileText;
+          const Icon = (isConceptEvidenceReview(e.call.stage) || e.call.stage.startsWith('question')) ? MessageSquare : e.call.stage.startsWith('hypothesis') ? Brain : e.call.stage.startsWith('data') ? Database : e.call.stage.startsWith('ml') ? FlaskConical : e.call.stage.startsWith('interpret') ? ChartNoAxesCombined : FileText;
           return <div className="replay-node-wrap" key={e.index}><button className={`replay-node ${i === currentAgent ? 'is-selected' : ''}`} aria-pressed={i === currentAgent} onClick={() => jump(e.index)}>
             <span className="replay-node-top"><span className="replay-node-icon"><Icon size={22}/></span><span className="replay-node-number">{String(i + 1).padStart(2, '0')}</span></span>
             <strong>{agentGuide(e.call.stage).name}</strong><span className="replay-skill">{e.call.skill?.title ?? e.call.stage}</span>

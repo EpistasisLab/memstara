@@ -1,10 +1,46 @@
 """Advisory semantic review of question concepts using their own retrieval receipts."""
 import hashlib
 import json
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "question_semantic_review_v1"
+
+@dataclass(frozen=True)
+class ReviewLayout:
+    name: str
+    prompt: str
+    file_prefix: str
+    stage_prefix: str
+
+    @property
+    def policy_key(self):
+        return self.name + "_policy"
+
+    @property
+    def version(self):
+        return self.name + "_v1"
+
+    def record_path(self, question_id):
+        return Path(self.name) / f"{self.file_prefix}-{question_id}.json"
+
+
+CURRENT = ReviewLayout("concept_evidence_review", "board/concept_evidence_review", "review", "concept-evidence-review")
+LEGACY = ReviewLayout("question_semantic_review", "board/question_review", "question", "question-review")
+VERSION = CURRENT.version
+
+
+def frozen_layout(plan):
+    for layout in (CURRENT, LEGACY):
+        if plan.get(layout.policy_key) == layout.version:
+            return layout
+    return None
+
+
+def is_review_stage(stage):
+    return stage.startswith(("concept-evidence-review-", "question-review-"))
+
+
 STATUSES = {"supported", "partially_supported", "not_supported", "unable_to_assess"}
 MAX_EVIDENCE_CHARS = 48000
 
@@ -103,13 +139,14 @@ def saved_review(config, question_id, run_tag):
     """Attach a saved advisory assessment to downstream task/results, never infer it."""
     if not config or type(question_id) is not int or question_id < 1:
         return None
-    path = Path(config).resolve().parent / "question_semantic_review" / f"question-{question_id}.json"
-    try:
-        value = json.loads(path.read_text())
-        if value.get("run_tag") == run_tag and value.get("question_id") == question_id:
+    root = Path(config).resolve().parent
+    for layout in (CURRENT, LEGACY):
+        try:
+            value = json.loads((root / layout.record_path(question_id)).read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(value, dict) and value.get("run_tag") == run_tag and value.get("question_id") == question_id:
             return value
-    except (OSError, ValueError):
-        pass
     return None
 
 
@@ -124,11 +161,12 @@ def task_review(config, question_id, run_tag):
 async def review_exploration(board, registry, conn, exploration, plan, wave):
     rows = await conn.fetch("""SELECT DISTINCT q.question_id, q.question_contract FROM memstara_questions q
         JOIN memstara_hypothesis_concepts c USING (question_id) WHERE c.exploration_id=$1""", exploration)
-    await review_questions(board, registry, plan, rows, wave, exploration=exploration)
+    await review_concepts(board, registry, plan, rows, wave, exploration=exploration)
 
 
-async def review_questions(board, registry, plan, rows, wave, *, exploration=None):
-    if plan.get("question_semantic_review_policy") != VERSION:
+async def review_concepts(board, registry, plan, rows, wave, *, exploration=None):
+    layout = frozen_layout(plan)
+    if layout is None:
         return
     from memstara.pipeline.no_knowledge import scope
     from memstara.pipeline.question_isolation import no_external_knowledge
@@ -138,25 +176,25 @@ async def review_questions(board, registry, plan, rows, wave, *, exploration=Non
 
     plan = scope(plan, wave)
     if board._TRACE_DIR is None:
-        raise ValueError("Question semantic review requires a recording directory")
+        raise ValueError("Concept evidence review requires a recording directory")
     root = board._TRACE_DIR.parent
     for question in rows:
         qid = question["question_id"]
         if type(qid) is not int or qid < 1:
             raise ValueError("Invalid question identity")
-        destination = root / "question_semantic_review" / f"question-{qid}.json"
+        destination = root / layout.record_path(qid)
         if destination.exists():
             saved = saved_review(root / "config.json", qid, plan.get("run_tag"))
             if not saved:
-                raise ValueError("Saved question semantic review identity mismatch")
+                raise ValueError("Saved concept evidence review identity mismatch")
             continue
         contract = decode(question.get("question_contract")) or {}
         concepts = contract.get("predictor_concepts", [])
-        record = {"version": VERSION, "run_tag": plan.get("run_tag"), "question_id": qid,
+        record = {"version": layout.version, "run_tag": plan.get("run_tag"), "question_id": qid,
                   "loop": wave + 1, "execution_effect": "continue_with_recorded_findings",
                   "recorded_at": datetime.now(timezone.utc).isoformat(),
                   "pipeline_id": plan.get("pipeline_id"),
-                  "record_path": f"question_semantic_review/question-{qid}.json",
+                  "record_path": str(destination.relative_to(root)),
                   "assessment_kind": "model_semantic_review_not_scientific_certification",
                   "status": "unable_to_assess", "concepts": [], "reviewer_run_id": None}
         if no_external_knowledge(plan):
@@ -179,7 +217,8 @@ async def review_questions(board, registry, plan, rows, wave, *, exploration=Non
                 candidates.setdefault(call.get("run_id"), call)
             documents, writer = None, None
             for call in candidates.values():
-                if not str(call.get("stage", "")).startswith("question") or str(call.get("stage", "")).startswith("question-review"):
+                stage = str(call.get("stage", ""))
+                if not stage.startswith("question") or is_review_stage(stage):
                     continue
                 try:
                     found = receipt_evidence(root, call, qid)
@@ -193,7 +232,7 @@ async def review_questions(board, registry, plan, rows, wave, *, exploration=Non
                  "No verified pre-submission OKF text receipt was available for this question.")})
             continue
         evidence = bound_evidence(documents)
-        definition = plan["prompts"]["board/question_review:"]
+        definition = plan["prompts"][layout.prompt + ":"]
         record.update(writer_run_id=writer["run_id"] if writer else None,
                       source_receipt=writer["step_evidence"] if writer else {"exploration_id": exploration},
                       evidence=evidence, evidence_omitted=len(evidence) < len(documents),
@@ -202,11 +241,11 @@ async def review_questions(board, registry, plan, rows, wave, *, exploration=Non
         from memstara.pipeline.failures import advisory_review_stage, PipelineExecutionFailure
         from memstara.pipeline.run_ownership import RunOwnershipLost
 
-        stage = f"question-review-{qid}"
+        stage = f"{layout.stage_prefix}-{qid}"
         token = advisory_review_stage.set(stage if exploration is not None else None)
         try:
             agent = await _ensure_agent(
-                f"memstara-question-review-{plan['run_tag']}-{qid}", **definition,
+                f"memstara-{layout.stage_prefix}-{plan['run_tag']}-{qid}", **definition,
                 model_config=ModelConfig(**for_stage(plan.get("stage_models") or deployment_profiles(), "question")),
                 pattern_config={"execution_pattern": "reason_act"},
                 memory_config={"episodic_memory_enabled": False},

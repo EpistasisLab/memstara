@@ -1,7 +1,7 @@
 import {publicEvidence} from '../lib/publicEvidence';
 import PathProvenance, {type PathProvenanceRecord} from './PathProvenance';
 import {useEffect, useState} from 'react';
-import QuestionSemanticReview, {type QuestionSemanticReviewRecord} from './QuestionSemanticReview';
+import ConceptEvidenceReview, {type ConceptEvidenceReviewRecord} from './ConceptEvidenceReview';
 import {GenerationReviewSummary, PredictorReview, SubmissionReview, type SubmissionReviewRecord, type GenerationReviewRecord} from './GenerationReview';
 
 type Mapping = {column?: string; concept?: string; rationale?: string; source_id?: string; source_read_status?: string};
@@ -17,7 +17,7 @@ export type Audit = {
   boundary_review: {status: string; flags: {code: string; tool?: string}[]};
   review?: GenerationReviewRecord;
   submission_review?: SubmissionReviewRecord | null;
-  question_semantic_review?: QuestionSemanticReviewRecord | null;
+  concept_evidence_review?: ConceptEvidenceReviewRecord | null;
 };
 
 export default function HypothesisGenerationAudit({resultId, runTag}: {resultId: number; runTag: string}) {
@@ -77,7 +77,7 @@ export default function HypothesisGenerationAudit({resultId, runTag}: {resultId:
         <GenerationReviewSummary review={audit.review}/>
         <SubmissionReview review={audit.submission_review}/>
         <PathProvenance record={audit.path_provenance} disclosures={audit.path_disclosures}/>
-        <QuestionSemanticReview review={audit.question_semantic_review}/>
+        <ConceptEvidenceReview review={audit.concept_evidence_review}/>
         <h4 className="font-semibold">Predictor selection — agent-declared rationale</h4>
         {!audit.predictor_evidence.length && <p>No predictor mapping rationale was recorded.</p>}
         {audit.predictor_evidence.map((mapping, i) => <section key={i} className="rounded border border-paper-line p-3">

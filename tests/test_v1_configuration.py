@@ -63,7 +63,7 @@ def test_question_writer_snapshot_follows_execution_mode(clean_data, tmp_path, m
     prompts = state["prompts"]
     assert ("board/question:addiction-psychiatric" in prompts) == (mode == "legacy")
     assert ("board/blind_exploration:addiction-psychiatric" in prompts) == (mode == "matcher_no_feedback")
-    assert "board/question_review:" in prompts
+    assert "board/concept_evidence_review:" in prompts
     args.resume = True
     assert freeze(args, tmp_path, books) == state
 
@@ -110,9 +110,9 @@ def test_snapshot_freezes_prompt_and_forces_model_and_seed(clean_data, tmp_path,
         waves=1,
     )
     snapshot = freeze(args, tmp_path, {"hypothesis": ["treatment-toxicity"]})
-    assert snapshot['question_semantic_review_policy'] == 'question_semantic_review_v1'
+    assert snapshot['concept_evidence_review_policy'] == 'concept_evidence_review_v1'
     assert snapshot['selection_search_policy'] == 'cosine_ranked_unique_combinations_v1'
-    assert 'board/question_review:' in snapshot['prompts']
+    assert 'board/concept_evidence_review:' in snapshot['prompts']
     monkeypatch.setattr(catalog.prompts, "PLAYBOOKS_DIR", tmp_path / "no-longer-present")
     assert (
         load_prompt("board/hypothesis", "treatment-toxicity")
@@ -402,3 +402,21 @@ def test_hypothesis_mode_is_frozen_per_execution(clean_data, tmp_path, initial, 
     args.resume = True
     args.hypothesis_mode = resume
     assert freeze(args, tmp_path, {}) == frozen
+
+
+def test_frozen_review_names_preserve_historical_config_hash(clean_data, tmp_path):
+    import hashlib
+
+    args = SimpleNamespace(run_tag="review-resume", question="Predict outcome", hypothesis_agents=1,
+                           y_column="outcome", evaluation="{}", trials=1, waves=1)
+    books = {"hypothesis": ["addiction-psychiatric"]}
+    state = freeze(args, tmp_path, books)
+    state.pop("concept_evidence_review_policy")
+    state["question_semantic_review_policy"] = "question_semantic_review_v1"
+    prompts = state["prompts"]
+    prompts["board/question_review:"] = prompts.pop("board/concept_evidence_review:")
+    state.pop("config_hash")
+    state["config_hash"] = hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
+    (tmp_path / "config.json").write_text(json.dumps(state))
+    args.resume = True
+    assert freeze(args, tmp_path, books) == state

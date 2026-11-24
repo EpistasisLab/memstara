@@ -6,6 +6,8 @@ Historical names/worker IDs are compatibility identifiers, never migration targe
 from dataclasses import dataclass
 import re
 
+from memstara.pipeline.concept_evidence_review import is_review_stage
+
 VERSION = "board_stage_contracts_v1"
 QUESTION_INPUT_POLICY = "dataset_blind_questions_v1"
 
@@ -31,12 +33,12 @@ STAGES = (
                   "Saved conceptual question; no CSV mappings",
                   frozenset({"okf_list_domains", "okf_search", "okf_read", "propose_questions"}),
                   frozenset({"okf", "memstara-blackboard"}), "question_contract.make_contract",
-                  "question_review", ("question_contract", "generation_audit", "step_evidence")),
-    StageContract("question_review", "Question evidence review", "board/question_review", None,
+                  "concept_evidence_review", ("question_contract", "generation_audit", "step_evidence")),
+    StageContract("concept_evidence_review", "Concept evidence review", "board/concept_evidence_review", None,
                   ("saved concepts", "verified pre-submission OKF excerpts"),
                   "Advisory concept support assessments; no question mutation",
-                  frozenset(), frozenset(), "question_semantic_review.validate_response",
-                  "hypothesis", ("question_semantic_review", "step_evidence")),
+                  frozenset(), frozenset(), "concept_evidence_review.validate_response",
+                  "hypothesis", ("concept_evidence_review", "step_evidence")),
     StageContract("hypothesis", "Hypothesis / feature mapping", "board/hypothesis", "hypothesis",
                   ("assigned question", "permitted OKF", "eligible CSV catalog", "selection rules"),
                   "Saved task with original CSV predictors and mapping rationales",
@@ -76,8 +78,8 @@ LEGACY_QUESTION_TOOLS = CONTRACTS["question"].tools | {"read_question_catalog"}
 
 
 def stage_key(stage):
-    if stage.startswith("question-review-") or stage == "question_review":
-        return "question_review"
+    if is_review_stage(stage) or stage in ("concept_evidence_review", "question_review"):
+        return "concept_evidence_review"
     match = re.fullmatch(r"(question|hypothesis|data|ml|interpret(?:er)?|report)(?:[#0-9-].*)?", stage)
     if not match:
         raise ValueError(f"Unknown pipeline stage: {stage}")

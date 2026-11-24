@@ -8,6 +8,8 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
+from memstara.pipeline.concept_evidence_review import is_review_stage
+
 
 @dataclass(frozen=True)
 class PreparedCall:
@@ -31,11 +33,11 @@ def prepare_call(stage, prompt, tools, plan, loop):
 
     plan = knowledge_scope(plan, max(0, (loop or 1) - 1))
     from memstara.pipeline.question_isolation import enabled as blind_enabled, tools_for as blind_tools
-    blind_question = stage.startswith("question") and blind_enabled(plan)
-    semantic_review = stage.startswith("question-review-")
+    semantic_review = is_review_stage(stage)
+    blind_question = (semantic_review or stage.startswith("question")) and blind_enabled(plan)
     if semantic_review and tools:
-        raise ValueError("Question semantic reviewer must not have tools")
-    if stage.startswith("question") and not blind_question:
+        raise ValueError("Concept evidence reviewer must not have tools")
+    if (semantic_review or stage.startswith("question")) and not blind_question:
         raise ValueError(
             "Historical dataset-visible question generation is disabled. Start a new execution "
             "with dataset-blind questions; saved questions and results remain unchanged."
@@ -109,7 +111,7 @@ def response_text(output, stage):
     """Motoro may return a result envelope or a direct structured reviewer response."""
     try:
         value = json.loads(output or "")
-        if stage.startswith("question-review-") and isinstance(value, dict) and "result" not in value:
+        if is_review_stage(stage) and isinstance(value, dict) and "result" not in value:
             return output
         return str(value.get("result", ""))
     except (json.JSONDecodeError, TypeError, AttributeError):

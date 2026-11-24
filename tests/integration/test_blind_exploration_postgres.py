@@ -267,12 +267,12 @@ async def test_source_to_matcher_and_interrupted_model_turn(database, tmp_path, 
 @pytest.mark.parametrize("review_outcome", ["rejected", "service_failure"])
 async def test_advisory_review_does_not_gate_handoff(database, tmp_path, scenario, monkeypatch, review_outcome):
     from unittest.mock import AsyncMock
-    from memstara.pipeline import question_semantic_review as reviews
+    from memstara.pipeline import concept_evidence_review as reviews
     from memstara.pipeline import core
 
     plan, proposal = scenario
-    plan["question_semantic_review_policy"] = reviews.VERSION
-    plan["prompts"]["board/question_review:"] = {"system_prompt": "Review the evidence"}
+    plan["concept_evidence_review_policy"] = reviews.VERSION
+    plan["prompts"]["board/concept_evidence_review:"] = {"system_prompt": "Review the evidence"}
     reply = {
         "concepts": [
             {"concept": name, "reason": "Insufficient evidence", "status": "not_supported", "evidence": []}

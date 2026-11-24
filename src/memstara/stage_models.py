@@ -58,6 +58,8 @@ def validate_call(config, stage, snapshot):
     profiles = (snapshot or {}).get("stage_models")
     if not profiles:
         return
+    if stage.startswith("concept-evidence-review-"):
+        stage = "question"
     match = re.match(r"^(question|hypothesis|data|ml|interpret(?:er)?|report)(?:[#0-9-].*)?$", stage)
     if not match:
         raise ValueError("Unknown stage for frozen model routing")
@@ -181,6 +183,8 @@ def validate_endpoint(endpoint: str, *, allow_http: bool = False) -> None:
 def for_stage(profiles: dict, stage: str) -> dict:
     import re
 
+    if stage.startswith("concept-evidence-review-"):
+        stage = "question"
     match = re.fullmatch(
         r"(question|hypothesis|data|ml|interpretation|interpreter|interpret|explanation|report)(?:[#0-9-].*)?", stage
     )

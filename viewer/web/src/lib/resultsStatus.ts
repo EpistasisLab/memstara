@@ -1,3 +1,4 @@
+import {isConceptEvidenceReview} from './conceptEvidenceReview.ts';
 import {scheduledLabel,type Schedule} from './replicateIdentity.ts';
 interface PipelineStatus {status: string; message?: string; stage?: string; loop?: number | null; code?: string}
 
@@ -33,7 +34,7 @@ export function resultsStatus(pipeline?: PipelineStatus | null, stale = false, e
         const stages:Record<string,string>={question:'Question generation',hypothesis:'Hypothesis generation',
           data:'Data preparation',ml:'Model training',interpret:'Interpretation',interpreter:'Interpretation',report:'Explanation report',preflight:'Startup checks'};
         const role=pipeline.stage?.match(/^(question|hypothesis|data|ml|interpreter|interpret|report|preflight)(?:[#\d-].*)?$/)?.[1];
-        const location=role ? ` at ${stages[role]}` : '';
+        const location=isConceptEvidenceReview(pipeline.stage ?? undefined) ? ' at Concept evidence review' : role ? ` at ${stages[role]}` : '';
         const loop=typeof pipeline.loop==='number' && pipeline.loop>0 ? ` (${scheduledLabel(pipeline.loop,plan)})` : '';
         const generic=pipeline.message?.includes('Pipeline could not safely continue; inspect console.log and trace/');
         const reason=generic || !pipeline.message ? 'The saved diagnostic does not identify the cause. Saved results remain available.' : pipeline.message;

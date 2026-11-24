@@ -207,7 +207,7 @@ BOARD_FOLDERS = {
     "interpreter": "interpreter_agent",
     "ml": "ml_agent",
     "question": "hypothesis_agent",
-    "question_review": "question_review",
+    "concept_evidence_review": "concept_evidence_review",
     "report": "explanation_agent",
 }
 
@@ -215,6 +215,8 @@ BOARD_FOLDERS = {
 def prompt_file(name: str, playbook: str = "") -> Path:
     """Return the relative instruction file for a run key and selected skill."""
     mode, _, key = name.partition("/")
+    if mode == "board" and key == "question_review":
+        key = "concept_evidence_review"
     if mode != "board" or key not in BOARD_FOLDERS:
         return Path(name).with_suffix(".md")
     if playbook == "hiv-no-knowledge" and key in ("hypothesis", "blind_exploration"):

@@ -1,5 +1,6 @@
 """Raw feedback tools remain unavailable; iterative evidence is frozen and supplied by the driver."""
 
+from memstara.pipeline.concept_evidence_review import is_review_stage
 from memstara.pipeline.stage_contracts import CONTRACTS, LEGACY_QUESTION_TOOLS, optional_tools
 PRIMARY_QUESTION_TOOLS = LEGACY_QUESTION_TOOLS
 PRIMARY_MAPPING_TOOLS = CONTRACTS["hypothesis"].tools
@@ -10,8 +11,8 @@ def check_primary_tools(stage, tools, plan=None):
     from memstara.evaluation import active_plan
     from memstara.pipeline.question_isolation import enabled as blind_enabled, allowed_tools
     plan = active_plan() if plan is None else plan
-    if stage.startswith("question") and blind_enabled(plan):
-        allowed = frozenset() if stage.startswith("question-review-") else allowed_tools(plan)
+    if is_review_stage(stage) or (stage.startswith("question") and blind_enabled(plan)):
+        allowed = frozenset() if is_review_stage(stage) else allowed_tools(plan)
         names = {t.get("tool_name") or t.get("name") for t in tools}
         if names - allowed:
             raise ValueError("Dataset-blind question tool boundary violated")

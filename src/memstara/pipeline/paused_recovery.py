@@ -10,6 +10,8 @@ import re
 import os
 from pathlib import Path
 
+from memstara.pipeline.concept_evidence_review import is_review_stage
+
 VERSION = "durable_paused_agents_v1"
 TOOLS = frozenset(
     {
@@ -64,8 +66,8 @@ def metadata(root, args, kwargs, phase):
         "run_tag": config.get("run_tag"),
     }
     record["safe"] = bool(
-        re.fullmatch(r"(question[\d-]*|question-review-\d+|hypothesis\d*|data#?\d*|ml#?\d*|interpret(?:er)?#?\d*|report)", stage)
-        and (not stage.startswith("question-review-") or not tools)
+        re.fullmatch(r"(question[\d-]*|(?:concept-evidence-review|question-review)-\d+|hypothesis\d*|data#?\d*|ml#?\d*|interpret(?:er)?#?\d*|report)", stage)
+        and (not is_review_stage(stage) or not tools)
         and set(tools) <= TOOLS
         and record["config_hash"]
         and record["run_tag"]

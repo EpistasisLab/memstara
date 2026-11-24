@@ -1,3 +1,4 @@
+import {isConceptEvidenceReview} from '../lib/conceptEvidenceReview';
 import {useLoopLabel} from '../lib/useLoopLabel';
 import {identityLabel} from '../lib/replicateIdentity';
 import {pipelineLoopLabel} from '../lib/pipelineProgress';
@@ -90,7 +91,7 @@ function ClinicalLogBody({pipelines, live, pipelineError, floorActivity}: {
               <div className="clinical-agent-heading">{row.call?<button className="clinical-agent-link" aria-label={`View ${clinicalRoles[row.role]} activity`} onClick={()=>{setFollowing(false);setDetail({run_tag:floorActivity.runTag!,iteration:floorActivity.loop,stage:row.role,pipeline_name:owner?.name??'',detail:''});}}>{clinicalRoles[row.role]} <span aria-hidden="true">›</span></button>:<strong>{clinicalRoles[row.role]}</strong>}<span className="clinical-agent-status">{row.status==='Waiting · no call recorded'?'Not started':row.status}</span></div>
               <p className="clinical-agent-skill">{skillLabel(row.skill?.id,row.skill?.title)}</p>
               {row.status==='Call still open'&&<p>This agent call has not returned yet. It may be finishing after handing off its result; this does not confirm that its main task is still running.</p>}
-              {row.status==='Running'&&<p>{({hypothesis:row.call?.stage.startsWith('question')?'Developing a research question.':'Developing a testable hypothesis.',data:'Preparing the selected measurements for analysis.',ml:'The task board is at model evaluation.',interpreter:'The task board is at interpretation of the analysis.',report:'Preparing an explanation of the findings and their limitations.'})[row.role]}</p>}
+              {row.status==='Running'&&<p>{({hypothesis:isConceptEvidenceReview(row.call?.stage)?'Reviewing evidence for the proposed concepts.':row.call?.stage.startsWith('question')?'Developing a research question.':'Developing a testable hypothesis.',data:'Preparing the selected measurements for analysis.',ml:'The task board is at model evaluation.',interpreter:'The task board is at interpretation of the analysis.',report:'Preparing an explanation of the findings and their limitations.'})[row.role]}</p>}
             </li>)}</ol>}
         </article>}
       </section>

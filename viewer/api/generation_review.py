@@ -65,7 +65,7 @@ def review(audit):
             'No matching successful task receipt establishes which reads preceded this result.')
     for event, reference in prior:
         forbidden_matcher = event.get('kind') == 'matcher' and (
-            not csv_matcher_allowed or str(reference.get('stage', '')).startswith('question'))
+            not csv_matcher_allowed or str(reference.get('stage', '')).startswith(('question', 'concept-evidence-review-')))
         if nk and (event.get('kind') == 'knowledge' or forbidden_matcher):
             add('confirmed_issue', 'no_knowledge_tool_attempt',
                 'A tool invocation outside the frozen No Knowledge stage boundary was recorded. '

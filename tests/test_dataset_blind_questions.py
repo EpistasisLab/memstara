@@ -149,7 +149,7 @@ def test_submission_prompt_does_not_require_mapping(monkeypatch):
     assert 'proposed_mapping' not in text
 
 
-@pytest.mark.parametrize('stage', ['question0-1', 'question-review-7'])
+@pytest.mark.parametrize('stage', ['question0-1', 'concept-evidence-review-7'])
 def test_call_boundary_does_not_append_research_or_feature_metadata(monkeypatch, stage):
     p = plan()
     monkeypatch.setattr('memstara.evaluation.active_plan', lambda: p)
@@ -164,7 +164,7 @@ def test_call_boundary_does_not_append_research_or_feature_metadata(monkeypatch,
     monkeypatch.setattr(board, 'create_run', create)
     with pytest.raises(Captured):
         asyncio.run(board._call_agent_uncontrolled('question-only', qi.instructions(p),
-                    tools=[] if stage.startswith('question-review') else [{'tool_name': 'propose_questions'}],
+                    tools=[] if stage.startswith('concept-evidence-review') else [{'tool_name': 'propose_questions'}],
                     registry=None, stage=stage))
     content = create.call_args.kwargs['user_input']
     assert 'PRIVATE_CSV_COLUMN' not in content and '/secret.csv' not in content
@@ -206,7 +206,7 @@ def test_final_submission_is_verified_before_reporting_empty(monkeypatch, outcom
     call = AsyncMock()
     monkeypatch.setattr(board, 'call_agent', call)
     review = AsyncMock()
-    monkeypatch.setattr('memstara.pipeline.question_semantic_review.review_questions', review)
+    monkeypatch.setattr('memstara.pipeline.concept_evidence_review.review_concepts', review)
     operation = qi.generate(board, None, {'hypothesis': 'mapper'}, {'question': []},
                             run_tag='r', wave=106, want=1,
                             excluded_question_ids=frozenset({31}), writer='hypothesis')

@@ -94,8 +94,8 @@ async def generate(board, registry, agents, by_stage, *, run_tag, wave, want,
         from memstara.pipeline.question_regeneration import record_bank_read
         record_bank_read(attempt + 1, len(current['questions']), [q['question_id'] for q in rows[:want]])
         if rows:
-            from memstara.pipeline.question_semantic_review import review_questions
-            await review_questions(board, registry, plan, rows[:want], wave)
+            from memstara.pipeline.concept_evidence_review import review_concepts
+            await review_concepts(board, registry, plan, rows[:want], wave)
             return rows[:want], False
         if attempt == 2:
             break

@@ -1,13 +1,13 @@
-export type QuestionSemanticReviewRecord = {
+export type ConceptEvidenceReviewRecord = {
   version: string; status: string; question_id: number; reviewer_run_id?: string | null;
   writer_run_id?: string; reason?: string;
   concepts: {concept: string; status: string; reason: string;
     evidence: {source_id: string; quote: string; evidence_id: string}[]}[];
 };
 
-export default function QuestionSemanticReview({review}: {review?: QuestionSemanticReviewRecord | null}) {
-  return <section className="space-y-3 rounded border border-paper-line p-3" aria-label="Question semantic evidence review">
-    <h3 className="font-semibold">Question concept support</h3>
+export default function ConceptEvidenceReview({review}: {review?: ConceptEvidenceReviewRecord | null}) {
+  return <section className="space-y-3 rounded border border-paper-line p-3" aria-label="Concept evidence review">
+    <h3 className="font-semibold">Concept evidence review</h3>
     <p className="text-sm text-ink-soft">Independent model review of the OKF text retrieved before this question was submitted. Findings are advisory, not scientific certification or a review of the entire graph. Analysis continues with recorded findings.</p>
     {!review ? <p>No semantic review recorded for this result. Support must not be assumed.</p> : <>
       <p>Question {review.question_id} · {review.status.replaceAll('_', ' ')}{review.reason ? ` · ${review.reason}` : ''}</p>

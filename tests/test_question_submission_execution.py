@@ -109,7 +109,7 @@ async def test_generation_rounds_do_not_reuse_unpersisted_completed_answers(tmp_
     gate.checkpoint = cp
     monkeypatch.setattr(board, '_EXECUTION_GATE', gate)
     monkeypatch.setattr(board, '_CURRENT_FLAVORS', NS(get=lambda: None))
-    monkeypatch.setattr('memstara.pipeline.question_semantic_review.review_questions', AsyncMock())
+    monkeypatch.setattr('memstara.pipeline.concept_evidence_review.review_concepts', AsyncMock())
     rows, calls = [], []
     async def read(*args, **kwargs):
         return {'questions': list(rows)}
@@ -179,7 +179,7 @@ async def test_cached_response_reuse_has_separate_audit_event(tmp_path):
     assert (tmp_path/event['source_receipt']).is_file()
 
 
-@pytest.mark.parametrize('stage', ['question61-1', 'question-review-62', 'hypothesis61', 'report'])
+@pytest.mark.parametrize('stage', ['question61-1', 'concept-evidence-review-62', 'hypothesis61', 'report'])
 @pytest.mark.parametrize('calls', ['final_only', 'submit_only', 'mixed'])
 def test_termination_guard_is_scoped_and_preserves_call_arguments(tmp_path, stage, calls):
     from memstara.pipeline.llm import defer_question_termination
