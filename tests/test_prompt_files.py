@@ -17,8 +17,8 @@ from __future__ import annotations
 
 import pytest
 
-from memstara.paths import PLAYBOOKS_DIR, PROMPTS_DIR
-from memstara.pipeline.prompts import load_prompt, playbook_names
+from memstara.paths import PROMPTS_DIR
+from memstara.pipeline.prompts import load_prompt, playbook_names, project_playbooks, prompt_file
 
 AGENTS = [
     "mvp/hypothesis", "mvp/data", "mvp/ml", "mvp/interpreter",
@@ -51,6 +51,17 @@ def test_every_agent_has_a_loadable_prompt(name):
     assert prompt["system_prompt"], f"{name}: empty system prompt"
 
 
+@pytest.mark.parametrize(("name", "skill", "relative_path"), [
+    ("board/blind_exploration", "addiction-psychiatric", "hypothesis_agent/blind_exploration.md"),
+    ("board/blind_exploration", "hiv-no-knowledge", "hypothesis_agent/blind_exploration_no_knowledge.md"),
+    ("board/hypothesis", "hiv-model-knowledge-with-graph-augmentation", "hypothesis_agent/hypothesis_hybrid.md"),
+    ("board/report", "shared-hiv", "explanation_agent/report.md"),
+])
+def test_recorded_prompt_source_matches_the_file_selected_for_the_skill(name, skill, relative_path):
+    assert prompt_file(name, skill).as_posix() == f"board/{relative_path}"
+    assert (PROMPTS_DIR / prompt_file(name, skill)).is_file()
+
+
 def test_no_file_is_unaccounted_for():
     """A prompt nothing loads is a prompt nobody knows is dead.
 
@@ -58,7 +69,7 @@ def test_no_file_is_unaccounted_for():
     keeps working, and the stale file goes on being edited by whoever finds it first.
     """
     on_disk = {p.relative_to(PROMPTS_DIR).with_suffix("").as_posix() for p in prompt_files()}
-    assert on_disk - set(NOT_A_PROMPT) == set(AGENTS) | set(FRAGMENTS)
+    assert on_disk - set(NOT_A_PROMPT) == {prompt_file(name).with_suffix("").as_posix() for name in AGENTS + FRAGMENTS}
 
 
 @pytest.mark.parametrize("name", AGENTS)
@@ -78,7 +89,7 @@ def test_a_fragment_carries_no_goal():
     """`_claim_preamble.md` is included into three prompts, so a goal in it would be
     silently dropped — the loader returns only the including file's front matter."""
     for name in FRAGMENTS:
-        text = (PROMPTS_DIR / f"{name}.md").read_text(encoding="utf-8")
+        text = (PROMPTS_DIR / prompt_file(name)).read_text(encoding="utf-8")
         assert not text.startswith("---"), f"{name}: a fragment must not declare front matter"
 
 
@@ -135,8 +146,12 @@ def test_the_outcome_column_is_never_named_in_a_playbook():
     """Same rule as the prompts, same reason. A playbook reaches a model the same way a
     prompt does, and it is the newer of the two routes, so it is the one likely to be
     written without knowledge of the fixed-target extraction contract."""
-    for book in playbook_names():
-        text = (PLAYBOOKS_DIR / f"{book}.md").read_text(encoding="utf-8")
+    visible = set(playbook_names())
+    for _, path in project_playbooks():
+        book = path.stem
+        if book not in visible:
+            continue
+        text = path.read_text(encoding="utf-8")
         assert "HIV_DETECTABLE" not in text, book
 
 
@@ -149,8 +164,12 @@ def test_no_comment_survives_into_a_playbook():
 def test_a_playbook_carries_no_front_matter():
     """It is read by the same splitter as a prompt, which knows one key — `goal` — and
     would either raise on a playbook's keys or silently drop them into nothing."""
-    for book in playbook_names():
-        text = (PLAYBOOKS_DIR / f"{book}.md").read_text(encoding="utf-8")
+    visible = set(playbook_names())
+    for _, path in project_playbooks():
+        book = path.stem
+        if book not in visible:
+            continue
+        text = path.read_text(encoding="utf-8")
         assert not text.startswith("---"), book
 
 
@@ -172,7 +191,7 @@ def test_optional_local_rules_do_not_change_prompt_inventory(tmp_path, monkeypat
     """Both a fresh clone and a developer checkout must detect missing/extra prompts."""
     monkeypatch.setattr(__import__(__name__, fromlist=['PROMPTS_DIR']), 'PROMPTS_DIR', tmp_path)
     for name in AGENTS + FRAGMENTS:
-        path = tmp_path / f"{name}.md"
+        path = tmp_path / prompt_file(name)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("test prompt", encoding="utf-8")
     if local_rules:

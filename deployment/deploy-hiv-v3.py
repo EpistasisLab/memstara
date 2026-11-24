@@ -102,7 +102,7 @@ def preserved_files(record):
 def verify_catalog(menu, frozen):
     entries = {item["id"]: item for item in menu["catalog"]}
     allowed = menu["corpus_skill_bindings"]["profiles"]["hiv"]["hypothesis"]
-    expected = (ROOT / "src/memstara/playbooks" / (V3 + ".md")).read_text().strip()
+    expected = (ROOT / "src/memstara/agent_guidance/agent_skills/hypothesis_agent/hiv/not_used" / (V3 + ".md")).read_text().strip()
     if V3 not in allowed or entries.get(V3, {}).get("content", "").strip() != expected:
         raise RuntimeError("The deployed HIV menu does not contain the exact V3 instructions.")
     for stage, skills in frozen["plan"]["skills"].items():

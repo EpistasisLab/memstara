@@ -51,19 +51,28 @@ SPECIALIST_SKILLS = {
 }
 
 
-def specialist_dir() -> Path:
+SPECIALIST_DOMAINS = {
+    "shared-hiv": "hiv",
+    "shared-addiction": "hiv",
+    "shared-heart-failure-cardiovascular": "heart_failure",
+    "shared-heart-failure-comorbidity": "heart_failure",
+}
+
+
+def specialist_dir(skill_id: str) -> Path:
     configured = os.environ.get("MEMSTARA_SPECIALIST_SKILLS_DIR", "").strip()
     if configured:
         return Path(configured).expanduser()
-    return PACKAGE_ROOT / "resources/contributed/specialists"
+    stage = SPECIALIST_SKILLS[skill_id][1]
+    return prompts.PLAYBOOKS_DIR / prompts.ROLE_FOLDERS[stage] / SPECIALIST_DOMAINS.get(skill_id, "")
 
 
 def specialist_skills() -> list[dict]:
-    root = specialist_dir().resolve()
-    if "old" in {part.casefold() for part in root.parts}:
-        raise ValueError("Archived skill directories are not allowed")
     items = []
     for item_id, (filename, stage, title) in SPECIALIST_SKILLS.items():
+        root = specialist_dir(item_id).resolve()
+        if "old" in {part.casefold() for part in root.parts}:
+            raise ValueError("Archived skill directories are not allowed")
         path = root / filename
         if not path.is_file():
             continue
@@ -90,9 +99,11 @@ def document_path(variable: str, filename: str) -> Path | None:
     directory = shared_dir()
     if directory is not None:
         return directory / filename
-    bundled = {"ml-reference.md": "ML Knowledge (1).md", "ml-results.md": "ML Skill (1).md"}
-    name = bundled.get(filename)
-    return PACKAGE_ROOT / "resources/contributed/machine-learning" / name if name else None
+    bundled = {
+        "ml-reference.md": PACKAGE_ROOT / "resources/contributed/machine-learning/ML Knowledge (1).md",
+        "ml-results.md": prompts.PLAYBOOKS_DIR / "legacy/ML Skill (1).md",
+    }
+    return bundled.get(filename)
 
 
 def canonical_name(name: str) -> str:
@@ -164,23 +175,12 @@ def _read_catalog(*, include_hidden: bool = False) -> list[dict]:
     path = document_path("MEMSTARA_RESULTS_SKILL_PATH", "ml-results.md")
     if include_hidden and path is not None and path.is_file():
         items.append(_external_entry("shared-ml-results", path, "report"))
-    for path in sorted(prompts.PLAYBOOKS_DIR.glob("*.md")):
+    for stage, path in sorted(prompts.project_playbooks(), key=lambda entry: entry[1].name):
         if not include_hidden and path.stem in prompts.HIDDEN_PLAYBOOKS:
             continue
         if not include_hidden and path.stem.startswith(("interpreter_", "report_")):
             continue
         content = prompts._body(path.read_text(encoding="utf-8"))
-        stage = (
-            "data"
-            if path.stem.startswith("data_")
-            else "ml"
-            if path.stem.startswith("ml_")
-            else "interpreter"
-            if path.stem.startswith("interpreter_")
-            else "report"
-            if path.stem.startswith("report_")
-            else "hypothesis"
-        )
         items.append(_entry(path.stem, content, stage, "Project default"))
     for path in sorted(user_dir().glob("*.json")):
         try:
@@ -245,7 +245,7 @@ def resolve(name: str) -> dict:
         item = _entry(
             name,
             prompts._body(path.read_text(encoding="utf-8")),
-            "ml" if name.startswith("ml_") else "data",
+            next((stage for stage in ("ml", "data") if name.startswith(stage + "_")), "hypothesis"),
             "Legacy compatibility only",
         )
     if name in SPECIALIST_SKILLS and not item:

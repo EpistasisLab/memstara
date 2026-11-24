@@ -27,7 +27,7 @@ def freeze(books, prompts):
         method = SKILLS[name]
         if item.get("stage") != "interpreter" or f"Feature Attribution ({method.upper()})" not in item["content"]:
             raise ValueError(f"{name}: expected the current {method.upper()} Interpretation instructions")
-        raw = (specialist_dir() / item["source_file"]).read_bytes().decode("utf-8")
+        raw = (specialist_dir(name) / item["source_file"]).read_bytes().decode("utf-8")
         if hashlib.sha256(raw.encode()).hexdigest() != item["source_hash"]:
             raise ValueError("Shared skill changed while freezing its source")
         skills[name] = {

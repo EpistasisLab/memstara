@@ -57,7 +57,7 @@ from memstara.pipeline.core import (
 )
 
 # memstara/pipeline/prompts.py — what each agent is told, and its fingerprint
-from memstara.pipeline.prompts import load_prompt, prompt_digest
+from memstara.pipeline.prompts import load_prompt, prompt_digest, prompt_file
 from memstara.pipeline.failures import PipelineExecutionFailure
 
 # memstara/mcp_servers/frontmatter.py — the same reader the okf server uses for --skill.
@@ -68,7 +68,7 @@ from memstara.config import Settings  # the settings object that reads .env and 
 
 # memstara/paths.py, memstara/servers.py — where things are, and how the five tool
 # servers are launched. One copy each, for both pipelines and for preflight.
-from memstara.paths import DEFAULT_OUTPUT_DIR
+from memstara.paths import DEFAULT_OUTPUT_DIR, PACKAGE_ROOT, PROMPTS_DIR
 from memstara.servers import launch_table
 
 # The function that writes one run out in a form a person can read. render is used
@@ -2017,6 +2017,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
     # not *which standard it was told to work to*; the name alone would not survive the
     # file being edited afterwards. Null where a stage was given none, rather than absent,
     # so a reader can tell "no standard" from "written before playbooks existed".
+    instruction_root = Path("src/memstara") / PROMPTS_DIR.relative_to(PACKAGE_ROOT)
     (run_dir / "prompts.json").write_text(
         json.dumps(
             {
@@ -2025,7 +2026,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                     key: {
                         "agent": name,
                         "agent_id": str(agents[key]),
-                        "file": f"src/memstara/prompts/board/{stage_of(key)}.md",
+                        "file": (instruction_root / prompt_file(f"board/{stage_of(key)}", book)).as_posix(),
                         "playbook": book or None,
                         **prompt_digest(f"board/{stage_of(key)}", book),
                     }

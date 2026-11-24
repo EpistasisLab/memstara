@@ -91,7 +91,7 @@ def test_control_prompt_retains_skill_verbatim_without_graph_workflow(monkeypatc
     from memstara.paths import PLAYBOOKS_DIR
     monkeypatch.setattr("memstara.evaluation.active_plan", lambda: None)
     prompt = load_prompt("board/hypothesis", nk.SKILL)["system_prompt"]
-    assert (PLAYBOOKS_DIR / (nk.SKILL + ".md")).read_text().strip() in prompt
+    assert (PLAYBOOKS_DIR / "hypothesis_agent/hiv" / (nk.SKILL + ".md")).read_text().strip() in prompt
     assert "Read actual Instances" not in prompt and "Call okf" not in prompt
     assert "controller has already claimed" in prompt
     normal = load_prompt("board/hypothesis", "hiv-okf-whole-graph")["system_prompt"]

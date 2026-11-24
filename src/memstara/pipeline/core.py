@@ -170,7 +170,7 @@ async def _ensure_agent(name: str, **kwargs: Any) -> Any:
     """Idempotent by name, but refresh the definition when it has drifted.
 
     Returning the existing agent untouched makes the --provider / --model flags
-    silently ineffective, and it also means an edited file under `src/memstara/prompts/`
+    silently ineffective, and it also means an edited file under `src/memstara/agent_guidance/common_instructions/`
     never reaches the running agent: an agent is a durable resource and its
     configuration was frozen at creation time. See `_ensure_agent_from_file` below.
 
@@ -209,7 +209,7 @@ async def _ensure_agent_from_file(name: str, prompt: str, playbook: str = "", **
 
     Args:
         name: The agent's name, from `AGENT_NAMES` or `BOARD_AGENT_NAMES`.
-        prompt: Path under `PROMPTS_DIR` without the suffix — "board/hypothesis".
+        prompt: Stable instruction key, for example "board/hypothesis".
         playbook: A behavioural standard to splice into that prompt, or "" for the
             prompt as written. Nothing below here needs to know: `_ensure_agent`
             compares the `system_prompt` it is handed against the stored one and
@@ -230,7 +230,7 @@ async def provision_all(*, provider: str = "", model: str = "") -> dict[str, uui
     """Create the four agents (or find the existing ones) and return their ids.
 
     The mvp path. Its four prompts are one file each under
-    `src/memstara/prompts/mvp/`, named for their key in `AGENT_NAMES`, on the same
+    `src/memstara/agent_guidance/common_instructions/mvp/`, named for their key in `AGENT_NAMES`, on the same
     rule as the board's — see `provision_board_agents`. They are kept separate from
     `board/` rather than shared: the two pipelines exist to be compared, and a
     prompt one of them edits must not silently change the other.

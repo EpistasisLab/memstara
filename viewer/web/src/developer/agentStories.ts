@@ -66,7 +66,7 @@ export const actors:Actor[] = [
     "kind": "agent",
     "subtitle": "Question design + feature grounding",
     "description": "First generates grounded questions with a restricted tool set, then investigates a selected question and creates a feature-bound analysis task. These are two phases of the same role.",
-    "source": "src/memstara/prompts/board/hypothesis.md",
+    "source": "src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/hypothesis.md",
     "x": 0,
     "y": 150,
     "profile": {
@@ -99,7 +99,7 @@ export const actors:Actor[] = [
     "kind": "agent",
     "subtitle": "Claim \u2192 extract \u2192 hand off",
     "description": "In this checkout the Data agent orchestrates deterministic extraction through tools. It does not rewrite the dataset or invent missing columns.",
-    "source": "src/memstara/prompts/board/data.md",
+    "source": "src/memstara/agent_guidance/common_instructions/board/data_agent/data.md",
     "x": 238,
     "y": 150,
     "profile": {
@@ -132,7 +132,7 @@ export const actors:Actor[] = [
     "kind": "agent",
     "subtitle": "Claim \u2192 evaluate \u2192 persist",
     "description": "In this checkout the ML agent calls the evaluation tool. Code performs model fitting and scoring under the recorded settings; LLM prose is not a measured metric.",
-    "source": "src/memstara/prompts/board/ml.md",
+    "source": "src/memstara/agent_guidance/common_instructions/board/ml_agent/ml.md",
     "x": 476,
     "y": 150,
     "profile": {
@@ -165,7 +165,7 @@ export const actors:Actor[] = [
     "kind": "agent",
     "subtitle": "Describe measured evidence",
     "description": "Describes observed findings, model performance, feature evidence and uncertainty. Its mandatory prompt excludes speculation, causal claims, recommendations and follow-up proposals.",
-    "source": "src/memstara/prompts/board/interpreter.md",
+    "source": "src/memstara/agent_guidance/common_instructions/board/interpreter_agent/interpreter.md",
     "x": 714,
     "y": 150,
     "profile": {
@@ -196,7 +196,7 @@ export const actors:Actor[] = [
     "kind": "agent",
     "subtitle": "Explain meaning and limitations",
     "description": "The report role reads saved results and supporting knowledge to explain implications, research priorities and limits. Evidence strength, research priority and clinical readiness remain separate.",
-    "source": "src/memstara/prompts/board/report.md",
+    "source": "src/memstara/agent_guidance/common_instructions/board/explanation_agent/report.md",
     "x": 952,
     "y": 150,
     "profile": {
@@ -218,7 +218,7 @@ export const actors:Actor[] = [
       "failure": "A read-only report retry can reuse saved results. Report failure does not erase completed analyses.",
       "sources": [
         "src/memstara/pipeline/board.py",
-        "src/memstara/prompts/board/report.md"
+        "src/memstara/agent_guidance/common_instructions/board/explanation_agent/report.md"
       ]
     }
   },
@@ -409,7 +409,7 @@ export const scenarios:Scenario[] = [
         "output": "Scoped document candidates",
         "operation": "Tool request",
         "owner": "hypothesis",
-        "source": "src/memstara/prompts/board/hypothesis.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/hypothesis.md"
       },
       {
         "id": "normal-7",
@@ -433,7 +433,7 @@ export const scenarios:Scenario[] = [
         "output": "Candidate question with evidence links",
         "operation": "Logical return via tools",
         "owner": "hypothesis",
-        "source": "src/memstara/prompts/board/hypothesis.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/hypothesis.md"
       },
       {
         "id": "normal-9",
@@ -469,7 +469,7 @@ export const scenarios:Scenario[] = [
         "output": "Claimed question and evidence context",
         "operation": "Logical return via claim_question",
         "owner": "hypothesis",
-        "source": "src/memstara/prompts/board/hypothesis.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/hypothesis.md"
       },
       {
         "id": "normal-12",
@@ -481,7 +481,7 @@ export const scenarios:Scenario[] = [
         "output": "Available predictor schema",
         "operation": "describe_dataset",
         "owner": "hypothesis",
-        "source": "src/memstara/prompts/board/hypothesis.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/hypothesis.md"
       },
       {
         "id": "normal-13",
@@ -493,7 +493,7 @@ export const scenarios:Scenario[] = [
         "output": "Ranked column candidates",
         "operation": "match_concept(s)",
         "owner": "hypothesis",
-        "source": "src/memstara/prompts/board/hypothesis.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/hypothesis.md"
       },
       {
         "id": "normal-14",
@@ -517,7 +517,7 @@ export const scenarios:Scenario[] = [
         "output": "Selected predictors and mapping provenance",
         "operation": "Tool response",
         "owner": "hypothesis",
-        "source": "src/memstara/prompts/board/hypothesis.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/hypothesis.md"
       },
       {
         "id": "normal-16",
@@ -529,7 +529,7 @@ export const scenarios:Scenario[] = [
         "output": "Analysis task ID",
         "operation": "create_task",
         "owner": "hypothesis",
-        "source": "src/memstara/prompts/board/hypothesis.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/hypothesis.md"
       },
       {
         "id": "normal-17",
@@ -553,7 +553,7 @@ export const scenarios:Scenario[] = [
         "output": "Owned task and chosen columns",
         "operation": "claim_task response",
         "owner": "data",
-        "source": "src/memstara/prompts/board/data.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/data_agent/data.md"
       },
       {
         "id": "normal-19",
@@ -589,7 +589,7 @@ export const scenarios:Scenario[] = [
         "output": "Extraction request",
         "operation": "slice_columns",
         "owner": "data",
-        "source": "src/memstara/prompts/board/data.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/data_agent/data.md"
       },
       {
         "id": "normal-22",
@@ -613,7 +613,7 @@ export const scenarios:Scenario[] = [
         "output": "Subset location and column audit",
         "operation": "Tool response",
         "owner": "data",
-        "source": "src/memstara/prompts/board/data.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/data_agent/data.md"
       },
       {
         "id": "normal-24",
@@ -625,7 +625,7 @@ export const scenarios:Scenario[] = [
         "output": "Task ready for ML",
         "operation": "submit_result",
         "owner": "data",
-        "source": "src/memstara/prompts/board/data.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/data_agent/data.md"
       },
       {
         "id": "normal-25",
@@ -637,7 +637,7 @@ export const scenarios:Scenario[] = [
         "output": "Owned task + subset + evaluation context",
         "operation": "claim_task response",
         "owner": "ml",
-        "source": "src/memstara/prompts/board/ml.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/ml_agent/ml.md"
       },
       {
         "id": "normal-26",
@@ -673,7 +673,7 @@ export const scenarios:Scenario[] = [
         "output": "Evaluation job",
         "operation": "train_and_score",
         "owner": "ml",
-        "source": "src/memstara/prompts/board/ml.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/ml_agent/ml.md"
       },
       {
         "id": "normal-29",
@@ -697,7 +697,7 @@ export const scenarios:Scenario[] = [
         "output": "Structured ML evidence",
         "operation": "Tool response",
         "owner": "ml",
-        "source": "src/memstara/prompts/board/ml.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/ml_agent/ml.md"
       },
       {
         "id": "normal-31",
@@ -709,7 +709,7 @@ export const scenarios:Scenario[] = [
         "output": "Persisted evidence and interpretation task",
         "operation": "submit_result",
         "owner": "ml",
-        "source": "src/memstara/prompts/board/ml.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/ml_agent/ml.md"
       },
       {
         "id": "normal-32",
@@ -721,7 +721,7 @@ export const scenarios:Scenario[] = [
         "output": "Owned interpretation task",
         "operation": "claim_task response",
         "owner": "interpreter",
-        "source": "src/memstara/prompts/board/interpreter.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/interpreter_agent/interpreter.md"
       },
       {
         "id": "normal-33",
@@ -757,7 +757,7 @@ export const scenarios:Scenario[] = [
         "output": "Structured factual interpretation",
         "operation": "submit_result",
         "owner": "interpreter",
-        "source": "src/memstara/prompts/board/interpreter.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/interpreter_agent/interpreter.md"
       },
       {
         "id": "normal-36",
@@ -781,7 +781,7 @@ export const scenarios:Scenario[] = [
         "output": "Scoped analysis evidence",
         "operation": "read_results response",
         "owner": "report",
-        "source": "src/memstara/prompts/board/report.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/explanation_agent/report.md"
       },
       {
         "id": "normal-38",
@@ -817,7 +817,7 @@ export const scenarios:Scenario[] = [
         "output": "Supporting documents",
         "operation": "okf_search / okf_read",
         "owner": "report",
-        "source": "src/memstara/prompts/board/report.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/explanation_agent/report.md"
       },
       {
         "id": "normal-41",
@@ -829,7 +829,7 @@ export const scenarios:Scenario[] = [
         "output": "report.md + report_status.json",
         "operation": "Logical save via controller",
         "owner": "report",
-        "source": "src/memstara/prompts/board/report.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/explanation_agent/report.md"
       },
       {
         "id": "normal-42",
@@ -1054,7 +1054,7 @@ export const scenarios:Scenario[] = [
         "output": "Scoped invocation sequence",
         "operation": "Dispatch",
         "owner": "hypothesis",
-        "source": "src/memstara/prompts/board/hypothesis.md"
+        "source": "src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/hypothesis.md"
       },
       {
         "id": "combinations-4",

@@ -8,9 +8,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = {
-    'specialists/SHAP-Interpretation.md', 'specialists/LIME-Interpretation.md',
-    'specialists/Addiction-Expert-Explanation.md', 'specialists/HIV-Expert-Explanation.md',
-    'machine-learning/ML Knowledge (1).md', 'machine-learning/ML Skill (1).md',
+    'agent_guidance/agent_skills/interpreter_agent/SHAP-Interpretation.md', 'agent_guidance/agent_skills/interpreter_agent/LIME-Interpretation.md',
+    'agent_guidance/agent_skills/explanation_agent/hiv/Addiction-Expert-Explanation.md', 'agent_guidance/agent_skills/explanation_agent/hiv/HIV-Expert-Explanation.md',
+    'resources/contributed/machine-learning/ML Knowledge (1).md', 'agent_guidance/agent_skills/legacy/ML Skill (1).md',
 }
 DECISIONS = {
     'toy_dataset_and_knowledge_source', 'project_license',
@@ -26,15 +26,15 @@ def check(root: Path, *, publication: bool = False) -> list[str]:
         manifest = json.loads((bundle / 'manifest.json').read_text())
         rows = manifest['files']
         names = [row['path'] for row in rows]
-        if manifest['schema_version'] != 1 or set(names) != EXPECTED or len(names) != len(EXPECTED):
+        if manifest['schema_version'] != 2 or set(names) != EXPECTED or len(names) != len(EXPECTED):
             errors.append('Contributed inventory must contain exactly the six current documents')
         for row in rows:
             name = row['path']
             if name not in EXPECTED:
                 errors.append('Unexpected contributed path')
                 continue
-            path = bundle / name
-            if path.is_symlink() or not path.resolve().is_relative_to(bundle.resolve()):
+            path = root / 'src/memstara' / name
+            if path.is_symlink() or not path.resolve().is_relative_to((root / 'src/memstara').resolve()):
                 errors.append(f'{name}: unsafe bundled path')
             elif hashlib.sha256(path.read_bytes()).hexdigest() != row['sha256']:
                 errors.append(f'{name}: preservation hash mismatch')

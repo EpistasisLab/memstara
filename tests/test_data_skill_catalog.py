@@ -16,12 +16,10 @@ def test_exact_extraction_contract_applies_without_a_selectable_skill(monkeypatc
     monkeypatch.delenv('MEMSTARA_RUN_CONFIG', raising=False)
     for skill in ('', 'data_training_heavy', 'data_balanced_stratified', 'data_manual_split'):
         body = load_prompt('board/data', skill)['system_prompt']
-        assert 'Use slice_columns to cut out exactly those columns plus that outcome' in body
-        assert 'Do not add columns' in body
-        assert 'Do not drop columns' in body
-        assert 'Do not preprocess' in body
-        assert 'REPORT THAT FACT in submit_result' in body
-        assert 'Pass the file path produced' in body
+        assert 'saved_columns=true' in body
+        assert 'extract_saved_columns=true' in body
+        assert 'The server reads the exact saved feature list and target' in body
+        assert 'Omit subset_path, columns_used, and columns_missing' in body
 
 
 def test_legacy_data_configuration_still_resolves_without_entering_menu(monkeypatch):

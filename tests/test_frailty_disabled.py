@@ -13,7 +13,7 @@ def test_frailty_hidden_and_rejected_including_alias(tmp_path, monkeypatch):
     alias = tmp_path / "aliases.json"
     alias.write_text(json.dumps({"old-frailty": "hiv-clinical-frailty"}))
     monkeypatch.setenv("MEMSTARA_SKILL_ALIASES_PATH", str(alias))
-    source = prompts.PLAYBOOKS_DIR / "hiv-clinical-frailty.md"
+    source = prompts.PLAYBOOKS_DIR / "hypothesis_agent/hiv/not_used" / "hiv-clinical-frailty.md"
     original = source.read_bytes()
     assert "hiv-clinical-frailty" not in prompts.playbook_names()
     assert "hiv-clinical-frailty" not in {item["id"] for item in catalog.catalog()}

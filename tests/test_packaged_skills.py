@@ -24,11 +24,11 @@ def standalone(monkeypatch, tmp_path):
 
 def test_standalone_catalog_and_preserved_hashes(standalone):
     rows = catalog.catalog()
-    assert [sum(r['stage'] == stage for r in rows) for stage in catalog.ROLES] == [11, 3, 2, 2, 2]
+    assert [sum(r['stage'] == stage for r in rows) for stage in catalog.ROLES] == [10, 3, 2, 2, 2]
     bundle = PACKAGE_ROOT / 'resources/contributed'
     manifest = json.loads((bundle / 'manifest.json').read_text())
     for entry in manifest['files']:
-        assert hashlib.sha256((bundle / entry['path']).read_bytes()).hexdigest() == entry['sha256']
+        assert hashlib.sha256((PACKAGE_ROOT / entry['path']).read_bytes()).hexdigest() == entry['sha256']
     assert len(catalog.reference_knowledge()) == 1
     assert catalog.resolve('shared-ml-results')['stage'] == 'report'
     assert all(r['id'] != 'shared-ml-results' for r in rows)
@@ -48,7 +48,7 @@ def test_default_is_internal_even_when_sibling_exists(standalone, monkeypatch):
     local.mkdir()
     (local / 'SHAP-Interpretation.md').write_text('# External content must not win')
     monkeypatch.setattr(paths, 'WORKSPACE_ROOT', standalone)
-    assert catalog.specialist_dir() == PACKAGE_ROOT / 'resources/contributed/specialists'
+    assert catalog.specialist_dir('shared-shap') == PACKAGE_ROOT / 'agent_guidance/agent_skills/interpreter_agent'
     assert {item['id'] for item in catalog.specialist_skills()} == {
         'shared-shap', 'shared-lime', 'shared-hiv', 'shared-addiction',
         'shared-heart-failure-cardiovascular', 'shared-heart-failure-comorbidity',
@@ -69,7 +69,7 @@ def test_release_content_and_publication_gates(tmp_path):
     spec = importlib.util.spec_from_file_location('release_check', ROOT / 'scripts/check_release_readiness.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    for path in ('src/memstara/resources/contributed', 'deployment', 'examples/research-inputs'):
+    for path in ('src/memstara/resources/contributed', 'src/memstara/agent_guidance/agent_skills', 'deployment', 'examples/research-inputs'):
         # Copy only public config used by this check, never local deployment configs.
         if path == 'deployment':
             (tmp_path / path).mkdir()
@@ -78,6 +78,6 @@ def test_release_content_and_publication_gates(tmp_path):
             shutil.copytree(ROOT / path, tmp_path / path)
     assert module.check(tmp_path) == []
     assert module.check(tmp_path, publication=True)
-    skill = tmp_path / 'src/memstara/resources/contributed/specialists/SHAP-Interpretation.md'
+    skill = tmp_path / 'src/memstara/agent_guidance/agent_skills/interpreter_agent/SHAP-Interpretation.md'
     skill.write_text('modified')
     assert any('hash mismatch' in e for e in module.check(tmp_path))

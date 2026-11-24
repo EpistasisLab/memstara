@@ -19,11 +19,13 @@ LEGACY_PLAYBOOKS.update(
             "ml_pilot_lr_focus",
             "ml_pilot_xgb_focus",
             "ml_reporting",
-            "ml_results_presenter",
             "ml_scikit_knowledge",
         )
     }
 )
+
+LEGACY_PLAYBOOKS["hiv-psychiatric-or-substance-use copy"] = "legacy/hiv-psychiatric-or-substance-use copy.md"
+LEGACY_PLAYBOOKS["ml_results_presenter"] = "explanation_agent/not_used/report_ml_results.md"
 
 # Temporarily hidden from selection only. Keep files and saved configurations intact.
 HIDDEN_PLAYBOOKS = frozenset(
@@ -161,6 +163,23 @@ def _read(path: Path) -> tuple[dict[str, str], str]:
     return front, _body(rest)
 
 
+ROLE_FOLDERS = {
+    "hypothesis": "hypothesis_agent", "data": "data_agent", "ml": "ml_agent",
+    "interpreter": "interpreter_agent", "report": "explanation_agent",
+}
+
+
+def project_playbooks():
+    """Discover each project skill in its role directory; specialist IDs use their own registry."""
+    from memstara.control.catalog import SPECIALIST_SKILLS
+
+    specialists = {filename for filename, _, _ in SPECIALIST_SKILLS.values()}
+    for stage, folder in ROLE_FOLDERS.items():
+        for path in sorted((PLAYBOOKS_DIR / folder).rglob("*.md")):
+            if path.name not in specialists:
+                yield stage, path
+
+
 def playbook_names() -> list[str]:
     """Every playbook this checkout has, sorted, for an error message or a menu.
 
@@ -169,7 +188,40 @@ def playbook_names() -> list[str]:
     """
     if not PLAYBOOKS_DIR.is_dir():
         return []
-    return sorted(p.stem for p in PLAYBOOKS_DIR.glob("*.md") if p.stem not in HIDDEN_PLAYBOOKS)
+    return sorted(p.stem for _, p in project_playbooks() if p.stem not in HIDDEN_PLAYBOOKS)
+
+
+# Stable run keys (e.g. board/report) are independent of the on-disk layout.
+BOARD_FOLDERS = {
+    "_claim_preamble": "shared",
+    "_knowledge_reasoning": "hypothesis_agent",
+    "_ml_common": "ml_agent",
+    "_two_way_data": "data_agent",
+    "blind_exploration": "hypothesis_agent",
+    "blind_exploration_no_knowledge": "hypothesis_agent",
+    "data": "data_agent",
+    "final_feature_review": "hypothesis_agent",
+    "hypothesis": "hypothesis_agent",
+    "hypothesis_hybrid": "hypothesis_agent",
+    "hypothesis_no_knowledge": "hypothesis_agent",
+    "interpreter": "interpreter_agent",
+    "ml": "ml_agent",
+    "question": "question_generation",
+    "question_review": "question_review",
+    "report": "explanation_agent",
+}
+
+
+def prompt_file(name: str, playbook: str = "") -> Path:
+    """Return the relative instruction file for a run key and selected skill."""
+    mode, _, key = name.partition("/")
+    if mode != "board" or key not in BOARD_FOLDERS:
+        return Path(name).with_suffix(".md")
+    if playbook == "hiv-no-knowledge" and key in ("hypothesis", "blind_exploration"):
+        key += "_no_knowledge"
+    elif playbook == "hiv-model-knowledge-with-graph-augmentation" and key == "hypothesis":
+        key = "hypothesis_hybrid"
+    return Path(mode, BOARD_FOLDERS[key], key + ".md")
 
 
 def accepts_playbook(name: str) -> bool:
@@ -185,7 +237,7 @@ def accepts_playbook(name: str) -> bool:
     building a list of what is possible, and a missing file is an impossibility like any
     other.
     """
-    path = (PROMPTS_DIR / name).with_suffix(".md")
+    path = PROMPTS_DIR / prompt_file(name)
     if not path.is_file():
         return False
     _, body = _read(path)
@@ -196,7 +248,7 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
     """Read one agent's prompt, optionally with a playbook spliced into it.
 
     Args:
-        name: Path under `PROMPTS_DIR` without the suffix — ``"board/hypothesis"``,
+        name: Stable run key without a file extension — ``"board/hypothesis"``,
             ``"mvp/hypothesis"``.
         playbook: The stem of a file in `PLAYBOOKS_DIR` — ``"governance"`` — or ``""``
             for a prompt as written. The prompt must carry a ``{{playbook}}`` line to
@@ -210,7 +262,7 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
 
     Raises:
         FileNotFoundError: No such prompt file, no such playbook, or an include naming
-            a fragment that is not beside it.
+            a fragment whose instruction file is missing.
         ValueError: No `goal`, an empty body, malformed front matter, or a playbook
             given to a prompt with nowhere to put it.
     """
@@ -225,17 +277,8 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
     from memstara.control.catalog import canonical_name
 
     playbook = canonical_name(playbook) if playbook else playbook
-    path = (PROMPTS_DIR / name).with_suffix(".md")
+    path = PROMPTS_DIR / prompt_file(name, playbook)
     front, body = _read(path)
-    if name == "board/blind_exploration" and playbook == "hiv-no-knowledge":
-        path = PROMPTS_DIR / "board/blind_exploration_no_knowledge.md"
-        front, body = _read(path)
-    elif name == "board/hypothesis" and playbook == "hiv-no-knowledge":
-        path = PROMPTS_DIR / "board/hypothesis_no_knowledge.md"
-        front, body = _read(path)
-    elif name == "board/hypothesis" and playbook == "hiv-model-knowledge-with-graph-augmentation":
-        path = PROMPTS_DIR / "board/hypothesis_hybrid.md"
-        front, body = _read(path)
 
     if "goal" not in front:
         raise ValueError(f"{path}: no 'goal' in front matter")
@@ -245,11 +288,6 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
             raise ValueError(
                 f"{path}: asked for the {playbook!r} playbook and has no {{{{playbook}}}} line to put it on"
             )
-        book = (
-            PLAYBOOKS_DIR / LEGACY_PLAYBOOKS[playbook]
-            if playbook in LEGACY_PLAYBOOKS
-            else (PLAYBOOKS_DIR / playbook).with_suffix(".md")
-        )
         from memstara.control.catalog import resolve
 
         item = resolve(playbook)
@@ -269,8 +307,13 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
                 raise FileNotFoundError(f"Unknown user skill: {playbook}")
             text = item["content"]
         else:
-            if not book.is_file():
+            if not item:
                 raise FileNotFoundError(f"Unknown skill: {playbook}; available: {playbook_names()}")
+            if playbook in LEGACY_PLAYBOOKS:
+                book = PLAYBOOKS_DIR / LEGACY_PLAYBOOKS[playbook]
+            else:
+                book = next(path for stage, path in project_playbooks()
+                            if stage == item["stage"] and path.stem == item["id"])
             _, text = _read(book)
             if not text:
                 raise ValueError(f"{book}: the playbook is empty")
@@ -280,14 +323,14 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
     # for the model to puzzle over, and a second marker is a stage asking for two
     # standards, which is a prompt to fix rather than a case to support.
     body = _PLAYBOOK.sub("", body)
-    body = _INCLUDE.sub(_include_beside(path), body)
+    body = _INCLUDE.sub(_resolve_include(path), body)
 
     if not body:
         raise ValueError(f"{path}: the prompt body is empty")
 
     if name == "board/ml":
         if playbook in ("ml_logistic_regression", "ml_xgboost"):
-            body += "\n\n" + _read(PROMPTS_DIR / "board/_ml_common.md")[1]
+            body += "\n\n" + _read(PROMPTS_DIR / prompt_file("board/_ml_common"))[1]
         from memstara.control.catalog import reference_knowledge
 
         for reference in reference_knowledge():
@@ -303,15 +346,19 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
 
     definition = {"goal": front["goal"], "system_prompt": body}
     if include_skill_body and playbook:
-        definition["skill_body"] = _INCLUDE.sub(_include_beside(path), _PLAYBOOK.sub("", text))
+        definition["skill_body"] = _INCLUDE.sub(_resolve_include(path), _PLAYBOOK.sub("", text))
     return definition
 
 
-def _include_beside(path: Path) -> Callable[[re.Match[str]], str]:
-    """The `{{_fragment}}` resolver for one prompt: a file of that name beside it."""
+def _resolve_include(path: Path) -> Callable[[re.Match[str]], str]:
+    """Resolve Board fragments by key and local fragments beside their prompt."""
 
     def _include(match: re.Match[str]) -> str:
-        _, text = _read(path.parent / f"{match.group(1)}.md")
+        fragment = match.group(1)
+        source = path.parent / f"{fragment}.md"
+        if path.parent.parent == PROMPTS_DIR / "board" and fragment in BOARD_FOLDERS:
+            source = PROMPTS_DIR / prompt_file(f"board/{fragment}")
+        _, text = _read(source)
         return text
 
     return _include
@@ -324,7 +371,7 @@ def prompt_digest(name: str, playbook: str = "") -> dict[str, str]:
     produced this*, and two runs whose digests match were told the same thing — an
     answer a person gets in one glance and does not get from two copies of 13,000
     characters. The text is not lost by being left out, because the digest belongs to
-    a commit: one file per agent under `src/memstara/prompts/` means `git log` on that
+    a commit: one file per agent under `src/memstara/agent_guidance/common_instructions/` means `git log` on that
     file is the list of every wording it has ever had.
 
     Digested **after** the comments are stripped and both includes resolved, so it is a

@@ -83,7 +83,7 @@ def freeze(books, prompts):
             "# " + expected + " Explanation Skill"
         ):
             raise ValueError(f"{name}: expected current specialist Explanation instructions")
-        raw = (specialist_dir() / item["source_file"]).read_bytes().decode("utf-8")
+        raw = (specialist_dir(name) / item["source_file"]).read_bytes().decode("utf-8")
         if hashlib.sha256(raw.encode()).hexdigest() != item["source_hash"]:
             raise ValueError("Explanation skill changed while freezing")
         skills[name] = {

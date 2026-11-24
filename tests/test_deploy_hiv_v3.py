@@ -15,7 +15,7 @@ def helper(tmp_path, monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, 'ROOT', tmp_path)
-    directory = tmp_path / 'src/memstara/playbooks'
+    directory = tmp_path / 'src/memstara/agent_guidance/agent_skills/hypothesis_agent/hiv/not_used'
     directory.mkdir(parents=True)
     (directory / (module.V3 + '.md')).write_text('V3 instructions\n')
     return module

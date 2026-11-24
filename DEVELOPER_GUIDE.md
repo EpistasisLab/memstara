@@ -489,9 +489,9 @@ indices and seeds are saved for the selected model's partition.
 
 These are the two built-in selectable Data skills. Exact feature extraction,
 target preservation, missing-column reporting and the saved handoff to ML are
-common instructions in `prompts/board/data.md`, independent of the allocation
+common instructions in `src/memstara/agent_guidance/common_instructions/board/data_agent/data.md`, independent of the allocation
 skill. `data_exact_features` is retired from new skill menus; its unchanged text
-is kept under `playbooks/legacy/` solely for loading old configurations and
+is kept under `src/memstara/agent_guidance/agent_skills/legacy/` solely for loading old configurations and
 reproducing historical prompts. Selecting research inputs preserves the selected
 Data strategy, or defaults to `data_training_heavy` when none is selected or the
 retired extraction choice was inherited. Existing saved runs are not migrated.
@@ -503,8 +503,8 @@ model is trained and saved for SHAP/LIME. Selecting either skill enables this po
 even outside All Combinations.
 
 Training safety, evaluation and structured-result reporting are common instructions
-in `prompts/board/_ml_common.md`. Clinical presentation belongs downstream. The
-six former ML playbooks remain under `playbooks/legacy/` for saved configurations
+in `src/memstara/agent_guidance/common_instructions/board/ml_agent/_ml_common.md`. Clinical presentation belongs downstream. The
+six former ML playbooks remain under `src/memstara/agent_guidance/agent_skills/legacy/` for saved configurations
 and are not offered in new menus. New creation drafts translate old choices into
 LR or XGBoost; historical run settings and frozen prompts are not rewritten. The LLM does not have unrestricted control over compute:
 server-owned parameter ranges, data splits, fit budgets, CPU/thread and memory limits
@@ -1231,17 +1231,38 @@ Review custom Hypothesis skills for compatibility with the selected inputs;
 existing run configurations are not rewritten.
 
 
+## Agent instructions and skill locations
+
+All bundled agent instructions and skills live in [agent_guidance](src/memstara/agent_guidance/). Choose the run mode under [common_instructions](src/memstara/agent_guidance/common_instructions/) and the agent role under [agent_skills](src/memstara/agent_guidance/agent_skills/).
+
+### Finding the instructions for a model call
+
+Start with the run mode. Board, MVP and Pilot have different execution procedures. In Board mode the next directory identifies the role that owns a procedure. One agent can make several kinds of calls. During Experiment 24 the hypothesis agent used [blind exploration](src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/blind_exploration.md) to propose concepts, then [final feature review](src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/final_feature_review.md) to select predictors. The independent evidence reviewer used [question review](src/memstara/agent_guidance/common_instructions/board/question_review/question_review.md).
+
+Underscored files supply parts of a prompt. For example, Data, ML and Interpreter all include [the same task-claim procedure](src/memstara/agent_guidance/common_instructions/board/shared/_claim_preamble.md). Data-specific split rules live beside the Data instructions. MVP and Pilot each keep their small set of role files directly under the mode directory.
+
+Saved run keys remain stable across file moves. For example, `board/report` resolves to `board/explanation_agent/report.md`. The [prompt loader](src/memstara/pipeline/prompts.py) maps the key and selected skill to the appropriate file when building a new prompt. On recovery, it reads the saved prompt when the run contains one.
+
+| Agent | Skill sources |
+|---|---|
+| Hypothesis | [Current HIV choices](src/memstara/agent_guidance/agent_skills/hypothesis_agent/hiv/), [heart failure](src/memstara/agent_guidance/agent_skills/hypothesis_agent/heart_failure/), and other skills in the role's `not_used/` folders |
+| Data | [Data allocation](src/memstara/agent_guidance/agent_skills/data_agent/) |
+| ML | [Model training](src/memstara/agent_guidance/agent_skills/ml_agent/) |
+| Interpreter | [SHAP and LIME](src/memstara/agent_guidance/agent_skills/interpreter_agent/) |
+| Explanation | [HIV and addiction specialists](src/memstara/agent_guidance/agent_skills/explanation_agent/hiv/) and [heart failure specialists](src/memstara/agent_guidance/agent_skills/explanation_agent/heart_failure/) |
+
+The `not_used/` folders group alternatives outside the current HIV selection. The catalog determines availability for each experiment. Historical IDs can still resolve these files. Saved run configurations record the selected IDs in `books` and assembled prompts in `prompts`.
+
 ## Portable contributed documents
 
 Current specialist documents are preserved byte-for-byte under
-`src/memstara/resources/contributed/specialists/`. The loader uses an explicit
+`src/memstara/agent_guidance/agent_skills/interpreter_agent/` and `src/memstara/agent_guidance/agent_skills/explanation_agent/`. The loader uses an explicit
 `MEMSTARA_SPECIALIST_SKILLS_DIR`, otherwise the packaged directory. Sibling
 folders are never discovered automatically. Missing files in an explicitly
 selected directory are not filled from another source. Archived
 files and symlinks outside the selected root remain rejected.
 
-Phil's ML reference and legacy results instructions are included unchanged under
-`src/memstara/resources/contributed/machine-learning/`. Explicit document paths and
+The ML reference is in `src/memstara/resources/contributed/machine-learning/`. The historical results skill is in `src/memstara/agent_guidance/agent_skills/legacy/`. Explicit document paths and
 `MEMSTARA_SHARED_SKILLS_DIR` take precedence over packaged defaults. The ML
 reference is additive background, not a selectable ML skill; the legacy results
 skill remains hidden/disabled for new experiments. Adding the packaged reference

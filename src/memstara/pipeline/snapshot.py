@@ -79,8 +79,9 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
                 resolved[key] = dict(previous["prompts"][key])
     if two_way and previous is None:
         from memstara.paths import PROMPTS_DIR
+        from memstara.pipeline.prompts import prompt_file
 
-        contract = (PROMPTS_DIR / "board/_two_way_data.md").read_text()
+        contract = (PROMPTS_DIR / prompt_file("board/_two_way_data")).read_text()
         for key, prompt in resolved.items():
             if key.startswith("board/data:"):
                 prompt["system_prompt"] += "\n\n" + contract

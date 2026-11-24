@@ -9,9 +9,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 PACKAGE_ROOT = Path(__file__).resolve().parent
 
-PROMPTS_DIR = PACKAGE_ROOT / "prompts"
+AGENT_GUIDANCE_DIR = PACKAGE_ROOT / "agent_guidance"
 
-PLAYBOOKS_DIR = PACKAGE_ROOT / "playbooks"
+PROMPTS_DIR = AGENT_GUIDANCE_DIR / "common_instructions"
+
+PLAYBOOKS_DIR = AGENT_GUIDANCE_DIR / "agent_skills"
 
 WORKSPACE_ROOT = REPO_ROOT.parent
 

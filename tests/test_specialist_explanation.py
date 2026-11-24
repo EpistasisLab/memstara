@@ -98,7 +98,7 @@ def frozen(sources, tmp_path, monkeypatch):
     root = tmp_path / "skills"
     root.mkdir()
     (root / "old").mkdir()
-    monkeypatch.setattr(catalog, "specialist_dir", lambda: root)
+    monkeypatch.setattr(catalog, "specialist_dir", lambda stage: root)
     for name, title in [
         ("addiction", "Addiction, Psychiatry, and Social Determinants of Health"),
         ("hiv", "HIV and Sexual Health"),

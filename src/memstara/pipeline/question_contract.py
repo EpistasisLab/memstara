@@ -275,8 +275,9 @@ def knowledge_reasoning_instructions(plan):
     if not enabled(plan) or plan.get("no_knowledge_condition") or plan.get("_hybrid_question"):
         return ""
     from memstara.paths import PROMPTS_DIR
+    from memstara.pipeline.prompts import prompt_file
 
-    return "\n\n" + (PROMPTS_DIR / "board/_knowledge_reasoning.md").read_text().strip()
+    return "\n\n" + (PROMPTS_DIR / prompt_file("board/_knowledge_reasoning")).read_text().strip()
 
 
 def generation_instructions(plan):

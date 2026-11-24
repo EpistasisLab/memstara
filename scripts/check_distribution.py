@@ -37,8 +37,8 @@ def main():
         ):
             assert packaged in names, f"Missing third-party notice: {packaged}"
             assert archive.read(packaged) == (ROOT / source).read_bytes(), packaged
-        for directory in ("prompts", "playbooks"):
-            for path in (ROOT / "src/memstara" / directory).rglob("*.md"):
+        for directory in ("common_instructions", "agent_skills"):
+            for path in (ROOT / "src/memstara/agent_guidance" / directory).rglob("*.md"):
                 # Local ignored notes are not required package resources.
                 tracked = subprocess.run(
                     ["git", "ls-files", "--error-unmatch", str(path)], cwd=ROOT, capture_output=True
@@ -50,8 +50,7 @@ def main():
         # The current specialist bundle is required even without sibling folders.
         bundle = ROOT / "src/memstara/resources/contributed"
         manifest = json.loads((bundle / "manifest.json").read_text())
-        for relative in ["manifest.json", *[row["path"] for row in manifest["files"]]]:
-            path = bundle / relative
+        for path in [bundle / "manifest.json", *(ROOT / "src/memstara" / row["path"] for row in manifest["files"])]:
             name = path.relative_to(ROOT / "src").as_posix()
             assert name in names, f"Missing portable skill resource: {name}"
             assert archive.read(name) == path.read_bytes(), name

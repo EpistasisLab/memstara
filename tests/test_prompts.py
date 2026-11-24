@@ -24,7 +24,7 @@ def playbook_dir(tmp_path, monkeypatch):
     directory = tmp_path / "playbooks"
     directory.mkdir()
     monkeypatch.setattr(prompts, "PLAYBOOKS_DIR", directory)
-    return directory
+    return directory / "hypothesis_agent"
 
 
 def write(directory, name: str, text: str) -> None:
@@ -93,9 +93,9 @@ def test_include_resolves_beside_the_file_that_asked(prompt_dir):
     `board/` and `mvp/` are separate paths on purpose; a `board/_x.md` must never be
     what `mvp/data.md` gets.
     """
-    write(prompt_dir, "board/_shared", "the board's wording")
+    write(prompt_dir, "board/data_agent/_shared", "the board's wording")
     write(prompt_dir, "mvp/_shared", "the mvp's wording")
-    write(prompt_dir, "board/data", "---\ngoal: g\n---\n\n{{_shared}}\n")
+    write(prompt_dir, "board/data_agent/data", "---\ngoal: g\n---\n\n{{_shared}}\n")
     assert prompts.load_prompt("board/data")["system_prompt"] == "the board's wording"
 
 

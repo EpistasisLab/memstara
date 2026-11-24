@@ -27,7 +27,7 @@ def eligible(path):
         and p.suffix in EXTENSIONS
         and p.name not in {"CLAUDE.md", "AGENTS.md"}
         and "_KR" not in p.name
-        and (p.suffix != ".md" or "/prompts/" in path or "/playbooks/" in path)
+        and (p.suffix != ".md" or path.startswith("src/memstara/agent_guidance/"))
     )
 
 
@@ -45,8 +45,7 @@ def layer(path):
         ("pipeline", "pipeline"),
         ("mcp_servers", "tools"),
         ("matcher", "matcher"),
-        ("prompts", "instructions"),
-        ("playbooks", "instructions"),
+        ("agent_guidance", "instructions"),
     ]:
         if path.startswith(f"src/memstara/{folder}/"):
             return name

@@ -25,7 +25,7 @@ Existing registrations and historical snapshots are immutable and retain their
 original references. Restart services between executions to adopt environment changes.
 Explicit settings continue to take precedence; there is no automatic dataset switch.
 
-Agent skills stay in `src/memstara/playbooks/` and contributed instructions in
+Agent skills live under `src/memstara/agent_guidance/agent_skills/` in the `hypothesis_agent/`, `data_agent/`, `ml_agent/`, `interpreter_agent/` and `explanation_agent/` directories. Historical versions are in `legacy/`. The ML reference and contributor manifest are in
 `src/memstara/resources/contributed/`, so installed packages can resolve them.
 Contributor originals are preserved. Model credentials never belong here.
 

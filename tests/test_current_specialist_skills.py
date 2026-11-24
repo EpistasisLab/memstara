@@ -6,7 +6,7 @@ from memstara.pipeline.prompts import load_prompt
 
 @pytest.fixture
 def current(tmp_path, monkeypatch):
-    monkeypatch.setattr(catalog, 'specialist_dir', lambda: tmp_path)
+    monkeypatch.setattr(catalog, 'specialist_dir', lambda stage: tmp_path)
     monkeypatch.setattr(catalog, 'user_dir', lambda: tmp_path / 'users')
     monkeypatch.setattr('memstara.evaluation.active_plan', lambda: None)
     (tmp_path / 'old').mkdir()

@@ -74,7 +74,7 @@ export const pipelineSteps = [
     "output": "Hypothesis, selected columns, concept IDs, task ID",
     "detail": "Search and read OKF evidence; match clinical concepts to candidate columns; create the analysis task; preserve matcher provenance. The target must not be a feature.",
     "sources": [
-      "src/memstara/prompts/board/hypothesis.md",
+      "src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/hypothesis.md",
       "src/memstara/mcp_servers/okf.py",
       "src/memstara/mcp_servers/matcher.py",
       "src/memstara/pipeline/board.py"
@@ -126,7 +126,7 @@ export const pipelineSteps = [
     "detail": "Claim the interpretation task; analyze saved evidence; submit the interpretation. Configured interpretation fan-out uses eligible worker slots and records branches separately.",
     "sources": [
       "src/memstara/interpretation_fanout.py",
-      "src/memstara/prompts/board/interpreter.md",
+      "src/memstara/agent_guidance/common_instructions/board/interpreter_agent/interpreter.md",
       "src/memstara/mcp_servers/blackboard.py"
     ]
   },
@@ -150,7 +150,7 @@ export const pipelineSteps = [
     "output": "report.md and report_status.json",
     "detail": "Read saved results and knowledge; explain implications and limitations. Repeated/combination runs generate loop reports; final synthesis follows the configured path. A report failure does not erase analysis evidence.",
     "sources": [
-      "src/memstara/prompts/board/report.md",
+      "src/memstara/agent_guidance/common_instructions/board/explanation_agent/report.md",
       "src/memstara/pipeline/board.py"
     ]
   },

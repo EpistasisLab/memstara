@@ -10,7 +10,7 @@ from memstara.pipeline import prompts
 
 @pytest.fixture
 def shared(tmp_path, monkeypatch):
-    monkeypatch.setattr(catalog, 'specialist_dir', lambda: tmp_path)
+    monkeypatch.setattr(catalog, 'specialist_dir', lambda stage: tmp_path)
     monkeypatch.setenv('MEMSTARA_USER_SKILLS_DIR', str(tmp_path / 'users'))
     for filename, stage, _ in catalog.SPECIALIST_SKILLS.values():
         if stage != 'report':
