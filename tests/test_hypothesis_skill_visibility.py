@@ -1,7 +1,6 @@
 """Corpus-specific experiment choices preserve historical instructions."""
 import asyncio
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -87,12 +86,12 @@ def test_v3_is_separate_and_does_not_replace_frozen_v2(monkeypatch):
     assert prompts.load_prompt('board/hypothesis', 'hiv-okf-whole-graph') == frozen
 
 
-def test_registered_medication_skill_is_exactly_the_reviewed_document():
-    reviewed = Path(__file__).resolve().parents[1] / 'docs/skill-drafts/hiv-medication-treatment-pathways-reviewed.md'
+def test_registered_medication_skill_matches_phil_shared_playbook():
     registered = prompts.PLAYBOOKS_DIR / 'hiv-medication-treatment-pathways.md'
-    assert registered.read_bytes() == reviewed.read_bytes()
+    shared = prompts.PLAYBOOKS_DIR / 'phil-hiv-hypo-skills' / registered.name
+    assert registered.read_bytes() == shared.read_bytes()
     item = catalog.resolve('hiv-medication-treatment-pathways')
-    assert item['title'] == 'HIV — Medication and Treatment Pathways'
+    assert item['title'] == 'HIV: Medication and Treatment Pathways'
     assert item['content'].strip() in prompts.load_prompt('board/hypothesis', item['id'])['system_prompt']
 
 
