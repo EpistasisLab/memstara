@@ -1,7 +1,7 @@
 import {pipelineLoopLabel} from '../lib/pipelineProgress';
 import {identityLabel,scheduledLabel} from '../lib/replicateIdentity';
 import { displayText, skillLabel } from '../lib/displayText';
-import {floorCallRole as callRole, type FloorTrace as Trace, type FloorActivity, floorExecutionState} from '../lib/floorActivity';
+import {assignedHypothesisSkill, floorCallRole as callRole, type FloorTrace as Trace, type FloorActivity, floorExecutionState} from '../lib/floorActivity';
 import {createPortal} from "react-dom";
 import {memo,useEffect,useState,useRef,type CSSProperties} from 'react';
 import {Sparkles,Database,BrainCircuit,ScanEye,FileText,ArrowRight,Layers3,Network,Play,AlertCircle,Search,ExternalLink} from 'lucide-react';
@@ -91,7 +91,17 @@ function CombinationDesign({pipeline:p,headerHost,onActivity}:{pipeline:Pipeline
    {following&&error&&<div className="cs-error" role="alert"><AlertCircle size={16}/><span>{displayText(error)} {trace?'Last available records; activity may have changed.':'Waiting for this Replicate’s records.'}</span><button onClick={()=>setRetry(n=>n+1)}>Retry</button></div>}
    {following&&!trace&&<p role="status" className="cs-empty">{error?'Execution records unavailable.':'Loading current Replicate…'}</p>}
    <CombinationFloor
-    skills={PLAYBOOK_STAGES.map((stage,i)=>{const configured:Flavor[]=lists[i].map(id=>({stage,id,title:skillFor(id)?.title,hash:skillFor(id)?.hash,origin:'catalog'}));const frozen=trace?.calls.filter(c=>callRole(c)===stage).at(-1)?.skill??trace?.planned?.agents.find(a=>a.stage===stage);const recorded:Flavor|undefined=frozen?{...frozen,origin:'recorded'}:undefined;return following&&recorded?[...configured.map(s=>s.id===recorded.id?recorded:s),...(!configured.some(s=>s.id===recorded.id)?[recorded]:[])]:configured;})}
+    skills={PLAYBOOK_STAGES.map((stage,i)=>{
+     const configured:Flavor[]=lists[i].map(id=>({stage,id,title:skillFor(id)?.title,hash:skillFor(id)?.hash,origin:'catalog'}));
+     if (!following) return configured;
+     const frozen = stage === 'hypothesis' ? assignedHypothesisSkill(trace)
+      : trace?.calls.filter(c=>callRole(c)===stage).at(-1)?.skill ?? trace?.planned?.agents.find(a=>a.stage===stage);
+     if (!frozen) return configured;
+     const recorded:Flavor = {...frozen,origin:'recorded'};
+     if (stage !== 'hypothesis' && !configured.some(s=>s.id===recorded.id)) return [...configured,recorded];
+     return configured.map(s=>s.id===recorded.id ? recorded : s);
+    })}
+    hypothesisSkillId={assignedHypothesisSkill(trace)?.id}
     currentStage={currentStage} activeSkills={following?(trace?.planned?.agents??[]):undefined} recorded={following} calls={following?trace?.calls:undefined} live={following&&!!trace&&live&&!error} paused={following&&paused} stopping={following&&stopping} stale={following&&!!error} inspect={setDetail}/>
   </>:<>
    <p className="cs-architecture-caption">One skill from each agent column defines a Pipeline. A Replicate repeats its complete research process. Scroll across, or filter by role.</p>

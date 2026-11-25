@@ -18,7 +18,7 @@ try{
    const agents=stages.map(s=>({...catalog.find(c=>c.stage===s)}));
    if(loop===2)agents[0].hash='old-version';
    if(liveFixture&&loop===2)agents[0]={...catalog.find(c=>c.id==='hypothesis1')};
-   return r.fulfill({json:{run_tag:'fixture-run',total_loops:48,planned:{combination:loop,repetition:1,agents},calls:liveFixture?agents.slice(0,loop===1?3:loop===2?4:5).map((skill,i)=>({run_id:'live-'+i,stage:skill.stage,skill,status:i===(loop===1?2:loop===2?3:4)?'started':'completed'})):loop===1?agents.slice(0,3).map((skill,i)=>({run_id:'call-'+i,stage:skill.stage,skill,status:i===2?'running':'completed'})):[]}});}
+   return r.fulfill({json:{run_tag:'fixture-run',total_loops:48,planned:{combination:loop,repetition:1,agents},calls:liveFixture?agents.slice(0,loop===1?3:loop===2?4:5).map((skill,i)=>({run_id:'live-'+i,stage:skill.stage,skill,status:i===(loop===1?2:loop===2?3:4)?'started':'completed'})).concat([{stage:'concept-evidence-review-7',status:'completed',skill:{id:'concept-evidence-review',title:'Concept evidence review'}}]):loop===1?agents.slice(0,3).map((skill,i)=>({run_id:'call-'+i,stage:skill.stage,skill,status:i===2?'running':'completed'})):[]}});}
   if(u.pathname==='/control/pipelines')return r.fulfill({json:{pipelines:[pipeline]}});
   if(u.pathname==='/control/playbooks')return r.fulfill({json:{catalog,stages}});
   return r.fulfill({json:{}});
@@ -102,6 +102,9 @@ try{
  assert.equal(await studio.locator('.cf-active-room h4').innerText(),'Machine learning');
  assert.equal(await studio.locator('.cf-desk.is-selected').count(),5);
  assert.equal(await studio.locator('.cf-desk.cf-unused').count(),5);
+ const hypothesisRoom=studio.locator('.cf-room').filter({has:p.getByRole('heading',{name:'Hypothesis',exact:true})});
+ assert.equal(await hypothesisRoom.locator('.cf-desk').count(),2);
+ assert.equal(await hypothesisRoom.getByText('Concept evidence review',{exact:true}).count(),0);
  pipeline.progress.iteration=2;pipeline.progress.stage='interpreter';
  await p.getByText('Pipeline 2 · Replicate 1 · Live',{exact:true}).waitFor();
  await p.waitForFunction(()=>document.querySelector('.cf-active-room h4')?.textContent==='Interpretation');

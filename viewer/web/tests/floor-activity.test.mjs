@@ -69,3 +69,17 @@ test('current stage remains visible between calls without changing call completi
  for(const guard of [{live:false},{paused:true},{stopping:true},{stale:true}])
   assert.equal(floorStageProcessing('hypothesis',call,{...state,...guard}),false);
 });
+
+test('review calls keep their status while the hypothesis skill comes from the assignment', () => {
+ const assigned = {stage:'hypothesis', id:'psychiatric'};
+ for (const stage of ['question-review-7', 'concept-evidence-review-7']) {
+  const reviewer = {stage, status:'started', skill:{id:'reviewer', title:'Concept evidence review'}};
+  const original = {stage:'hypothesis0', skill:assigned};
+  const baseline = {stage:'hypothesis0', skill:{stage:'hypothesis', id:'baseline', phase:'baseline'}};
+  const row = trace => floorActivityRows({trace, live:true, currentStage:stage})[0];
+  assert.equal(row({planned:{agents:[assigned]}, calls:[reviewer]}).skill, assigned);
+  assert.equal(row({calls:[original, baseline, reviewer]}).skill, assigned);
+  assert.equal(row({calls:[reviewer]}).skill, undefined);
+  assert.equal(row({calls:[reviewer]}).status, 'Running');
+ }
+});

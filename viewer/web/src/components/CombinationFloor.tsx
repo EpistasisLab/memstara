@@ -65,12 +65,15 @@ function Navigation({host}:{host:HTMLDivElement|null}){
  return host ? createPortal(<div className="cf-navigation"><label>Go to agent <select aria-label="Focus floor plan agent" value={focus} onChange={e=>{setFocus(e.target.value);fit(e.target.value);}}><option value="all">Overview</option>{PLAYBOOK_STAGES.map(s=><option key={s} value={s}>{labels[s]}</option>)}</select></label><button onClick={()=>{setFocus('all');fit('all');}}>Fit all</button><span>Drag to explore · + / − to zoom</span></div>,host) : null;
 }
 
-export default function CombinationFloor({skills,inspect,recorded=false,calls=EMPTY_CALLS,activeSkills,live=false,paused=false,stale=false,stopping=false,currentStage}:{skills:Skill[][];inspect:(s:Skill)=>void;recorded?:boolean;calls?:Call[];activeSkills?:Skill[];live?:boolean;paused?:boolean;stale?:boolean;stopping?:boolean;currentStage?:string}){
+export default function CombinationFloor({skills,hypothesisSkillId,inspect,recorded=false,calls=EMPTY_CALLS,activeSkills,live=false,paused=false,stale=false,stopping=false,currentStage}:{skills:Skill[][];hypothesisSkillId?:string;inspect:(s:Skill)=>void;recorded?:boolean;calls?:Call[];activeSkills?:Skill[];live?:boolean;paused?:boolean;stale?:boolean;stopping?:boolean;currentStage?:string}){
  const [navigationHost,setNavigationHost]=useState<HTMLDivElement|null>(null);
  const contentKey=JSON.stringify(skills);
  const callsKey=JSON.stringify(calls);
  const lastCalls=PLAYBOOK_STAGES.map(role=>calls.filter(c=>callRole(c)===role).at(-1));
- const chosen=skills.map((s,i)=>recorded?(lastCalls[i]?.skill?.id??activeSkills?.find(a=>a.stage===PLAYBOOK_STAGES[i])?.id??(activeSkills===undefined&&s.length===1?s[0]?.id:undefined)):undefined);
+ const chosen=skills.map((s,i)=>{
+  if (recorded && PLAYBOOK_STAGES[i]==='hypothesis') return hypothesisSkillId;
+  return recorded?(lastCalls[i]?.skill?.id??activeSkills?.find(a=>a.stage===PLAYBOOK_STAGES[i])?.id??(activeSkills===undefined&&s.length===1?s[0]?.id:undefined)):undefined;
+ });
  const {nodes,edges}=useMemo(()=>{
   const nodes:Node<RoomData>[]=PLAYBOOK_STAGES.map((role,i)=>({id:role,type:'room',position:{x:i*340,y:38},draggable:false,data:{role,skills:skills[i],selected:chosen[i],recorded,processing:floorStageProcessing(role,lastCalls[i],{stale,paused,stopping,live,currentStage}),status:floorCallStatus(lastCalls[i],{stale,paused,stopping,live,currentStage}),inspect}}));
   const edges=PLAYBOOK_STAGES.slice(0,-1).flatMap((role,i)=>{
