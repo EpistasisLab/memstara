@@ -465,7 +465,16 @@ class PipelineWorkspace:
                     if status_path.is_file() and json.loads(status_path.read_text()).get("recovery_kind") in {
                         "matcher_technical_error", "hypothesis_exploration_interrupted"
                     }:
-                        return manager.pause(latest["run_tag"], False)
+                        from memstara.pipeline.checkpoint import code_hash
+
+                        checkpoint_path = status_path.with_name("checkpoint.json")
+                        fresh_attempt = (
+                            mode == "retry_incomplete" and configuration.get("combination_skills")
+                            and checkpoint_path.is_file()
+                            and json.loads(checkpoint_path.read_text()).get("code_hash") != code_hash()
+                        )
+                        if not fresh_attempt:
+                            return manager.pause(latest["run_tag"], False)
                 configuration = configuration_for_retry(
                     latest,
                     configuration,

@@ -66,10 +66,13 @@ async def review_candidates(conn, exploration, plan, skill, ask, submit_tool):
     if len(calls) != 1 or calls[0]["function"]["name"] != "submit_final_features":
         raise ValueError("Final review requires one submit_final_features response")
     args = json.loads(calls[0]["function"]["arguments"])
-    if not isinstance(args, dict) or set(args) != {"columns"}:
+    if not isinstance(args, dict) or "columns" not in args or args.keys() - {"columns", "exclusion_reason"}:
         raise ValueError("Final review requires a columns array")
     columns = reviewed_columns(args, matched_names, plan)
     decision = {"columns": columns, "input": payload, "usage_record": response.get("usage_record")}
+    reason = args.get("exclusion_reason")
+    if not columns and isinstance(reason, str) and reason.strip():
+        decision["exclusion_reason"] = reason.strip()
     await conn.execute(
         """UPDATE memstara_hypothesis_explorations SET final_feature_review=$2, technical_error=''
            WHERE exploration_id=$1""", exploration, json.dumps(decision),

@@ -645,14 +645,17 @@ async def test_final_review_controls_data_handoff(database, scenario, tmp_path, 
         assert len(data["concepts"]) == 2
         assert set(data) == {"objective", "target", "hypothesis_skill", "concepts", "candidates"}
         assert all(set(c) == {"id", "name", "rationale"} for c in data["concepts"])
-        return call("submit_final_features", {"columns": selected})
+        return call("submit_final_features", {"columns": selected, "exclusion_reason": "Candidates measure a different outcome."})
 
     reasons = {}
-    options = {"select_features": choose, "no_task_reasons": reasons}
+    details = {}
+    options = {"select_features": choose, "no_task_reasons": reasons, "no_task_details": details}
     task = await explore(database, tmp_path, plan, 0, 0, **options)
     assert await explore(database, tmp_path, plan, 0, 0, **options) == task
     assert calls == int(bool(count))
     if not selected_count:
+        if count:
+            assert details[0] == f"Selected 0 of {count} candidate features. Candidates measure a different outcome."
         assert task is None and reasons[0] == ("no_features_selected" if count else "no_features")
         return
     row = dict(await database.fetchrow("SELECT * FROM memstara_blackboard WHERE task_id=$1", task))
@@ -671,8 +674,11 @@ async def test_final_review_controls_data_handoff(database, scenario, tmp_path, 
         await verify_task(database, {**row, "columns": []}, evaluation, plan, task)
 
 
-@pytest.mark.parametrize("invalid", [["unknown"], ["first", "first"], ["Y"], "first"])
-async def test_review_failure_and_resume_after_saved_decision(database, scenario, tmp_path, monkeypatch, invalid):
+@pytest.mark.parametrize(("invalid", "expected"), [
+    (["unknown"], "outside the 1 supplied candidates"), (["first", "first"], "repeats feature"),
+    (["Y"], "prediction target"), ("first", "must be an array"), ([3], "received int"),
+])
+async def test_review_failure_and_resume_after_saved_decision(database, scenario, tmp_path, monkeypatch, invalid, expected):
     from memstara.pipeline import blind_exploration
     from memstara.pipeline.experiment_policy import freeze
     from memstara.pipeline.hypothesis_storage import open_exploration, register_concept, complete_matches
@@ -698,6 +704,7 @@ async def test_review_failure_and_resume_after_saved_decision(database, scenario
 
     with pytest.raises(ExplorationInterrupted) as error:
         await run()
+    assert expected in str(error.value)
     assert error.value.stage == "final_feature_review"
     assert await database.fetchval("SELECT final_feature_review FROM memstara_hypothesis_explorations") is None
     assert await database.fetchval("SELECT count(*) FROM memstara_blackboard") == 0

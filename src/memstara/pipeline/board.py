@@ -2254,6 +2254,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                     reasons = {
                         trial: descriptions.get(reason, reason) for trial, reason in matcher_wave.no_task_reasons.items()
                     }
+                    reasons.update(matcher_wave.no_task_details)
                     reasons.update((trial, error["reason"]) for trial, error in matcher_wave.failures.items())
                     detail = "; ".join(f"Replicate {trial + 1}: {reason}" for trial, reason in sorted(reasons.items()))
                     evidence_only = not matcher_wave.failures and all(

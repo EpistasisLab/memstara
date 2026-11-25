@@ -28,6 +28,7 @@ class ExplorationWave:
     tasks: dict[int, int] = field(default_factory=dict)
     failures: dict[int, dict] = field(default_factory=dict)
     no_task_reasons: dict[int, str] = field(default_factory=dict)
+    no_task_details: dict[int, str] = field(default_factory=dict)
 
 
 async def explore_wave(connect, root, plan, wave, trials, *, previous_failures=None, **options):
@@ -40,7 +41,7 @@ async def explore_wave(connect, root, plan, wave, trials, *, previous_failures=N
             try:
                 conn = await connect()
                 task = await explore(conn, root, plan, wave, trial, resume_database=resume_database,
-                                     no_task_reasons=result.no_task_reasons, **options)
+                                     no_task_reasons=result.no_task_reasons, no_task_details=result.no_task_details, **options)
                 if task is not None:
                     result.tasks[trial] = task
                 break
@@ -158,7 +159,10 @@ def path_citation_tools():
 
 
 PATH_CITATION_TOOLS = path_citation_tools()
-FINAL_FEATURE_TOOL = tool("submit_final_features", "Submit the final input columns.", {"columns": STRINGS}, ["columns"])
+FINAL_FEATURE_TOOL = tool(
+    "submit_final_features", "Submit the final input columns. When columns is empty, explain why in exclusion_reason.",
+    {"columns": STRINGS, "exclusion_reason": TEXT}, ["columns"],
+)
 
 
 GENERAL_KNOWLEDGE_PROPOSAL = {
@@ -378,6 +382,7 @@ async def explore(
     score=None,
     resume_database=False,
     no_task_reasons=None,
+    no_task_details=None,
 ):
     from memstara.pipeline.no_knowledge import scope
 
@@ -477,9 +482,15 @@ async def explore(
                 raise ExplorationInterrupted("final_feature_review", str(exc)) from exc
         task = await handoff(conn, eid, plan, trial)
         if task is None and no_task_reasons is not None:
-            no_task_reasons[trial] = await conn.fetchval(
-                "SELECT stop_reason FROM memstara_hypothesis_explorations WHERE exploration_id=$1", eid
+            outcome = await conn.fetchrow(
+                "SELECT stop_reason, final_feature_review FROM memstara_hypothesis_explorations WHERE exploration_id=$1", eid
             )
+            no_task_reasons[trial] = outcome["stop_reason"]
+            if no_task_details is not None and outcome["stop_reason"] == "no_features_selected":
+                decision = json.loads(outcome["final_feature_review"])
+                count = len(decision["input"]["candidates"])
+                reason = decision.get("exclusion_reason") or "No agent explanation was recorded."
+                no_task_details[trial] = f"Selected 0 of {count} candidate features. {reason}"
         return task
     finally:
         if not conn.is_closed():

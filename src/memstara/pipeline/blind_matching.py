@@ -117,10 +117,19 @@ def select_matched_columns(names, plan, trial):
 
 def reviewed_columns(decision, names, plan):
     columns = decision.get("columns")
-    if not isinstance(columns, list) or any(not isinstance(name, str) or name not in names for name in columns):
-        raise ValueError("Final selection must contain only supplied feature names")
-    if len(set(columns)) != len(columns) or plan["y_column"] in columns:
-        raise ValueError("Final selection contains a duplicate feature or the target")
+    if not isinstance(columns, list):
+        raise ValueError(f"Final selection columns must be an array, received {type(columns).__name__}")
+    seen = set()
+    for index, name in enumerate(columns):
+        if not isinstance(name, str):
+            raise ValueError(f"columns[{index}] must be a feature name, received {type(name).__name__}")
+        if name == plan["y_column"]:
+            raise ValueError(f"columns[{index}] contains the prediction target {name!r}")
+        if name not in names:
+            raise ValueError(f"columns[{index}] = {name!r} is outside the {len(names)} supplied candidates")
+        if name in seen:
+            raise ValueError(f"columns[{index}] repeats feature {name!r}")
+        seen.add(name)
     return columns
 
 
