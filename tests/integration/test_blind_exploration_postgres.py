@@ -108,7 +108,7 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
         assert bool(scoped.get("no_knowledge_condition")) == general
         assert [tool["function"]["name"] for tool in tools] == ["submit_final_features"]
         data = json.loads(messages[-1]["content"])
-        assert "source_id" not in data and "source_id" not in data["concepts"][0]
+        assert set(data) == {"objective", "target", "hypothesis_skill", "candidates"}
         return call("submit_final_features", {"columns": data["candidates"]})
 
     turns = []
@@ -642,9 +642,7 @@ async def test_final_review_controls_data_handoff(database, scenario, tmp_path, 
         assert [t["function"]["name"] for t in tools] == ["submit_final_features"]
         data = json.loads(messages[-1]["content"])
         assert data["candidates"] == names
-        assert len(data["concepts"]) == 2
-        assert set(data) == {"objective", "target", "hypothesis_skill", "concepts", "candidates"}
-        assert all(set(c) == {"id", "name", "rationale"} for c in data["concepts"])
+        assert set(data) == {"objective", "target", "hypothesis_skill", "candidates"}
         return call("submit_final_features", {"columns": selected, "exclusion_reason": "Candidates measure a different outcome."})
 
     reasons = {}

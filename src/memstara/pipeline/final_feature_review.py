@@ -22,17 +22,11 @@ def check_input_size(model, messages, tools):
 async def review_candidates(conn, exploration, plan, skill, ask, submit_tool):
 
     rows = await conn.fetch(
-        """SELECT c.concept_id, c.concept_name, c.rationale, m.feature_name
-           FROM memstara_hypothesis_concepts c LEFT JOIN memstara_hypothesis_feature_matches m USING(concept_id)
-           WHERE c.exploration_id=$1 ORDER BY c.concept_id, m.feature_name""", exploration,
+        """SELECT DISTINCT m.feature_name
+           FROM memstara_hypothesis_concepts c JOIN memstara_hypothesis_feature_matches m USING(concept_id)
+           WHERE c.exploration_id=$1""", exploration,
     )
-    concepts = {}
-    matched_names = set()
-    for row in rows:
-        cid = row["concept_id"]
-        concepts[cid] = {"id": cid, "name": row["concept_name"], "rationale": row["rationale"]}
-        if row["feature_name"] is not None:
-            matched_names.add(row["feature_name"])
+    matched_names = {row["feature_name"] for row in rows}
     if not matched_names:
         return
 
@@ -43,7 +37,7 @@ async def review_candidates(conn, exploration, plan, skill, ask, submit_tool):
         raise ValueError("Review candidates differ from the frozen predictor scope")
     payload = {
         "objective": plan.get("question"), "target": plan["y_column"], "hypothesis_skill": skill,
-        "concepts": list(concepts.values()), "candidates": candidates,
+        "candidates": candidates,
     }
     system = plan["hypothesis_policy"]["final_feature_review"]["prompt"]
     if skill:
