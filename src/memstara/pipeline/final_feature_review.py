@@ -22,25 +22,24 @@ def check_input_size(model, messages, tools):
 async def review_candidates(conn, exploration, plan, skill, ask, submit_tool):
 
     rows = await conn.fetch(
-        """SELECT c.concept_id, c.concept_name, c.rationale, m.feature_name, m.cosine_similarity
+        """SELECT c.concept_id, c.concept_name, c.rationale, m.feature_name
            FROM memstara_hypothesis_concepts c LEFT JOIN memstara_hypothesis_feature_matches m USING(concept_id)
            WHERE c.exploration_id=$1 ORDER BY c.concept_id, m.feature_name""", exploration,
     )
     concepts = {}
-    matches = {}
+    matched_names = set()
     for row in rows:
         cid = row["concept_id"]
         concepts[cid] = {"id": cid, "name": row["concept_name"], "rationale": row["rationale"]}
         if row["feature_name"] is not None:
-            matches.setdefault(row["feature_name"], []).append({"concept_id": cid, "cosine": row["cosine_similarity"]})
-    if not matches:
+            matched_names.add(row["feature_name"])
+    if not matched_names:
         return
 
     candidates = [
-        {"column": f["column"], "meaning": f.get("meaning", ""), "matches": matches[f["column"]]}
-        for f in plan["feature_context"]["features"] if f["column"] in matches
+        f["column"] for f in plan["feature_context"]["features"] if f["column"] in matched_names
     ]
-    if len(candidates) != len(matches) or plan["y_column"] in matches:
+    if len(candidates) != len(matched_names) or plan["y_column"] in matched_names:
         raise ValueError("Review candidates differ from the frozen predictor scope")
     payload = {
         "objective": plan.get("question"), "target": plan["y_column"], "hypothesis_skill": skill,
@@ -69,7 +68,7 @@ async def review_candidates(conn, exploration, plan, skill, ask, submit_tool):
     args = json.loads(calls[0]["function"]["arguments"])
     if not isinstance(args, dict) or set(args) != {"columns"}:
         raise ValueError("Final review requires a columns array")
-    columns = reviewed_columns(args, matches, plan)
+    columns = reviewed_columns(args, matched_names, plan)
     decision = {"columns": columns, "input": payload, "usage_record": response.get("usage_record")}
     await conn.execute(
         """UPDATE memstara_hypothesis_explorations SET final_feature_review=$2, technical_error=''
