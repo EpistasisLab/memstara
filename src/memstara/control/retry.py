@@ -6,7 +6,9 @@ from pathlib import Path
 from typing import Any
 
 
-def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=False, updated_skills=False):
+def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=False, updated_skills=False, updated_data_skills=False):
+    if updated_data_skills and (not incomplete or updated_skills):
+        raise ValueError("Updated data skills require a selective data-only retry")
     root = Path(record["run_dir"])
     try:
         saved, frozen, outcomes = [
@@ -104,8 +106,9 @@ def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=Fa
     if plan:
         from memstara.combinations import validate_plan
 
-        if updated_skills:
-            plan, changes = update_pending_hypothesis_skills(plan, loop)
+        if updated_skills or updated_data_skills:
+            stage = "data" if updated_data_skills else "hypothesis"
+            plan, changes = update_retry_skills(plan, loop, stage)
             result["_retry_skill_updates"] = changes
         result["_retry_combination_plan"] = validate_plan(plan)
         result["combination_skills"] = {
@@ -124,8 +127,8 @@ def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=Fa
     return result
 
 
-def update_pending_hypothesis_skills(plan, first_loop):
-    """Explicitly revise unused hypothesis versions, never a completed design arm."""
+def update_retry_skills(plan, first_loop, allowed_stage):
+    """Update one stage in a separate retry attempt and retain both version records."""
     from memstara.combinations import loop_flavors, validate_plan
     from memstara.control.catalog import resolve
 
@@ -139,9 +142,9 @@ def update_pending_hypothesis_skills(plan, first_loop):
             new = {key: current[key] for key in ("id", "title", "hash")}
             if old == new:
                 continue
-            if stage != "hypothesis" or old["id"] != new["id"]:
-                raise ValueError("Only pending hypothesis skill versions may change")
-            if any(
+            if stage != allowed_stage or old["id"] != new["id"]:
+                raise ValueError(f"Only pending {allowed_stage} skill versions may change")
+            if stage == "hypothesis" and any(
                 agent["stage"] == stage and agent["id"] == old["id"]
                 for loop in range(1, first_loop)
                 for agent in loop_flavors(plan, loop)["agents"]
@@ -150,5 +153,5 @@ def update_pending_hypothesis_skills(plan, first_loop):
             entries[index] = new
             changes.append({"stage": stage, "id": old["id"], "before": old, "after": new})
     if not changes:
-        raise ValueError("No pending hypothesis skill version changed; use ordinary retry")
+        raise ValueError(f"No pending {allowed_stage} skill version changed; use ordinary retry")
     return validate_plan(revised), changes

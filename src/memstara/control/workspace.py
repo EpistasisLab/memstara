@@ -437,13 +437,14 @@ class PipelineWorkspace:
                 raise ValueError("This pipeline is already running; pause or resume its current execution")
             history = manager.finished()
             latest = history[0] if history else None
-            if mode not in ("initial", "additional", "fresh", "retry", "retry_incomplete", "retry_updated_skills"):
+            retry_modes = ("retry", "retry_incomplete", "retry_updated_skills", "retry_updated_data_skills")
+            if mode not in ("initial", "additional", "fresh", *retry_modes):
                 raise ValueError("Invalid execution mode")
             if latest and mode == "initial":
                 raise ValueError(
                     "Choose additional analysis and a total replicate count, or explicitly start a new execution"
                 )
-            if mode in ("additional", "fresh", "retry", "retry_incomplete", "retry_updated_skills"):
+            if mode in ("additional", "fresh", *retry_modes):
                 if not latest or expected_run_tag != latest.get("run_tag"):
                     raise ValueError("Execution history changed. Refresh and review before starting")
             configuration = self.configuration(item["configuration"])
@@ -457,7 +458,7 @@ class PipelineWorkspace:
                 configuration.update(waves=additional_loops, continuous=False)
             elif additional_loops is not None:
                 raise ValueError("Additional replicates require additional analysis mode")
-            if mode in ("retry", "retry_incomplete", "retry_updated_skills"):
+            if mode in retry_modes:
                 from memstara.control.retry import configuration_for_retry
 
                 if mode in ("retry", "retry_incomplete"):
@@ -479,7 +480,8 @@ class PipelineWorkspace:
                     latest,
                     configuration,
                     key,
-                    incomplete=mode == "retry_incomplete",
+                    incomplete=mode in ("retry_incomplete", "retry_updated_data_skills"),
+                    updated_data_skills=mode == "retry_updated_data_skills",
                     updated_skills=mode == "retry_updated_skills",
                 )
             return launch(manager, {**copy.deepcopy(item), "configuration": configuration})

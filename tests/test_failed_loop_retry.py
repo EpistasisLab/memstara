@@ -207,6 +207,25 @@ def test_updated_skill_retry_rejects_other_design_changes(changed_pending_skill,
         configuration_for_retry(record, config, 'p', updated_skills=True)
 
 
+def test_selective_retry_updates_only_data_and_preserves_completed_rows(changed_pending_skill):
+    record, config, root, plan, changed = changed_pending_skill
+    changed.clear()
+    changed.add(plan["skills"]["data"][0]["id"])
+    outcomes = {str(i): {"outcome": "blocked" if i in (2, 8) else "completed"} for i in range(1, 11)}
+    (root / "iteration_outcomes.json").write_text(json.dumps(outcomes))
+    before = {p.name: p.read_bytes() for p in root.iterdir()}
+    result = configuration_for_retry(record, config, "p", incomplete=True, updated_data_skills=True)
+    assert result["_retry_loops"] == [2, 8]
+    change, = result["_retry_skill_updates"]
+    assert change["before"] == plan["skills"]["data"][0]
+    assert change["after"] == result["_retry_combination_plan"]["skills"]["data"][0]
+    assert change["stage"] == "data"
+    assert before == {p.name: p.read_bytes() for p in root.iterdir()}
+    changed.add("hiv-okf-whole-graph")
+    with pytest.raises(ValueError, match="Only pending data"):
+        configuration_for_retry(record, config, "p", incomplete=True, updated_data_skills=True)
+
+
 def test_updated_skill_retry_accepts_stopped_durable_pause_only(changed_pending_skill):
     record, config, root, _, _ = changed_pending_skill
     (root / 'pipeline_status.json').unlink()
