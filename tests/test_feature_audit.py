@@ -480,7 +480,7 @@ def test_proposal_candidates_are_not_declared_paths(tmp_path, extra, verdict):
     assert not audit.proposal_path_candidates(origin, "| 2 | age | A |")[2]
 
 
-@pytest.mark.parametrize("category", ["mechanisms", "predictions", "anchors"])
+@pytest.mark.parametrize("category", ["mechanisms", "predictions", "anchors", "hiv-suppression"])
 def test_reports_verified_concept_category_in_both_exports(tmp_path, category):
     root, config, result = fixture(tmp_path)
     origin = result["evaluation"]["question_contract"]["concept_origins"][0]
@@ -490,8 +490,9 @@ def test_reports_verified_concept_category_in_both_exports(tmp_path, category):
     save(packet_file, packet)
     result["evaluation"]["feature_mapping"][0]["source_id"] = "other/feature-source"
     rows, details = audit.audit_rows([result], {"run": (root, config)})
-    assert rows[0]["Concept OKF source category"] == category
-    assert next(audit.detailed_csv_rows(details))["Concept OKF source category"] == category
+    expected = "Literature (HIV viral suppression)" if category == "hiv-suppression" else category
+    assert rows[0]["Concept OKF source category"] == expected
+    assert next(audit.detailed_csv_rows(details))["Concept OKF source category"] == expected
     origin["source_text_sha256"] = "incorrect"
     rows, _ = audit.audit_rows([result], {"run": (root, config)})
     assert rows[0]["Concept OKF source category"] == "Unknown"

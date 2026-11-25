@@ -20,7 +20,7 @@ from contextlib import asynccontextmanager
 from memstara.pipeline.checkpoint import atomic_json
 from memstara.pipeline.skill_alignment import assessment
 
-VERSION = "automatic_feature_audit_v7"
+VERSION = "automatic_feature_audit_v8"
 MATCH_HEADERS = ["Selection evidence", "Matcher query text", "Matched feature text", "Cosine similarity", "Minimum cosine similarity"]
 HEADERS = [
     "Pipeline",
@@ -176,10 +176,13 @@ def concept_source_category(status, origin):
         return "No Knowledge"
     if not status.startswith("Verified -"):
         return "Unknown"
-    if origin.get("source_category"):
-        return origin["source_category"]
-    folder, separator, _ = origin["source_id"].partition("/")
-    return folder if separator and folder else "Other"
+    category = origin.get("source_category")
+    if not category:
+        folder, separator, _ = origin["source_id"].partition("/")
+        category = folder if separator and folder else "Other"
+    if category == "hiv-suppression":
+        return "Literature (HIV viral suppression)"
+    return category
 
 
 def proposal_path_candidates(origin, text):
