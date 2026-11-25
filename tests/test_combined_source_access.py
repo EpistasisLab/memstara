@@ -31,3 +31,23 @@ def test_invalid_knowledge_allowlist_rejected(tmp_path, paths):
     }))
     with pytest.raises(ValueError):
         selection_policy(tmp_path)
+
+
+def test_deployed_pin_limits_new_runs_and_preserves_historical_access(tmp_path):
+    from pathlib import Path
+    from memstara.research_visibility import require_new_knowledge, visible_records
+
+    template = Path(__file__).resolve().parents[1] / "deployment/hiv-combined-selection.json"
+    (tmp_path / "app-selection.json").write_bytes(template.read_bytes())
+    policy = selection_policy(tmp_path)
+    combined = policy["new_experiment_knowledge_path"]
+    assert Path(combined).name == "hiv-combined"
+    config = {"dataset_path": policy["allowed_sources"]["dataset_path"], "knowledge_path": combined}
+    legacy = {**config, "knowledge_path": "/app/resources/knowledge/hiv"}
+    require_source_access(legacy, tmp_path)
+    require_new_knowledge(config, policy)
+    require_new_knowledge({"knowledge_mode": "llm_only"}, policy)
+    with pytest.raises(ValueError, match="hiv-combined"):
+        require_new_knowledge(legacy, policy)
+    records = [{"id": "old", "configuration": legacy}, {"id": "new", "configuration": config}]
+    assert visible_records(records, tmp_path) == records[1:]

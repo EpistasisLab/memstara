@@ -13,9 +13,9 @@ PROFILES = {
     "hiv": {
         "label": "HIV / Addiction knowledge corpus",
         "hypothesis": [
+            "addiction-psychiatric",
             "addiction-sdoh",
             "hiv-psychiatric-or-substance-use",
-            "addiction-psychiatric",
             "addiction-substance-use",
             "hiv-okf-whole-graph",
             "hiv-no-knowledge",
@@ -54,6 +54,8 @@ EXPLANATION_SKILLS = (
 )
 
 INDEX_PROFILES = {
+    # Integrated AddictionKB graph and the 199-paper HIV suppression library.
+    "03870e18517df87d0d38f32f0484bc9dbefa1b83f7c5a7d096ed73b9904a0c1e": "hiv",
     # Standalone, unmodified phil_shared/hiv-suppression/okf literature corpus.
     "2590857923b94a55e36fca41fdadc044bf76a86dc77b2048a3d08f0ea7f7b64f": "hiv",
     "c17e23a6a752b9324bba09226b6b00c5091f9b0d0e1a8e6caa23c24e682a33b3": "hiv",

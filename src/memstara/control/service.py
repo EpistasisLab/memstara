@@ -710,6 +710,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/control/research-inputs":
+            from memstara.research_visibility import selection_policy
             from memstara.research_inputs import visible_inputs as list_inputs
             from memstara.corpus_skills import corpus_profile
 
@@ -717,6 +718,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(
                     200,
                     {
+                        "new_experiment_knowledge_path": selection_policy().get("new_experiment_knowledge_path"),
                         "inputs": [
                             {**record, "corpus_skill_profile": corpus_profile(record)} for record in list_inputs()
                         ]
@@ -1063,6 +1065,8 @@ class Handler(BaseHTTPRequestHandler):
             from memstara.research_inputs import inspect, register as register_research_inputs
 
             try:
+                from memstara.research_visibility import require_new_knowledge
+                require_new_knowledge(body)
                 result = (register_research_inputs if path.endswith("/register") else inspect)(body)
                 self._send(200, result)
             except ValueError as exc:
@@ -1274,6 +1278,12 @@ class Handler(BaseHTTPRequestHandler):
                     research_objective=config["target"]["description"],
                     y_column=config["target"]["column"] or "outcome",
                 )
+            if not body.get("_retry_source_run"):
+                from memstara.research_visibility import require_new_knowledge
+                require_new_knowledge(research["configuration"] if research else {
+                    "knowledge_mode": body.get("knowledge_mode", "okf"),
+                    "knowledge_path": os.environ.get("AGENTIC_OKF_BUNDLE_DIR"),
+                })
             from memstara.pipeline.stage_contracts import new_hypothesis_mode
 
             if not body.get("_retry_source_run"):

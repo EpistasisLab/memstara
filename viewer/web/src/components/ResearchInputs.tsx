@@ -15,11 +15,11 @@ const initial:ResearchConfig={name:'',dataset_path:'',knowledge_path:'',target:{
 type UploadInspection={dataset_path:string;columns:string[];rows:number;missing_cells:number;columns_with_missing:Record<string,number>;message:string;nonfinite_columns:string[];nonnumeric_columns?:string[];binary_columns?:string[];column_kinds?:Record<string,string>;type_confirmation_columns?:string[];suggested_predictor_types?:Record<string,'continuous'|'categorical'>;column_examples?:Record<string,(string|number)[]>;setup_options?:{knowledge_sources:{label:string;path:string}[];preset:{name:string;target:Target;categorical_columns:string[];knowledge_path:string}|null}};
 const style='w-full min-w-0 rounded border border-paper-line bg-paper px-3 py-2 text-sm';
 
-export default function ResearchInputs({onSaved,onFeedback,initialConfig,disabled=false}:{onSaved?:(record:Inspection)=>void|Promise<void>;onFeedback?:(feedback:InputFeedback)=>void;initialConfig?:ResearchConfig;disabled?:boolean}={}){
+export default function ResearchInputs({onSaved,onFeedback,initialConfig,pinnedPath,disabled=false}:{pinnedPath?:string;onSaved?:(record:Inspection)=>void|Promise<void>;onFeedback?:(feedback:InputFeedback)=>void;initialConfig?:ResearchConfig;disabled?:boolean}={}){
  const knowledgePathHelpId=useId();
  const [feedback,setFeedback]=useState<InputFeedback|null>(null);
  function notify(feedback:InputFeedback){if(onFeedback)onFeedback(feedback);else setFeedback(feedback);}
- const [form,setForm]=useState<ResearchConfig>(initialConfig??initial),[result,setResult]=useState<Inspection|null>(null);
+ const [form,setForm]=useState<ResearchConfig>(()=>({...initial,...initialConfig,...(pinnedPath && initialConfig?.knowledge_mode!=='llm_only'?{knowledge_path:pinnedPath}:{})})),[result,setResult]=useState<Inspection|null>(null);
  const [uploaded,setUploaded]=useState<UploadInspection|null>(null);
  const [dragging,setDragging]=useState(false);
  const [filename,setFilename]=useState('');
@@ -27,8 +27,8 @@ export default function ResearchInputs({onSaved,onFeedback,initialConfig,disable
  const savedTarget=initialConfig?.target;
  const outcomeValues=classValues?.[form.target.column]??(savedTarget?.column===form.target.column&&savedTarget?.positive_label&&savedTarget?.negative_label&&savedTarget.positive_label!==savedTarget.negative_label?[savedTarget.positive_label,savedTarget.negative_label]:undefined);
  const invalidOutcome=!!form.target.column&&!!classValues&&outcomeValues?.length!==2;
- const [customKnowledge,setCustomKnowledge]=useState(!!initialConfig?.knowledge_path&&!initialConfig.knowledge_path.replace(/\\/g,'/').endsWith('/heart-failure/okf'));
- const sources=uploaded?.setup_options?.knowledge_sources??[{label:'Heart failure research library',path:'/app/examples/heart-failure/okf'}];
+ const [customKnowledge,setCustomKnowledge]=useState(!pinnedPath&&!!initialConfig?.knowledge_path&&!initialConfig.knowledge_path.replace(/\\/g,'/').endsWith('/heart-failure/okf'));
+ const sources=pinnedPath?[{label:'HIV combined graph and literature',path:pinnedPath}]:uploaded?.setup_options?.knowledge_sources??[{label:'Heart failure research library',path:'/app/examples/heart-failure/okf'}];
  const requiredDetails=[invalidOutcome?'Binary outcome column':'',!form.name.trim()?'Study name':'',!form.dataset_path.trim()&&form.data_mode!=='proposal'?'CSV file':'',form.data_mode==='proposal'&&!form.target.description.trim()?'Research objective':'',...(form.data_mode==='proposal'?[]:[!form.target.column?'Outcome column':'',!outcomeValues?'CSV class values':'']),form.knowledge_mode!=='llm_only'&&!form.knowledge_path.trim()?'Knowledge source':''].filter(Boolean);
  function chooseTarget(column:string){
   const values=classValues?.[column];
@@ -129,10 +129,10 @@ export default function ResearchInputs({onSaved,onFeedback,initialConfig,disable
        <span><strong>{isExample?'Heart Failure example':source.label}<small>Included</small></strong><span>{isExample?'Use the heart failure research library provided with Memstara.':'Use this available research library.'}</span></span>
       </label>;
      })}
-     <label className={`research-knowledge-option ${form.knowledge_mode!=='llm_only'&&customKnowledge?'is-selected':''}`}>
+     {!pinnedPath&&<label className={`research-knowledge-option ${form.knowledge_mode!=='llm_only'&&customKnowledge?'is-selected':''}`}>
       <input type="radio" name={`${knowledgePathHelpId}-source`} aria-label="My research folder" checked={form.knowledge_mode!=='llm_only'&&customKnowledge} onChange={()=>{setCustomKnowledge(true);edit({...form,knowledge_mode:'okf',knowledge_path:''});}}/>
       <span><strong>My research folder</strong><span>Connect your own OKF documents using a folder path.</span></span>
-     </label>
+     </label>}
      <label className={`research-knowledge-option ${form.knowledge_mode==='llm_only'?'is-selected':''}`}>
       <input type="radio" name={`${knowledgePathHelpId}-source`} aria-label="LLM only" checked={form.knowledge_mode==='llm_only'} onChange={()=>{setCustomKnowledge(false);edit({...form,knowledge_mode:'llm_only',knowledge_path:''});}}/>
       <span><strong>LLM only</strong><span>Use the model’s knowledge without research documents.</span><KnowledgeModelInfo/></span>

@@ -11,13 +11,14 @@ type Record = SavedStudy;
 export default function ResearchInputSelect({value,onChange,disabled=false,onValidityChange}:{value:Partial<RunRequest>;onChange:(patch:Partial<RunRequest>)=>void;disabled?:boolean;onValidityChange?:(error:string)=>void}) {
  const [feedback,setFeedback]=useState<InputFeedback|null>(null);
  const [records,setRecords]=useState<Record[]>([]),[error,setError]=useState(''),[editing,setEditing]=useState(false);
+ const [pinnedPath,setPinnedPath]=useState<string>();
  const [browsingSaved,setBrowsingSaved]=useState(false);
  const [newInput,setNewInput]=useState(false);
  const [sourceChoice,setSourceChoice]=useState<'existing'|'upload'>();
  const [uploadedRecordId,setUploadedRecordId]=useState<string>();
  const [reviewId,setReviewId]=useState<string>();
  const reviewRecord=records.find(record=>record.id===reviewId);
- async function reload(){try{const r=await fetch('/control/research-inputs');const d=await r.json();if(!r.ok||!Array.isArray(d.inputs))throw Error(d.error||'Invalid research input response');for(const record of d.inputs)if(record.corpus_skill_profile)setResearchCorpusProfile(record.id,record.corpus_skill_profile);setRecords(d.inputs);setError('');}catch{setError('Research inputs could not be loaded. Retry before selecting a study.');}}
+ async function reload(){try{const r=await fetch('/control/research-inputs');const d=await r.json();if(!r.ok||!Array.isArray(d.inputs))throw Error(d.error||'Invalid research input response');for(const record of d.inputs)if(record.corpus_skill_profile)setResearchCorpusProfile(record.id,record.corpus_skill_profile);setPinnedPath(d.new_experiment_knowledge_path);setRecords(d.inputs);setError('');}catch{setError('Research inputs could not be loaded. Retry before selecting a study.');}}
  useEffect(()=>{void reload();},[]);
  const selected=records.find(r=>r.id===value.research_input_id);
  const selectedWasUploaded=!!selected&&(selected.id===uploadedRecordId||/[/\\]uploads[/\\][a-f0-9]{32}[/\\]dataset\.csv$/.test(selected.configuration.dataset_path??''));
@@ -49,7 +50,7 @@ export default function ResearchInputSelect({value,onChange,disabled=false,onVal
    <dl className="research-data-facts">
     <div><dt>Data file</dt><dd>{selected.configuration.data_mode==='proposal'?'Research proposal':selected.configuration.dataset_path?.split(/[\\/]/).pop()||'Not specified'}</dd></div>
     <div><dt>Prediction target</dt><dd>{selected.configuration.target.column||'Not set'}</dd></div>
-    <div><dt>Knowledge source</dt><dd>{selected.configuration.knowledge_mode==='llm_only'?'LLM only': selected.configuration.knowledge_path?.includes('/heart-failure/okf')?'Heart failure research library':'Research documents'}</dd></div>
+    <div><dt>Knowledge source</dt><dd>{selected.configuration.knowledge_mode==='llm_only'?'LLM only': selected.configuration.knowledge_path?.includes('/heart-failure/okf')?'Heart failure research library':selected.configuration.knowledge_path?.endsWith('/hiv-combined')?'HIV combined graph and literature':'Research documents'}</dd></div>
    </dl>
    <footer><p>Your data is selected. Choose skills below to continue.</p><button type="button" className="research-secondary-button" disabled={disabled} onClick={()=>{setReviewId(undefined);setNewInput(false);setEditing(true);}}>Edit data & target</button></footer>
   </section>}
@@ -57,7 +58,7 @@ export default function ResearchInputSelect({value,onChange,disabled=false,onVal
   {!editing&&value.research_input_id&&!selected&&<p role="status" className="text-sm">Loading the selected study…</p>}
   {readinessError&&!editing&&value.research_input_id&&<p role="status" className="text-sm">{readinessError}</p>}
   {error&&<p role="alert">{error} <button type="button" onClick={()=>void reload()}>Retry</button></p>}
-  {editing&&<div className="research-input-editor"><div className="research-editor-heading"><h4 className="font-semibold">{newInput?'Set up your CSV':'Edit study inputs'}</h4><button type="button" disabled={disabled} className="text-sm underline" onClick={()=>{setEditing(false);setSourceChoice(undefined);}}>Cancel editing</button></div><ResearchInputs key={newInput?'new':reviewRecord?.id??selected?.id??'new'} initialConfig={newInput?undefined:(reviewRecord??selected)?.configuration} disabled={disabled} onSaved={savedRecord} onFeedback={setFeedback}/></div>}
+  {editing&&<div className="research-input-editor"><div className="research-editor-heading"><h4 className="font-semibold">{newInput?'Set up your CSV':'Edit study inputs'}</h4><button type="button" disabled={disabled} className="text-sm underline" onClick={()=>{setEditing(false);setSourceChoice(undefined);}}>Cancel editing</button></div><ResearchInputs pinnedPath={pinnedPath} key={JSON.stringify([pinnedPath,newInput?'new':reviewRecord?.id??selected?.id])} initialConfig={newInput?undefined:(reviewRecord??selected)?.configuration} disabled={disabled} onSaved={savedRecord} onFeedback={setFeedback}/></div>}
   {feedback&&<ResearchInputFeedback feedback={feedback} onClose={()=>setFeedback(null)}/>}
   {selected&&editing&&!newInput&&<p className="text-sm">Changes apply to new runs only.</p>}
  </div>;

@@ -22,7 +22,9 @@ def main():
     assert any(doc.address.startswith("addiction-kb/mechanisms/") for doc in docs)
     papers = [doc for doc in docs if doc.address.startswith("hiv-suppression/")
               and doc.path.name.split("_", 1)[0].isdigit()]
-    assert len(papers) == 142, f"Expected 142 literature documents; found {len(papers)}"
+    literature = root / "hiv-suppression"
+    catalog = {json.loads(line)["file"] for line in (literature / "_catalog.jsonl").read_text().splitlines()}
+    assert catalog and {doc.path.relative_to(literature).as_posix() for doc in papers} == catalog
     result = json.loads(okf.okf_search("housing food insecurity stigma", domain="hiv-suppression"))
     assert not result.get("error"), result
     assert any(row.get("hits") for row in result.get("results", [])), "SDOH literature search returned no hits"
@@ -32,6 +34,14 @@ def main():
         Path(directory, "app-selection.json").write_bytes((deployment / "hiv-combined-selection.json").read_bytes())
         os.environ["MEMSTARA_INPUTS_DIR"] = directory
         checked = research_inputs.inspect(config)
+        from memstara.pipeline.okf_concept_origin import VERSION
+        plan = Path(directory, "config.json")
+        plan.write_text(json.dumps({"run_tag": "combined-readiness", "question_concept_origin_policy": VERSION}))
+        os.environ["MEMSTARA_RUN_CONFIG"] = str(plan)
+        for domain in ("addiction-kb", "hiv-suppression"):
+            page = json.loads(okf.okf_browse(0, domain=domain))
+            assert page.get("packet_id") and page["documents"][0]["text"], page.get("error")
+            print("Verified hypothesis source packet:", page["documents"][0]["id"])
     assert checked["input_checks_passed"], checked.get("issues")
     print(json.dumps({"input_checks_passed": True, "literature_papers": len(papers),
                       "readable_documents": len(docs), "fingerprint": checked["fingerprint"],

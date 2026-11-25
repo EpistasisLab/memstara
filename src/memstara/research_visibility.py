@@ -14,7 +14,7 @@ def selection_policy(inputs=None):
     if not path.exists():
         return {"register_bundled_demo": True, "hidden_research_ids": []}
     value = json.loads(path.read_text())
-    if not isinstance(value, dict) or set(value) - {"register_bundled_demo", "hidden_research_ids", "allowed_sources"}:
+    if not isinstance(value, dict) or set(value) - {"register_bundled_demo", "hidden_research_ids", "allowed_sources", "new_experiment_knowledge_path"}:
         raise ValueError("Invalid app research selection configuration")
     enabled = value.get("register_bundled_demo", True)
     hidden = value.get("hidden_research_ids", [])
@@ -37,7 +37,10 @@ def selection_policy(inputs=None):
         choices = knowledge if isinstance(knowledge, list) else [knowledge]
         if not choices or any(not isinstance(path, str) or not Path(path).is_absolute() for path in choices):
             raise ValueError("Invalid allowed research sources")
-    return {"register_bundled_demo": enabled, "hidden_research_ids": hidden, "allowed_sources": sources}
+    pinned = value.get("new_experiment_knowledge_path")
+    if pinned is not None and (not sources or pinned not in choices):
+        raise ValueError("New experiment knowledge path must be an allowed source")
+    return {"new_experiment_knowledge_path": pinned, "register_bundled_demo": enabled, "hidden_research_ids": hidden, "allowed_sources": sources}
 
 
 def visible_records(records, inputs=None):
@@ -49,6 +52,7 @@ def visible_records(records, inputs=None):
             continue
         try:
             require_source_access(record.get("configuration", {}), inputs)
+            require_new_knowledge(record.get("configuration", {}), policy)
         except ValueError:
             continue
         visible.append(record)
@@ -68,3 +72,12 @@ def require_source_access(configuration, inputs=None):
         choices = expected if isinstance(expected, list) else [expected]
         if not actual or Path(actual).resolve() not in {Path(path).resolve() for path in choices}:
             raise ValueError("Research source is not permitted in this installation")
+
+
+def require_new_knowledge(configuration, policy=None):
+    """Apply the source pin to new OKF experiments, independently of historical access."""
+    pinned = (selection_policy() if policy is None else policy).get("new_experiment_knowledge_path")
+    if pinned and configuration.get("knowledge_mode", "okf") == "okf":
+        actual = configuration.get("knowledge_path")
+        if not actual or Path(actual).resolve() != Path(pinned).resolve():
+            raise ValueError(f"Select the saved research input using {Path(pinned).name} for new OKF experiments")
