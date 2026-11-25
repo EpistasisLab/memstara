@@ -878,8 +878,8 @@ def okf_read(refs: str, section: str = "", max_chars: int = 0) -> str:
 
 
 @mcp.tool()
-def okf_browse(origin_wave: int, domain: str = "", offset: int = 0, text_offset: int = 0) -> str:
-    """Read OKF in catalog order before extracting question concepts; no topic query.
+def okf_browse(origin_wave: int, domain: str = "", offset: int = 0, text_offset: int = 0, source_id: str = "") -> str:
+    """Read a page in catalog order or open a permitted document by its full source_id.
 
     domain: exact slug from okf_list_domains, or empty for all permitted domains.
     offset: document page offset (next_offset is returned); two documents per page.
@@ -904,6 +904,14 @@ def okf_browse(origin_wave: int, domain: str = "", offset: int = 0, text_offset:
         if domain and domain not in domains:
             return json.dumps({'error': 'Use an existing domain slug', 'domains': domains})
         docs = sorted((doc for doc in docs if not domain or doc.domain == domain), key=lambda doc: doc.address)
+        if source_id:
+            if not plan.get("hypothesis_policy", {}).get("okf_topic_search"):
+                return json.dumps({"error": "Direct source lookup is unavailable for this execution"})
+            if offset:
+                return json.dumps({"error": "Use text_offset to continue reading one source_id"})
+            docs = [doc for doc in docs if doc.address == source_id]
+            if not docs:
+                return json.dumps({"error": "Source ID not found in the permitted documents"})
         page = []
         for doc in docs[offset:offset + 2]:
             text = doc.body[text_offset:text_offset + 8000]

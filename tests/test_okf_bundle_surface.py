@@ -229,3 +229,36 @@ def test_source_first_browse_is_paged_and_has_no_concept_query(bundle, monkeypat
     assert json.loads(okf.okf_browse(0,text_offset=3))['documents'][0]['text_offset']==3
     plan['no_knowledge_condition']=True;config.write_text(json.dumps(plan))
     assert 'error' in json.loads(okf.okf_browse(0))
+
+
+def test_hypothesis_topic_search_to_citable_read(bundle, monkeypatch, tmp_path):
+    import asyncio
+    from memstara.pipeline.blind_exploration import dispatch
+    from memstara.pipeline.okf_concept_origin import VERSION, validate
+
+    plan = {"run_tag": "search-test", "question_concept_origin_policy": VERSION,
+            "hypothesis_policy": {"okf_topic_search": True}}
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps(plan))
+    monkeypatch.setenv("MEMSTARA_RUN_CONFIG", str(config))
+    monkeypatch.setenv("MEMSTARA_OKF_FIELDS", "branch=a")
+
+    async def read(name, arguments):
+        return json.loads(getattr(okf, name)(**arguments))
+
+    def invoke(name, arguments, settings=plan):
+        return asyncio.run(dispatch(None, {}, settings, 0, name, arguments, read))
+
+    hits = invoke("okf_search", {"queries": "synthetic", "domain": "alpha"})
+    assert "packet_id" not in hits
+    source = hits["results"][0]["hits"][0]["id"]
+    assert source == "alpha/deep/one"
+    packet = invoke("okf_browse", {"source_id": source})
+    doc, = packet["documents"]
+    assert doc["id"] == source and "Synthetic only." in doc["text"]
+    origin = dict(concept="Synthetic", evidence_quote="Synthetic only.", source_id=source, packet_id=packet["packet_id"])
+    assert validate(dict(origin_wave=0, predictor_concepts=["Synthetic"], concept_origins=[origin], source_ids=[source]), plan)[0]["source_id"] == source
+    for ref in ["beta/two", "../beta/two", "/etc/passwd", "missing"]:
+        assert "packet_id" not in invoke("okf_browse", {"source_id": ref})
+    assert "error" in invoke("okf_search", {"queries": "synthetic"}, {})
+    assert "error" in invoke("okf_browse", {"source_id": source}, {})

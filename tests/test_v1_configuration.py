@@ -398,6 +398,7 @@ def test_hypothesis_mode_is_frozen_per_execution(clean_data, tmp_path, initial, 
     args = SimpleNamespace(run_tag="mode", question="", hypothesis_agents=1, y_column="outcome",
                            evaluation="{}", trials=1, waves=1, hypothesis_mode=initial)
     frozen = freeze(args, tmp_path, {})
+    assert bool(frozen["hypothesis_policy"].get("okf_topic_search")) == (initial == "matcher_no_feedback")
     assert hypothesis_mode(frozen, 0) == initial
     args.resume = True
     args.hypothesis_mode = resume

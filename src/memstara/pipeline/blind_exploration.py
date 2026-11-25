@@ -115,25 +115,22 @@ PROPOSAL = {
     },
     "required": ["predictor_concepts", "rationale", "source_ids", "okf_tags", "concept_origins"],
 }
-TOOLS = [
-    tool("okf_list_domains", "List available OKF domains.", {}),
-    tool(
-        "okf_browse",
-        "Read and cite OKF source packets.",
-        {"domain": TEXT, "offset": {"type": "integer"}, "text_offset": {"type": "integer"}},
-    ),
-    tool(
-        "propose_questions",
-        "Register one or more source-grounded concept proposals.",
-        {"questions": {"type": "array", "items": PROPOSAL, "minItems": 1}},
-        ["questions"],
-    ),
-    tool(
-        "submit_to_matcher",
-        "Submit registered concepts for matching. Returns a receipt.",
-        {"concept_ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1}},
-        ["concept_ids"],
-    ),
+LIST_DOMAINS = tool("okf_list_domains", "List available OKF domains.", {})
+BROWSE_ARGUMENTS = {"domain": TEXT, "offset": {"type": "integer"}, "text_offset": {"type": "integer"}}
+PROPOSE = tool("propose_questions", "Register one or more source-grounded concept proposals.",
+               {"questions": {"type": "array", "items": PROPOSAL, "minItems": 1}}, ["questions"])
+SUBMIT = tool("submit_to_matcher", "Submit registered concepts for matching. Returns a receipt.",
+              {"concept_ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1}}, ["concept_ids"])
+TOOLS = [LIST_DOMAINS, tool("okf_browse", "Read and cite OKF source packets.", BROWSE_ARGUMENTS), PROPOSE, SUBMIT]
+SEARCHABLE_OKF_TOOLS = [
+    LIST_DOMAINS,
+    tool("okf_search", "Find OKF documents by clinical topic in titles, descriptions and tags. "
+         "Open a hit with okf_browse using its id as source_id before citing it.",
+         {"queries": TEXT, "domain": TEXT}, ["queries"]),
+    tool("okf_browse", "Read an exact source_id from search or page through a domain. "
+         "Use its packet_id and exact source text as proposal evidence.",
+         {**BROWSE_ARGUMENTS, "source_id": TEXT}),
+    PROPOSE, SUBMIT,
 ]
 
 
@@ -149,7 +146,7 @@ GENERAL_KNOWLEDGE_PROPOSAL = {
 GENERAL_KNOWLEDGE_TOOLS = [
     tool("propose_questions", "Register concepts with a general-knowledge rationale.",
          {"questions": {"type": "array", "items": GENERAL_KNOWLEDGE_PROPOSAL, "minItems": 1}}, ["questions"]),
-    next(item for item in TOOLS if item["function"]["name"] == "submit_to_matcher"),
+    SUBMIT,
 ]
 
 
@@ -169,7 +166,12 @@ async def model_turn(plan, messages, *, tools=None):
         if tools is not None:
             check_input_size(config.model, history, tools)
         else:
-            tools = GENERAL_KNOWLEDGE_TOOLS if plan.get("no_knowledge_condition") else TOOLS
+            if plan.get("no_knowledge_condition"):
+                tools = GENERAL_KNOWLEDGE_TOOLS
+            elif plan.get("hypothesis_policy", {}).get("okf_topic_search"):
+                tools = SEARCHABLE_OKF_TOOLS
+            else:
+                tools = TOOLS
         result = await SingleAttemptLLMService().complete_with_tools(config, history, tools, max_retries=0)
     if result.record.failure_reason:
         correction = "Reissue the tool call using all required arguments in its schema."
@@ -195,10 +197,14 @@ async def model_turn(plan, messages, *, tools=None):
 
 
 async def dispatch(conn, run, plan, wave, name, args, read_okf):
-    if name in {"okf_list_domains", "okf_browse"}:
+    if name in {"okf_list_domains", "okf_browse", "okf_search"}:
         if plan.get("no_knowledge_condition"):
             return {"error": "OKF tools are unavailable for this replicate"}
-        arguments = {**args, "origin_wave": wave} if name == "okf_browse" else {}
+        if (name == "okf_search" or "source_id" in args) and not plan.get("hypothesis_policy", {}).get("okf_topic_search"):
+            return {"error": "Topic search and direct lookup are unavailable for this frozen exploration"}
+        if name == "okf_search" and (not isinstance(args.get("queries"), str) or not args["queries"].strip()):
+            return {"error": "Supply a nonempty topic in queries"}
+        arguments = {**args, "origin_wave": wave} if name == "okf_browse" else args
         try:
             return await read_okf(name, arguments)
         except (PipelineExecutionFailure, RunOwnershipLost):

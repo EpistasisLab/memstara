@@ -147,7 +147,7 @@ async def test_blind_no_knowledge_rejects_okf_reads_before_dispatch():
     from memstara.pipeline.blind_exploration import dispatch, GENERAL_KNOWLEDGE_TOOLS
     assert {t["function"]["name"] for t in GENERAL_KNOWLEDGE_TOOLS} == {"propose_questions", "submit_to_matcher"}
     reader = AsyncMock()
-    for name in ("okf_list_domains", "okf_browse", "match_concept", "lookup_predictor_catalog"):
+    for name in ("okf_list_domains", "okf_search", "okf_browse", "match_concept", "lookup_predictor_catalog"):
         answer = await dispatch(None, {}, {"no_knowledge_condition": True}, 0, name, {}, reader)
         assert "error" in answer
     reader.assert_not_awaited()
