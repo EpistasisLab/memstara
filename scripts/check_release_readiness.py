@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = {
     'agent_guidance/agent_skills/interpreter_agent/SHAP-Interpretation.md', 'agent_guidance/agent_skills/interpreter_agent/LIME-Interpretation.md',
     'agent_guidance/agent_skills/explanation_agent/hiv/Addiction-Expert-Explanation.md', 'agent_guidance/agent_skills/explanation_agent/hiv/HIV-Expert-Explanation.md',
-    'resources/contributed/machine-learning/ML Knowledge (1).md', 'agent_guidance/agent_skills/legacy/ML Skill (1).md',
+    'agent_guidance/reference_knowledge/ml_agent/ML Knowledge (1).md', 'agent_guidance/agent_skills/legacy/ML Skill (1).md',
 }
 DECISIONS = {
     'toy_dataset_and_knowledge_source', 'project_license',

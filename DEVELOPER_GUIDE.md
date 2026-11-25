@@ -1264,7 +1264,7 @@ folders are never discovered automatically. Missing files in an explicitly
 selected directory are not filled from another source. Archived
 files and symlinks outside the selected root remain rejected.
 
-The ML reference is in `src/memstara/resources/contributed/machine-learning/`. The historical results skill is in `src/memstara/agent_guidance/agent_skills/legacy/`. Explicit document paths and
+The ML reference is in `src/memstara/agent_guidance/reference_knowledge/ml_agent/`. The historical results skill is in `src/memstara/agent_guidance/agent_skills/legacy/`. Explicit document paths and
 `MEMSTARA_SHARED_SKILLS_DIR` take precedence over packaged defaults. The ML
 reference is additive background, not a selectable ML skill; the legacy results
 skill remains hidden/disabled for new experiments. Adding the packaged reference

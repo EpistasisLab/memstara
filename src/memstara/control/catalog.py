@@ -13,7 +13,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-from memstara.paths import DEFAULT_OUTPUT_DIR, PACKAGE_ROOT
+from memstara.paths import AGENT_GUIDANCE_DIR, DEFAULT_OUTPUT_DIR
 from memstara.agent_labels import agent_label
 from memstara.pipeline import prompts
 
@@ -100,7 +100,7 @@ def document_path(variable: str, filename: str) -> Path | None:
     if directory is not None:
         return directory / filename
     bundled = {
-        "ml-reference.md": PACKAGE_ROOT / "resources/contributed/machine-learning/ML Knowledge (1).md",
+        "ml-reference.md": AGENT_GUIDANCE_DIR / "reference_knowledge/ml_agent/ML Knowledge (1).md",
         "ml-results.md": prompts.PLAYBOOKS_DIR / "legacy/ML Skill (1).md",
     }
     return bundled.get(filename)

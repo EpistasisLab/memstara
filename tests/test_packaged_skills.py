@@ -69,7 +69,7 @@ def test_release_content_and_publication_gates(tmp_path):
     spec = importlib.util.spec_from_file_location('release_check', ROOT / 'scripts/check_release_readiness.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    for path in ('src/memstara/resources/contributed', 'src/memstara/agent_guidance/agent_skills', 'deployment', 'examples/research-inputs'):
+    for path in ('src/memstara/resources/contributed', 'src/memstara/agent_guidance', 'deployment', 'examples/research-inputs'):
         # Copy only public config used by this check, never local deployment configs.
         if path == 'deployment':
             (tmp_path / path).mkdir()

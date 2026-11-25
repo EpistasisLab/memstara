@@ -166,7 +166,7 @@ versions and run snapshots retain their original provenance; register a new vers
 with the internal paths to use them for a new study.
 
 Specialist skills default to `src/memstara/agent_guidance/agent_skills/interpreter_agent/` and `src/memstara/agent_guidance/agent_skills/explanation_agent/` and ML
-reference documents to `src/memstara/resources/contributed/machine-learning/`. No sibling skill
+reference documents to `src/memstara/agent_guidance/reference_knowledge/ml_agent/`. No sibling skill
 folder is automatically selected. Explicit environment overrides remain supported.
 Changing `.env` affects newly started processes; an already running control service
 or worker retains its loaded settings. Restart it between executions to adopt new
