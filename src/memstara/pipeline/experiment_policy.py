@@ -37,6 +37,7 @@ def freeze(state, args: Any, previous=None):
             state["hypothesis_policy"]["llm_only_exploration"] = True
         else:
             state["hypothesis_policy"]["okf_topic_search"] = True
+            state["hypothesis_policy"]["concept_path_citations"] = True
         state["hypothesis_policy"]["minimum_cosine_similarity"] = MATCH_COSINE_MINIMUM
         from memstara.pipeline.prompts import load_prompt
 

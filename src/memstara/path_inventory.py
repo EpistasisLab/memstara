@@ -86,3 +86,47 @@ def path_inventory(body: str, fields: dict[str, Any] | None = None) -> dict[str,
         "hypothesis_use": "not_assessed",
         "edge_provenance": "not_assessed",
     }
+
+
+def visible_paths(body, fields, start, end):
+    """Return addressable KG table rows fully contained in this browse window."""
+    kind = str(fields.get("type", "")).casefold()
+    if kind not in {"metapath evidence", "metapath schema", "predicted edges"}:
+        return []
+    observed_instances = kind == "metapath schema" and re.search(
+        r"^All \d+ instances are edges present in AddictionKB\. No predicted edge is used\.$", body, re.M
+    )
+    paths = []
+    header = []
+    offset = 0
+    for number, raw in enumerate(body.splitlines(keepends=True), 1):
+        line_start = offset
+        offset += len(raw)
+        if line_start >= end:
+            break
+        line = raw.rstrip("\r\n")
+        if not line.strip().startswith("|"):
+            header = []
+            continue
+        cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+        if not cells[0].isdigit():
+            if not all(re.fullmatch(r":?-+:?", cell) for cell in cells):
+                header = [cell.casefold() for cell in cells]
+            continue
+        if len(header) != len(cells) or line_start < start or line_start + len(line) > end:
+            continue
+        row = dict(zip(header, cells))
+        edge = kind == "predicted edges" and {"source", "target"} <= row.keys()
+        if not edge and not ({"bridge", "origin (hiv)"} <= row.keys() or "path" in row):
+            continue
+        status = row.get("evidence", "").casefold()
+        if status not in {"observed", "predicted", "mixed"}:
+            status = "predicted" if edge else "unknown"
+            if observed_instances and not edge:
+                status = "observed"
+        path = {"path_id": f"line-{number}", "status": status, "row": row}
+        for field in ("relations", "relation_type", "terminus"):
+            if fields.get(field):
+                path[field] = fields[field]
+        paths.append(path)
+    return paths

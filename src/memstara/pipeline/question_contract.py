@@ -5,12 +5,20 @@ from typing import NotRequired
 from typing_extensions import TypedDict
 
 
+class PathCitation(TypedDict):
+    packet_id: str
+    source_id: str
+    path_id: str
+    reason: str
+
+
 class ConceptOrigin(TypedDict):
     """One source-first concept copied from an actual OKF browse receipt."""
     concept: str
     packet_id: str
     source_id: str
     evidence_quote: str
+    path_citations: NotRequired[list[PathCitation]]
 
 
 class QuestionProposal(TypedDict):

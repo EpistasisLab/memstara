@@ -156,6 +156,20 @@ def handoff(plan, task):
         elif evidence.get("version") != VERSION or evidence.get("evidence_sha256") != digest(
                 {k: v for k, v in evidence.items() if k != "evidence_sha256"}):
             raise ValueError("Path provenance evidence integrity mismatch")
+    if plan.get("hypothesis_policy", {}).get("concept_path_citations") and not no_knowledge(plan, trial):
+        origins = {}
+        for mapping in evaluation.get("feature_mapping", []):
+            origin = obj(mapping.get("concept_origin"))
+            if "path_citations" in origin:
+                origins[mapping["concept_id"]] = origin
+        if origins:
+            evidence["concept_origins"] = list(origins.values())
+            predicted = any(path["status"] in {"predicted", "mixed"} for origin in origins.values()
+                            for path in origin["path_citations"])
+            evidence["disclosure_required"] |= predicted
+            if evidence["status"] == "unavailable":
+                evidence["status"] = "concept_origins_recorded"
+            evidence["evidence_sha256"] = digest({k: v for k, v in evidence.items() if k != "evidence_sha256"})
     return {"version": VERSION, "run_tag": task["run_tag"], "trial": trial,
             "source_task_id": obj(evaluation.get("interpretation_branch")).get("source_task_id", task["task_id"]),
             "question_id": task.get("question_id"), "evidence": evidence, "instructions": INSTRUCTIONS}
@@ -170,6 +184,8 @@ def audit(handoff_record, text):
     references = [{"source_id": p.get("source_id"), "path_id": p.get("path_id")}
                   for p in evidence.get("paths", []) if p.get("status") in ("predicted", "mixed")
                   and p.get("parsed_source_sha256") and not p.get("diagnostic")]
+    references.extend(path for origin in evidence.get("concept_origins", [])
+                      for path in origin["path_citations"] if path["status"] in {"predicted", "mixed"})
     if required:
         if re.search(r"(?:no|not|without)\s+(?:any\s+)?(?:link[- ]?)?predicted\s+(?:paths?|relationships?)|"
                      r"(?:no|not)\s+(?:independent\s+)?validation\s+(?:is\s+)?(?:required|needed)", text, re.I):

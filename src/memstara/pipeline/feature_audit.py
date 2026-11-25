@@ -176,6 +176,8 @@ def concept_source_category(status, origin):
         return "No Knowledge"
     if not status.startswith("Verified -"):
         return "Unknown"
+    if origin.get("source_category"):
+        return origin["source_category"]
     folder, separator, _ = origin["source_id"].partition("/")
     return folder if separator and folder else "Other"
 
@@ -184,6 +186,12 @@ def proposal_path_candidates(origin, text):
     """Recover quote locations in archived relationship tables, never infer declared use."""
     if not text:
         return "unknown", "Concept source unverified", [], "No verified proposal excerpt available."
+    if "path_citations" in origin:
+        links = origin["path_citations"]
+        if not links:
+            return "not_applicable", "Source text only", [], "The agent cited text without declaring a KG path."
+        kinds = ", ".join(sorted({link["status"] for link in links}))
+        return kinds, "source_validated_declared_use", links, "The agent cited these rows when proposing the concept."
     links = []
     header = []
     predicted_section = False

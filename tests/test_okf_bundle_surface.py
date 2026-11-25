@@ -262,3 +262,75 @@ def test_hypothesis_topic_search_to_citable_read(bundle, monkeypatch, tmp_path):
         assert "packet_id" not in invoke("okf_browse", {"source_id": ref})
     assert "error" in invoke("okf_search", {"queries": "synthetic"}, {})
     assert "error" in invoke("okf_browse", {"source_id": source}, {})
+
+
+def test_proposal_path_citations_from_real_browse_to_report(bundle, monkeypatch):
+    from memstara import path_reporting
+    from memstara.pipeline.feature_audit import proposal_path_candidates
+    from memstara.pipeline.okf_concept_origin import VERSION, validate
+
+    plan = {"run_tag": "citation-test", "question_concept_origin_policy": VERSION,
+            "path_reporting_policy": path_reporting.VERSION,
+            "hypothesis_policy": {"okf_topic_search": True, "concept_path_citations": True}}
+    config = bundle / "config.json"
+    config.write_text(json.dumps(plan))
+    monkeypatch.setenv("MEMSTARA_RUN_CONFIG", str(config))
+    graph = "beta/two"
+    (bundle / (graph + ".md")).write_text(
+        "---\ntitle: Predictions\ntype: Predicted Edges\n---\n"
+        "| overall rank | source | target |\n|---|---|---|\n| 1 | Synthetic | Beta |\n"
+    )
+    packet = json.loads(okf.okf_browse(0, source_id=graph))
+    doc, = packet["documents"]
+    path, = doc["visible_paths"]
+    assert path["status"] == "predicted" and path["row"]["target"] == "Beta"
+    offset = doc["text"].index("| 1 |") + 2
+    partial = json.loads(okf.okf_browse(0, source_id=graph, text_offset=offset))
+    assert not partial["documents"][0]["visible_paths"]
+
+    source = "alpha/deep/one"
+    (bundle / (source + ".md")).write_text("---\ntitle: Study\ntype: Literature Evidence\n---\nSynthetic only.\n")
+    text = json.loads(okf.okf_browse(0, source_id=source))
+    assert not text["documents"][0]["visible_paths"]
+    ref = dict(packet_id=packet["packet_id"], source_id=graph, path_id=path["path_id"], reason="Links the two concepts.")
+    origin = dict(concept="Synthetic", evidence_quote="Synthetic only.", source_id=source,
+                  packet_id=text["packet_id"], path_citations=[ref])
+    item = dict(origin_wave=0, predictor_concepts=["Synthetic"], concept_origins=[origin], source_ids=[source, graph])
+    checked, = validate(item, plan)
+    assert checked["document_type"] == "Literature Evidence"
+    assert validate({**item, "concept_origins": [checked]}, plan) == [checked]
+    assert proposal_path_candidates(checked, doc["text"])[0] == "predicted"
+    task = dict(run_tag=plan["run_tag"], trial=0, task_id=1,
+                evaluation={"feature_mapping": [{"concept_id": 7, "concept_origin": checked}]})
+    report = path_reporting.handoff(plan, task)["evidence"]
+    assert report["disclosure_required"] and report["concept_origins"] == [checked]
+    for bad in [dict(path_id="unknown"), dict(packet_id=partial["packet_id"]), dict(reason=" "),
+                dict(packet_id=json.loads(okf.okf_browse(1, source_id=graph))["packet_id"])]:
+        origin["path_citations"] = [{**ref, **bad}]
+        with pytest.raises(ValueError):
+            validate(item, plan)
+    origin["path_citations"] = []
+    checked, = validate(item, plan)
+    assert proposal_path_candidates(checked, "Synthetic only.")[1] == "Source text only"
+    del origin["path_citations"]
+    with pytest.raises(ValueError, match="path_citations"):
+        validate(item, plan)
+
+
+@pytest.mark.parametrize("fields,expected", [
+    ({"type": "Metapath Schema"}, "observed"),
+    ({"type": "Metapath Evidence", "terminus": "Beta"}, "unknown"),
+    ({"type": "Literature"}, None),
+])
+def test_metapath_source_semantics_and_document_local_ids(fields, expected):
+    from memstara.path_inventory import visible_paths
+
+    body = ("All 2 instances are edges present in AddictionKB. No predicted edge is used.\n"
+            "| # | origin (HIV) | bridge |\n|---|---|---|\n| 1 | Alpha | A |\n| 1 | Alpha | B |\n")
+    paths = visible_paths(body, fields, 0, len(body))
+    if expected is None:
+        assert paths == []
+    else:
+        assert [p["path_id"] for p in paths] == ["line-4", "line-5"]
+        assert all(p["status"] == expected for p in paths)
+        assert visible_paths(body, fields, body.index("Alpha"), len(body) - 3) == []

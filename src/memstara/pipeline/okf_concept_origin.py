@@ -45,9 +45,8 @@ def validate(item, plan):
         raise ValueError('Source-first question receipt configuration is unavailable')
     root = Path(config).resolve().parent / 'question_source_packets'
     cache, checked = {}, []
-    for concept, entry in zip(concepts, origins):
-        if not isinstance(entry, dict) or entry.get('concept') != concept:
-            raise ValueError('concept_origins must match the exact predictor_concepts in order')
+
+    def document(entry):
         packet = entry.get('packet_id', '')
         if not isinstance(packet, str) or not re.fullmatch('[a-f0-9]{32}', packet):
             raise ValueError('Copy packet_id from the actual okf_browse response')
@@ -63,17 +62,56 @@ def validate(item, plan):
         if (record.get('version') != VERSION or record.get('run_tag') != plan.get('run_tag')
                 or record.get('origin_wave') != item.get('origin_wave')):
             raise ValueError('Source packet must belong to this run and Pipeline/Replicate position')
-        source, quote = entry.get('source_id'), entry.get('evidence_quote')
+        source = entry.get('source_id')
         docs = [d for d in record.get('documents', []) if d.get('id') == source and not d.get('error')]
-        if len(docs) != 1 or not isinstance(quote, str) or not 1 <= len(quote) <= 2000:
+        if len(docs) != 1 or source not in (item.get('source_ids') or []):
+            raise ValueError('Include the exact source_id from this packet in source_ids')
+        return docs[0]
+
+    for concept, entry in zip(concepts, origins):
+        if not isinstance(entry, dict) or entry.get('concept') != concept:
+            raise ValueError('concept_origins must match the exact predictor_concepts in order')
+        doc = document(entry)
+        source, packet, quote = entry['source_id'], entry['packet_id'], entry.get('evidence_quote')
+        if not isinstance(quote, str) or not 1 <= len(quote) <= 2000:
             raise ValueError('Copy a bounded evidence_quote and source_id from the returned source packet')
-        if quote not in docs[0].get('text', '') or concept.casefold() not in quote.casefold():
+        if quote not in doc.get('text', '') or concept.casefold() not in quote.casefold():
             raise ValueError('Extract the concept name from the quoted OKF text; do not add an unmentioned qualifier or retrospectively search for a proposed concept')
-        if source not in (item.get('source_ids') or []):
-            raise ValueError('Include each concept origin source_id in source_ids')
-        checked.append({'concept': concept, 'packet_id': packet, 'source_id': source,
-                        'evidence_quote': quote, 'source_text_sha256': hashlib.sha256(docs[0]['text'].encode()).hexdigest()})
+        origin = {'concept': concept, 'packet_id': packet, 'source_id': source,
+                  'evidence_quote': quote, 'source_text_sha256': hashlib.sha256(doc['text'].encode()).hexdigest()}
+        if plan.get('hypothesis_policy', {}).get('concept_path_citations'):
+            refs = entry.get('path_citations')
+            if not isinstance(refs, list):
+                raise ValueError('Supply path_citations for each concept, or [] for source text alone')
+            if doc.get('document_type'):
+                origin['document_type'] = doc['document_type']
+            domain = doc.get('domain')
+            if domain:
+                origin['domain'] = domain
+                parts = source.split('/')
+                origin['source_category'] = parts[1] if domain == 'addiction-kb' and len(parts) > 2 else domain
+            origin['path_citations'] = verified_paths(refs, document)
+        checked.append(origin)
     return checked
+
+
+def verified_paths(refs, document):
+    citations = []
+    seen = set()
+    for ref in refs:
+        if not isinstance(ref, dict) or not isinstance(ref.get('reason'), str) or not ref['reason'].strip():
+            raise ValueError('Explain why each cited path supports this concept in reason')
+        doc = document(ref)
+        matches = [p for p in doc.get('visible_paths', []) if p['path_id'] == ref.get('path_id')]
+        if len(matches) != 1:
+            raise ValueError('Copy a unique path_id from visible_paths in the cited document and packet')
+        key = (ref['source_id'], ref['path_id'])
+        if key in seen:
+            raise ValueError('Cite each source path only once per concept')
+        seen.add(key)
+        citations.append({**matches[0], 'source_id': ref['source_id'], 'packet_id': ref['packet_id'],
+                          'reason': ref['reason'].strip(), 'validation': 'source_validated_declared_use'})
+    return citations
 
 
 INSTRUCTIONS = '''

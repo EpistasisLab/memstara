@@ -117,8 +117,14 @@ PROPOSAL = {
 }
 LIST_DOMAINS = tool("okf_list_domains", "List available OKF domains.", {})
 BROWSE_ARGUMENTS = {"domain": TEXT, "offset": {"type": "integer"}, "text_offset": {"type": "integer"}}
-PROPOSE = tool("propose_questions", "Register one or more source-grounded concept proposals.",
-               {"questions": {"type": "array", "items": PROPOSAL, "minItems": 1}}, ["questions"])
+
+
+def proposal_tool(schema, instructions):
+    return tool("propose_questions", instructions,
+                {"questions": {"type": "array", "items": schema, "minItems": 1}}, ["questions"])
+
+
+PROPOSE = proposal_tool(PROPOSAL, "Register one or more source-grounded concept proposals.")
 SUBMIT = tool("submit_to_matcher", "Submit registered concepts for matching. Returns a receipt.",
               {"concept_ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1}}, ["concept_ids"])
 TOOLS = [LIST_DOMAINS, tool("okf_browse", "Read and cite OKF source packets.", BROWSE_ARGUMENTS), PROPOSE, SUBMIT]
@@ -134,6 +140,24 @@ SEARCHABLE_OKF_TOOLS = [
 ]
 
 
+def path_citation_tools():
+    from copy import deepcopy
+
+    schema = deepcopy(PROPOSAL)
+    origin = schema["properties"]["concept_origins"]["items"]
+    fields = ["packet_id", "source_id", "path_id", "reason"]
+    origin["properties"]["path_citations"] = {
+        "type": "array", "items": {"type": "object", "properties": dict.fromkeys(fields, TEXT), "required": fields}
+    }
+    origin["required"].append("path_citations")
+    propose = proposal_tool(schema, "Register concept proposals. Cite each KG path you used from "
+                           "visible_paths in okf_browse with its packet_id, source_id, path_id and reason. "
+                           "Include all cited source IDs in source_ids. Supply an empty path_citations "
+                           "array if you used only the source text.")
+    return [propose if t is PROPOSE else t for t in SEARCHABLE_OKF_TOOLS]
+
+
+PATH_CITATION_TOOLS = path_citation_tools()
 FINAL_FEATURE_TOOL = tool("submit_final_features", "Submit the final input columns.", {"columns": STRINGS}, ["columns"])
 
 
@@ -168,6 +192,8 @@ async def model_turn(plan, messages, *, tools=None):
         else:
             if plan.get("no_knowledge_condition"):
                 tools = GENERAL_KNOWLEDGE_TOOLS
+            elif plan.get("hypothesis_policy", {}).get("concept_path_citations"):
+                tools = PATH_CITATION_TOOLS
             elif plan.get("hypothesis_policy", {}).get("okf_topic_search"):
                 tools = SEARCHABLE_OKF_TOOLS
             else:

@@ -918,6 +918,10 @@ def okf_browse(origin_wave: int, domain: str = "", offset: int = 0, text_offset:
             page.append({'id': doc.address, 'title': _text(doc.fields.get('title')), 'domain': doc.domain,
                          'text': text, 'text_offset': text_offset, 'truncated': text_offset > 0 or text_offset + len(text) < len(doc.body),
                          'next_text_offset': text_offset + len(text) if text_offset + len(text) < len(doc.body) else None})
+            if plan.get("hypothesis_policy", {}).get("concept_path_citations"):
+                from memstara.path_inventory import visible_paths
+                page[-1]["document_type"] = _text(doc.fields.get("type"))
+                page[-1]["visible_paths"] = visible_paths(doc.body, doc.fields, text_offset, text_offset + len(text))
         payload = {'documents': page, 'offset': offset, 'next_offset': offset + 2 if offset + 2 < len(docs) else None,
                    'total_documents': len(docs), 'domain': domain, 'ordering': 'source_id_not_relevance', 'skipped': skipped}
         packet = save_packet(config, origin_wave, payload)

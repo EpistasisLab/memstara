@@ -58,7 +58,9 @@ def scenario(tmp_path, monkeypatch):
     dataset.write_text("second,first,Y\n" + "".join(f"{i % 7},{i % 11},{i % 2}\n" for i in range(80)))
     monkeypatch.setenv("MEMSTARA_DATASET_PATH", str(dataset))
     quote = "Fatigue and sleep are symptoms."
-    packet = save_packet(path, 0, {"documents": [{"id": "doc", "text": quote}]})
+    edge = {"path_id": "line-4", "status": "predicted", "row": {"source": "Fatigue", "target": "sleep"}}
+    packet = save_packet(path, 0, {"documents": [{"id": "doc", "text": quote, "visible_paths": [edge]}]})
+    citation = dict(packet_id=packet, source_id="doc", path_id="line-4", reason="Suggests a symptom association.")
     concepts = ["Fatigue", "sleep"]
     proposal = {
         "predictor_concepts": concepts,
@@ -66,7 +68,8 @@ def scenario(tmp_path, monkeypatch):
         "rationale": "Reported symptoms",
         "okf_tags": ["symptoms"],
         "concept_origins": [
-            {"concept": c, "packet_id": packet, "source_id": "doc", "evidence_quote": quote} for c in concepts
+            {"concept": c, "packet_id": packet, "source_id": "doc", "evidence_quote": quote,
+             "path_citations": [citation] if c == "Fatigue" else []} for c in concepts
         ],
     }
     return plan, proposal
@@ -145,6 +148,14 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
             assert json.loads(row["okf_concept_ids"]) == []
             mappings = json.loads(row["evaluation"])["feature_mapping"]
             assert all(not m["concept_origin"] and not m["source_id"] for m in mappings)
+        else:
+            mappings = json.loads(row["evaluation"])["feature_mapping"]
+            for mapping in mappings:
+                paths = mapping["concept_origin"]["path_citations"]
+                if mapping["concept"] == "Fatigue":
+                    assert paths[0]["status"] == "predicted" and paths[0]["reason"]
+                else:
+                    assert paths == []
         columns = json.loads(row["columns"])
         assert columns == (["first"] if match_count == 1 else ["second", "first"])
         sliced = json.loads(slice_columns(columns, "Y", "sample"))

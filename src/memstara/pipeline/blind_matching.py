@@ -185,6 +185,7 @@ async def handoff(conn, exploration, plan, trial):
             origin = json.loads(row["okf_evidence"])
             if not plan.get("no_knowledge_condition"):
                 sources.add(origin["source_id"])
+                sources.update(path["source_id"] for path in origin.get("path_citations", []))
             mappings.append(
                 dict(
                     concept=row["concept_name"],
