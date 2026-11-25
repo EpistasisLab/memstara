@@ -1,8 +1,13 @@
 # Training-heavy stratified allocation
 
-Choose a held-out fraction between 0.10 and 0.30, with the remaining 70–90% used for training.
-Randomly choose and record `test_size` within 0.10–0.30, an independent `validation_size` within 0.10–0.30, `replicates` from 1–5, a fresh integer `seed` for this Loop, and a separate integer `validation_seed` for the independent reserve. Do not copy defaults or derive values from the dataset, run name or date. The first allocation establishes the validation size and seed; all later Loops must reuse those two values exactly while choosing fresh exploration settings. Stratify every partition by the binary target.
-Do not remove rows, balance classes by resampling, impute labels, or inspect held-out outcomes to choose settings.
-In the web pipeline, follow claim_task.data_allocation_request and pass the plan as data_plan to submit_result with the extracted subset. In a JSON-only experimental protocol, return the requested data-plan JSON. The program performs and records the actual split.
+## Two-way web pipeline
 
-In the web pipeline, these fractions apply to exploration rows after the independently reserved validation set. Preserve the reserve. For odd row counts, evaluation uses the ceiling of the requested fraction; both classes must be represented in each partition.
+The user sets the number of replicates per pipeline. For each scheduled replicate, use one stratified split of the full dataset with 70% training and 30% test. Follow `claim_task.data_allocation_request` and submit only `test_size`, `seed`, and `stratify` in `data_plan`. Use the recorded seed when supplied.
+
+## Earlier protocols
+
+Follow the fields requested by the allocation protocol. Choose a test fraction within 0.10–0.30 for the exploration rows. When the request includes an independent validation reserve, apply the test fraction to the rows remaining after the reserve. Reuse any required plan exactly. Otherwise, randomly choose the requested settings within their bounds. Use a fresh integer exploration seed for each Loop, an initial validation fraction within 0.10–0.30 and a separate integer validation seed, and 1–5 internal split evaluations only when `replicates` is requested. Preserve the initial validation fraction and seed across later Loops. Do not derive random settings from defaults, the dataset, run name or date.
+
+## Split and submission
+
+Stratify by the binary target, retaining both classes in each partition. For odd row counts, round the evaluation row count up. Preserve all rows and class prevalence. Do not resample classes, impute labels, or inspect held-out outcomes to choose settings. In the web pipeline, pass the plan and extracted subset to `submit_result`. In a JSON-only protocol, return the requested data-plan JSON. The program performs and records the split.
