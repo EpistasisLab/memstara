@@ -434,7 +434,9 @@ async def explore(
             allowed.intersection_update(policy["eligible_features"])
         # Earlier snapshots used a fixed 0.70 floor for every concept.
         minimum = plan["hypothesis_policy"].get("minimum_cosine_similarity", 0.70)
-        scorer = score or partial(score_concept, minimum=minimum)
+        # Historical policies without a cap accepted every eligible predictor.
+        limit = plan["hypothesis_policy"].get("max_matches_per_concept")
+        scorer = score or partial(score_concept, minimum=minimum, limit=limit)
         recover_errors = bool(run["technical_error"])
         while not run["exploration_finished"]:
             if wait:

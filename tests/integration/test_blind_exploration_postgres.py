@@ -215,13 +215,18 @@ def test_unrounded_scores_and_full_scope():
     entries = [SimpleNamespace(feature_name=str(i), similarity=0.85) for i in range(120)]
     entries[0].similarity = 0.849999
     entries[1].similarity = 0.99
+    entries[119].similarity = 1.0
 
     def match(concepts, top_k):
         assert top_k == len(entries)
-        return [SimpleNamespace(matches=entries)]
+        return [SimpleNamespace(matches=sorted(entries, key=lambda m: (-m.similarity, m.feature_name)))]
 
     matcher = SimpleNamespace(entries=entries, match_many=match)
-    assert set(accepted_scores(matcher, "symptom", {str(i) for i in range(119)})) == {str(i) for i in range(1, 119)}
+    allowed = {str(i) for i in range(119)}
+    assert list(accepted_scores(matcher, "symptom", allowed)) == ["1", "10", "100", "101", "102"]
+    assert accepted_scores(matcher, "symptom", {"0", "10"}) == {"10": 0.85}
+    assert accepted_scores(matcher, "symptom", {"0"}) == {}
+    assert len(accepted_scores(matcher, "symptom", allowed, limit=None)) == 118
 
 
 async def test_source_to_matcher_and_interrupted_model_turn(database, tmp_path, scenario, monkeypatch):
@@ -614,6 +619,45 @@ async def test_no_proposal_requires_resolution(database, tmp_path, scenario, end
         assert not result.tasks and result.no_task_reasons == {0: reason} and calls == expected
         replay = await explore_wave(lambda: asyncpg.connect(blackboard.dsn()), tmp_path, plan, 0, [0], ask=ask)
         assert replay.no_task_reasons == result.no_task_reasons and calls == expected
+
+
+async def test_top_five_matches_per_concept_reach_final_review(database, scenario, tmp_path, monkeypatch):
+    from memstara.matcher import service
+    from memstara.pipeline.experiment_policy import freeze
+    from memstara.pipeline.hypothesis_storage import open_exploration, register_concept
+
+    plan, proposal = scenario
+    freeze(plan, SimpleNamespace(hypothesis_mode="matcher_no_feedback"))
+    names = [f"feature_{i}" for i in range(9)]
+    plan["feature_context"]["features"] = [{"column": name} for name in reversed(names)]
+    concepts = proposal["predictor_concepts"]
+    rankings = {concepts[0]: names[:5], concepts[1]: names[3:8]}
+
+    def match_many(queries, *, top_k):
+        concept, = queries
+        ranked = ["Y", *rankings[concept], names[8]]
+        assert top_k >= len(ranked)
+        return [SimpleNamespace(matches=[SimpleNamespace(feature_name=n, similarity=1 - i / 100)
+                                         for i, n in enumerate(ranked)])]
+
+    monkeypatch.setattr(service, "get_matcher", lambda: SimpleNamespace(entries=[*names, "Y"], match_many=match_many))
+    eid = await open_exploration(database, plan["run_tag"], tmp_path, None, 1)
+    for i, concept in enumerate(concepts):
+        await register_concept(database, eid, 1, i, concept, "test", proposal["concept_origins"][i])
+    await database.execute("UPDATE memstara_hypothesis_explorations SET exploration_finished=true WHERE exploration_id=$1", eid)
+
+    async def choose(plan, messages, *, tools):
+        candidates = json.loads(messages[-1]["content"])["candidates"]
+        assert candidates == list(reversed(names[:8]))
+        return call("submit_final_features", {"columns": candidates})
+
+    task = await explore(database, tmp_path, plan, 0, 0, select_features=choose)
+    evaluation = json.loads(await database.fetchval("SELECT evaluation FROM memstara_blackboard WHERE task_id=$1", task))
+    mappings = evaluation["feature_mapping"]
+    assert len(mappings) == 10
+    assert {(m["concept"], m["column"]): m["similarity_score"] for m in mappings} == {
+        (concept, name): 1 - i / 100 for concept, ranked in rankings.items() for i, name in enumerate(ranked, 1)
+    }
 
 
 @pytest.mark.parametrize("count,selected_count", [(0, 0), (1, 0), (64, 2), (65, 65), (100, 1)])

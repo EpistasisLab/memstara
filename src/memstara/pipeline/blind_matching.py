@@ -3,28 +3,27 @@
 import asyncio
 import json
 import random
+from itertools import islice
 
 import asyncpg
 
 from memstara.combinations import task_books
 from memstara.seed_schedule import task_seed
-from memstara.pipeline.experiment_policy import MATCH_COSINE_MINIMUM
+from memstara.pipeline.experiment_policy import MATCH_COSINE_MINIMUM, MAX_MATCHES_PER_CONCEPT
 from memstara.pipeline.hypothesis_storage import complete_matches
 
 
-def accepted_scores(matcher, concept, allowed, *, minimum=MATCH_COSINE_MINIMUM):
+def accepted_scores(matcher, concept, allowed, *, minimum=MATCH_COSINE_MINIMUM, limit=MAX_MATCHES_PER_CONCEPT):
     (result,) = matcher.match_many([concept], top_k=max(1, len(matcher.entries)))
-    return {
-        m.feature_name: m.similarity
-        for m in result.matches
-        if m.feature_name in allowed and m.similarity >= minimum
-    }
+    # VerifiedMatcher ranks by descending raw cosine, then ascending feature name.
+    eligible = (m for m in result.matches if m.feature_name in allowed and m.similarity >= minimum)
+    return {m.feature_name: m.similarity for m in islice(eligible, limit)}
 
 
-def score_concept(concept, allowed, *, minimum=MATCH_COSINE_MINIMUM):
+def score_concept(concept, allowed, *, minimum=MATCH_COSINE_MINIMUM, limit=MAX_MATCHES_PER_CONCEPT):
     from memstara.matcher.service import get_matcher
 
-    return accepted_scores(get_matcher(), concept, allowed, minimum=minimum)
+    return accepted_scores(get_matcher(), concept, allowed, minimum=minimum, limit=limit)
 
 
 async def record_error(conn, exploration, concept, attempts, reason, terminal):
