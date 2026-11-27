@@ -107,7 +107,12 @@ def test_retired_hiv_choices_preserve_history_but_reject_new_designs(name, tmp_p
     assert name not in prompts.playbook_names()
     assert name not in {item['id'] for item in catalog.catalog()}
     assert catalog.resolve(name)['content']
-    assert prompts.load_prompt('board/hypothesis', name)['system_prompt']
+    if name == 'hiv-model-knowledge-with-graph-augmentation':
+        saved = {'goal': 'Original goal', 'system_prompt': 'Original hybrid instructions'}
+        monkeypatch.setattr('memstara.evaluation.active_plan', lambda: {'prompts': {f'board/hypothesis:{name}': saved}})
+        assert prompts.load_prompt('board/hypothesis', name) == saved
+    else:
+        assert prompts.load_prompt('board/hypothesis', name)['system_prompt']
     # Reading and resuming frozen designs retains compatibility.
     catalog.validate_selection({'playbook_hypothesis': name})
     profile = {'configuration': {}, 'knowledge': {'hashes': {'index.md': next(

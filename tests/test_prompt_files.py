@@ -24,7 +24,7 @@ AGENTS = [
     "board/hypothesis", "board/data", "board/ml", "board/interpreter",
     "board/question", "board/concept_evidence_review", "board/blind_exploration",
     "board/final_feature_review", "board/report",
-    "board/blind_exploration_no_knowledge", "board/hypothesis_hybrid", "board/hypothesis_no_knowledge",
+    "board/blind_exploration_no_knowledge", "board/hypothesis_no_knowledge",
 ]
 
 #: Files that are not agents. A fragment has no goal and is never loaded on its own.
@@ -53,12 +53,17 @@ def test_every_agent_has_a_loadable_prompt(name):
 @pytest.mark.parametrize(("name", "skill", "relative_path"), [
     ("board/blind_exploration", "addiction-psychiatric", "hypothesis_agent/blind_exploration.md"),
     ("board/blind_exploration", "hiv-no-knowledge", "hypothesis_agent/blind_exploration_no_knowledge.md"),
-    ("board/hypothesis", "hiv-model-knowledge-with-graph-augmentation", "hypothesis_agent/hypothesis_hybrid.md"),
     ("board/report", "shared-hiv", "explanation_agent/report.md"),
 ])
 def test_recorded_prompt_source_matches_the_file_selected_for_the_skill(name, skill, relative_path):
     assert prompt_file(name, skill).as_posix() == f"board/{relative_path}"
     assert (PROMPTS_DIR / prompt_file(name, skill)).is_file()
+
+
+def test_retired_hybrid_skill_cannot_fall_back_to_the_generic_hypothesis_prompt(monkeypatch):
+    monkeypatch.setattr("memstara.evaluation.active_plan", lambda: {})
+    with pytest.raises(ValueError, match="retired hybrid"):
+        load_prompt("board/hypothesis", "hiv-model-knowledge-with-graph-augmentation")
 
 
 def test_no_file_is_unaccounted_for():

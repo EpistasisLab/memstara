@@ -202,7 +202,6 @@ BOARD_FOLDERS = {
     "data": "data_agent",
     "final_feature_review": "hypothesis_agent",
     "hypothesis": "hypothesis_agent",
-    "hypothesis_hybrid": "hypothesis_agent",
     "hypothesis_no_knowledge": "hypothesis_agent",
     "interpreter": "interpreter_agent",
     "ml": "ml_agent",
@@ -221,8 +220,6 @@ def prompt_file(name: str, playbook: str = "") -> Path:
         return Path(name).with_suffix(".md")
     if playbook == "hiv-no-knowledge" and key in ("hypothesis", "blind_exploration"):
         key += "_no_knowledge"
-    elif playbook == "hiv-model-knowledge-with-graph-augmentation" and key == "hypothesis":
-        key = "hypothesis_hybrid"
     return Path(mode, BOARD_FOLDERS[key], key + ".md")
 
 
@@ -278,6 +275,8 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
     from memstara.control.catalog import canonical_name
 
     playbook = canonical_name(playbook) if playbook else playbook
+    if name == "board/hypothesis" and playbook == "hiv-model-knowledge-with-graph-augmentation":
+        raise ValueError("The retired hybrid hypothesis skill requires a saved run prompt")
     path = PROMPTS_DIR / prompt_file(name, playbook)
     front, body = _read(path)
 
