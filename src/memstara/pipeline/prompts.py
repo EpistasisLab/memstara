@@ -9,24 +9,6 @@ from pathlib import Path
 
 from memstara.paths import AGENT_GUIDANCE_DIR
 
-# Retained only to load historical configurations; not offered in new skill menus.
-LEGACY_PLAYBOOKS = {"data_exact_features": "legacy/data_exact_features.md"}
-LEGACY_PLAYBOOKS.update(
-    {
-        name: f"legacy/{name}.md"
-        for name in (
-            "ml_governance",
-            "ml_pilot_lr_focus",
-            "ml_pilot_xgb_focus",
-            "ml_reporting",
-            "ml_scikit_knowledge",
-        )
-    }
-)
-
-LEGACY_PLAYBOOKS["hiv-psychiatric-or-substance-use copy"] = "legacy/hiv-psychiatric-or-substance-use copy.md"
-LEGACY_PLAYBOOKS["ml_results_presenter"] = "explanation_agent/skills/not_used/report_ml_results.md"
-
 # Temporarily hidden from selection only. Keep files and saved configurations intact.
 HIDDEN_PLAYBOOKS = frozenset(
     {
@@ -311,11 +293,8 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
         else:
             if not item:
                 raise FileNotFoundError(f"Unknown skill: {playbook}; available: {playbook_names()}")
-            if playbook in LEGACY_PLAYBOOKS:
-                book = AGENT_GUIDANCE_DIR / LEGACY_PLAYBOOKS[playbook]
-            else:
-                book = next(path for stage, path in project_playbooks()
-                            if stage == item["stage"] and path.stem == item["id"])
+            book = next(path for stage, path in project_playbooks()
+                        if stage == item["stage"] and path.stem == item["id"])
             _, text = _read(book)
             if not text:
                 raise ValueError(f"{book}: the playbook is empty")

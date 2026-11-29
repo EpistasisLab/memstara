@@ -30,7 +30,7 @@ def test_standalone_catalog_and_preserved_hashes(standalone):
     for entry in manifest['files']:
         assert hashlib.sha256((PACKAGE_ROOT / entry['path']).read_bytes()).hexdigest() == entry['sha256']
     assert len(catalog.reference_knowledge()) == 1
-    assert catalog.resolve('shared-ml-results')['stage'] == 'report'
+    assert not catalog.resolve('shared-ml-results')
     assert all(r['id'] != 'shared-ml-results' for r in rows)
 
 

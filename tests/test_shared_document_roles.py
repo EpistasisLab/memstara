@@ -28,9 +28,9 @@ def test_roles_and_original_files(shared):
 
 
 def test_reference_is_additive_and_only_for_ml(shared):
-    prompt = load_prompt('board/ml', 'ml_governance')['system_prompt']
+    prompt = load_prompt('board/ml', 'ml_logistic_regression')['system_prompt']
     assert 'REFERENCE_SENTINEL' in prompt
-    assert catalog.resolve('ml_governance')['content'] in prompt
+    assert catalog.resolve('ml_logistic_regression')['content'] in prompt
     report = load_prompt('board/report', 'shared-ml-results')['system_prompt']
     assert 'Present results.' in report
     assert 'REFERENCE_SENTINEL' not in report

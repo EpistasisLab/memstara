@@ -25,7 +25,7 @@ Existing registrations and historical snapshots are immutable and retain their
 original references. Restart services between executions to adopt environment changes.
 Explicit settings continue to take precedence; there is no automatic dataset switch.
 
-Each role in `src/memstara/agent_guidance/` keeps its skills in `skills/`. Historical documents also live in `legacy/`. The ML reference is in `ml_agent/references/`; preservation hashes are in `src/memstara/resources/contributed/manifest.json`.
+Each role in `src/memstara/agent_guidance/` keeps its skills in `skills/`. The ML reference is in `ml_agent/references/`; preservation hashes are in `src/memstara/resources/contributed/manifest.json`.
 Contributor originals are preserved. Model credentials never belong here.
 
 The supplied HeartFailure example is also tracked under `examples/heart-failure/`.

@@ -20,3 +20,4 @@ examples/heart-failure/**
 
 # Local Korean reading copies are kept next to the runtime originals.
 src/memstara/agent_guidance/**/*_KR.md
+src/memstara/resources/contributed/*_KR.md

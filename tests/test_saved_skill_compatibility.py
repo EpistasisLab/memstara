@@ -9,16 +9,16 @@ from memstara.pipeline.prompts import load_prompt
 
 def test_saved_ml_alias_keeps_role_and_workspace_loads(tmp_path, monkeypatch):
     aliases = tmp_path / "aliases.json"
-    aliases.write_text(json.dumps({"legacy-model-summary": "ml_results_presenter"}))
+    aliases.write_text(json.dumps({"legacy-model-summary": "ml_logistic_regression"}))
     monkeypatch.setenv("MEMSTARA_SKILL_ALIASES_PATH", str(aliases))
     monkeypatch.setenv("MEMSTARA_OUTPUT_DIR", str(tmp_path))
     monkeypatch.delenv("MEMSTARA_RUN_CONFIG", raising=False)
     assert resolve("legacy-model-summary")["stage"] == "ml"
-    assert load_prompt("board/ml", "legacy-model-summary") == load_prompt("board/ml", "ml_results_presenter")
+    assert load_prompt("board/ml", "legacy-model-summary") == load_prompt("board/ml", "ml_logistic_regression")
     config = {
         "combination_skills": {
             "hypothesis": ["taxonomic"],
-            "data": ["data_exact_features"],
+            "data": ["data_training_heavy"],
             "ml": ["legacy-model-summary"],
             "interpreter": ["interpreter_factual_observations"],
             "report": ["report_clinical_explanations"],
@@ -36,7 +36,7 @@ def test_saved_ml_alias_keeps_role_and_workspace_loads(tmp_path, monkeypatch):
 
     workspace = PipelineWorkspace(path, lambda _: Manager())
     row = workspace.list()[0]
-    assert row["configuration"]["playbook_ml"] == "ml_results_presenter"
+    assert row["configuration"]["playbook_ml"] == "ml_logistic_regression"
     assert row["configuration"]["combination_skills"]["ml"] == ["legacy-model-summary"]
 
 

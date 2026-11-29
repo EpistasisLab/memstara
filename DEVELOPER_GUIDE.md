@@ -490,9 +490,7 @@ indices and seeds are saved for the selected model's partition.
 These are the two built-in selectable Data skills. Exact feature extraction,
 target preservation, missing-column reporting and the saved handoff to ML are
 common instructions in `src/memstara/agent_guidance/data_agent/instructions/data.md`, independent of the allocation
-skill. `data_exact_features` is retired from new skill menus; its unchanged text
-is kept under `src/memstara/agent_guidance/legacy/` solely for loading old configurations and
-reproducing historical prompts. Selecting research inputs preserves the selected
+skill. Selecting research inputs preserves the selected
 Data strategy, or defaults to `data_training_heavy` when none is selected or the
 retired extraction choice was inherited. Existing saved runs are not migrated.
 
@@ -503,9 +501,7 @@ model is trained and saved for SHAP/LIME. Selecting either skill enables this po
 even outside All Combinations.
 
 Training safety, evaluation and structured-result reporting are common instructions
-in `src/memstara/agent_guidance/ml_agent/instructions/_ml_common.md`. Clinical presentation belongs downstream. The
-six former ML playbooks remain under `src/memstara/agent_guidance/legacy/` for saved configurations
-and are not offered in new menus. New creation drafts translate old choices into
+in `src/memstara/agent_guidance/ml_agent/instructions/_ml_common.md`. Clinical presentation belongs downstream. New creation drafts translate old choices into
 LR or XGBoost; historical run settings and frozen prompts are not rewritten. The LLM does not have unrestricted control over compute:
 server-owned parameter ranges, data splits, fit budgets, CPU/thread and memory limits
 still apply. See [ml_configuration.py](src/memstara/ml_configuration.py) and
@@ -1264,7 +1260,7 @@ folders are never discovered automatically. Missing files in an explicitly
 selected directory are not filled from another source. Archived
 files and symlinks outside the selected root remain rejected.
 
-The ML reference is in `src/memstara/agent_guidance/ml_agent/references/`. The historical results skill is in `src/memstara/agent_guidance/legacy/`. Explicit document paths and
+The ML reference is in `src/memstara/agent_guidance/ml_agent/references/`. The contributed ML results document is preserved in `src/memstara/resources/contributed/` for release verification. Explicit document paths and
 `MEMSTARA_SHARED_SKILLS_DIR` take precedence over packaged defaults. The ML
 reference is additive background, not a selectable ML skill; the legacy results
 skill remains hidden/disabled for new experiments. Adding the packaged reference

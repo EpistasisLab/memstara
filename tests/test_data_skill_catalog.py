@@ -1,5 +1,5 @@
 """Extraction is common behavior; only allocation strategies are menu choices."""
-import hashlib
+import pytest
 
 from memstara.control.catalog import catalog, resolve, validate_selection
 from memstara.pipeline.prompts import load_prompt, playbook_names
@@ -22,12 +22,7 @@ def test_exact_extraction_contract_applies_without_a_selectable_skill(monkeypatc
         assert 'Omit subset_path, columns_used, and columns_missing' in body
 
 
-def test_legacy_data_configuration_still_resolves_without_entering_menu(monkeypatch):
-    monkeypatch.delenv('MEMSTARA_RUN_CONFIG', raising=False)
-    assert resolve('data_exact_features')['stage'] == 'data'
-    validate_selection({'playbook_data': 'data_exact_features'})
-    from memstara.paths import AGENT_GUIDANCE_DIR
-    before = (AGENT_GUIDANCE_DIR / 'legacy/data_exact_features.md').read_text()
-    assert hashlib.sha256(before.encode()).hexdigest() == (
-        'c095690ff37a912135b4c74510fb3ebcd96d9e525de47c35e1d782d690daf805')
-    assert before.strip() in load_prompt('board/data', 'data_exact_features')['system_prompt']
+def test_retired_extraction_skill_is_unavailable():
+    assert not resolve('data_exact_features')
+    with pytest.raises(ValueError):
+        validate_selection({'playbook_data': 'data_exact_features'})

@@ -101,7 +101,6 @@ def document_path(variable: str, filename: str) -> Path | None:
         return directory / filename
     bundled = {
         "ml-reference.md": AGENT_GUIDANCE_DIR / "ml_agent/references/scikit_learn.md",
-        "ml-results.md": prompts.AGENT_GUIDANCE_DIR / "legacy/ML Skill (1).md",
     }
     return bundled.get(filename)
 
@@ -243,14 +242,6 @@ def _entry(name: str, content: str, stage: str, source: str) -> dict:
 def resolve(name: str) -> dict:
     name = canonical_name(name)
     item = next((x for x in catalog(include_hidden=True) if x["id"] == name), {})
-    if not item and name in prompts.LEGACY_PLAYBOOKS:
-        path = prompts.AGENT_GUIDANCE_DIR / prompts.LEGACY_PLAYBOOKS[name]
-        item = _entry(
-            name,
-            prompts._body(path.read_text(encoding="utf-8")),
-            next((stage for stage in ("ml", "data") if name.startswith(stage + "_")), "hypothesis"),
-            "Legacy compatibility only",
-        )
     if name in SPECIALIST_SKILLS and not item:
         raise FileNotFoundError(
             f"{SPECIALIST_SKILLS[name][0]} is missing from the current shared folder; no archive fallback"

@@ -23,10 +23,15 @@ def test_excluded_hiv_files_are_hidden_but_historically_resolvable(tmp_path, mon
     monkeypatch.setenv('MEMSTARA_USER_SKILLS_DIR', str(tmp_path))
     visible = {item['id'] for item in catalog.catalog()}
     for name in ('hiv-psychiatric-or-substance-use', 'addiction-sdoh', 'hiv-clinical-frailty',
-                 'hiv-okf-whole-graph-v3', 'hiv-psychiatric-or-substance-use copy'):
+                 'hiv-okf-whole-graph-v3'):
         assert name not in visible
         assert catalog.resolve(name)['content'].strip()
         assert prompts.load_prompt('board/hypothesis', name)['system_prompt']
+
+    removed_copy = 'hiv-psychiatric-or-substance-use copy'
+    assert not catalog.resolve(removed_copy)
+    with pytest.raises(FileNotFoundError, match='Unknown skill'):
+        prompts.load_prompt('board/hypothesis', removed_copy)
 
 
 @pytest.mark.parametrize('name', sorted(prompts.DISABLED_HYPOTHESIS_SKILLS))
