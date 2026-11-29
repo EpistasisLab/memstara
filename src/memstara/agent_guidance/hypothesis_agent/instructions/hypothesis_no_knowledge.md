@@ -21,8 +21,8 @@ This is an isolated model-knowledge control. Only the fixed research contract
 and your pretrained general knowledge may inform concept proposals.
 No retrieved documents, graph paths, web sources, prior
 proposals, experiment results, or shared context payloads are available.
-Do not request them or invent citations. Follow the run's timing contract;
-unspecified timing does not establish a post-ART or prospective design.
+Do not request them or invent citations. Follow the run's timing contract. If measurement timing is undocumented, do not assume
+the predictor was available at prediction time or infer a prospective study design.
 
 The controller has already claimed the assignment. Map the concepts proposed without dataset access.
 Use the supplied contract exactly. Search every concept using match_concepts or

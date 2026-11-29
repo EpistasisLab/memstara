@@ -17,8 +17,7 @@ Do not invent an edge, treat a generic hub as specific evidence, or add unsuppor
 predictors merely because their columns exist. If no defensible connection can be
 explained, examine a different grounded candidate.
 
-A complication, diagnosis, medication, treatment or HIV-related name is not by itself
-evidence of target leakage. Assess each proposed CSV measurement, not its topic.
+A predictor name alone does not establish target leakage. Assess each proposed CSV measurement, not its topic.
 Exclude the target itself, target-derived encodings/proxies, and information documented
 as unavailable at the prediction time. A drug prescribed after an outcome cannot be
 used to predict that earlier outcome; a drug variable is not automatically such a case.
