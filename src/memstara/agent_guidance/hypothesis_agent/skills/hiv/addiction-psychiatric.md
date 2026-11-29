@@ -69,7 +69,7 @@ Generate knowledge-supported concepts first, then verify predictor mappings usin
 
 ## Output
 
-Use the existing question and hypothesis schemas and record:
+Use the current stage's output schema to record the applicable items below:
 
 * The central psychiatric-disorder concept, the patterns examined and any supported complementary concepts
 * Metapath patterns, path instances and document IDs read, with edge evidence type

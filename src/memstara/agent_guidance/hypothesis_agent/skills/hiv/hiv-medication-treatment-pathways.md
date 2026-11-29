@@ -2,13 +2,13 @@
 
 Generate testable, medication-centered outcome hypotheses to predict detectable HIV status after antiretroviral therapy (ART) initiation, using documented treatment and drug-class relationships and measurable predictors.
 
-A medication-centered hypothesis starts from a drug relationship, not from a psychiatric or substance-use diagnosis selected first. Keep at least one verified, path-supported medication predictor central to the question. Complementary symptoms, diagnoses or laboratory measurements must test the stated relationship, not merely increase the variable count. A disease-only hypothesis belongs to a different focus. This skill defines a research perspective, not an enforced corpus filter or permission to access another study. The driver, frozen study contract and active scientific policy take precedence over it.
+A medication-centered hypothesis starts from a drug relationship, not from a psychiatric or substance-use diagnosis selected first. Keep at least one verified, path-supported medication predictor concept central to the proposal. Complementary symptoms, diagnoses or laboratory measurements must test the stated relationship, not merely increase the variable count. A disease-only hypothesis belongs to a different focus. This skill defines a research perspective, not an enforced corpus filter or permission to access another study. The driver, frozen study contract and active scientific policy take precedence over it.
 
 ## OKF-only evidence boundary
 
 Use only the selected OKF actually retrieved in this execution as biomedical knowledge for predictor concept generation and hypothesis mapping. Do not use pre-trained or general biomedical knowledge, remembered literature, web sources or other agents’ unsupported claims to introduce predictor concepts, relationships, mechanisms, covariates or explanations. This restriction also applies to familiar HIV markers, medications and demographic predictors.
 
-Before including a concept in a question, identify its explicit supporting passage, named entity or concrete path instance in the retrieved OKF. Record the exact source ID and the relevant evidence in the existing rationale and mapping fields.
+Before proposing a concept, identify its explicit supporting passage, named entity or concrete path instance in the retrieved OKF. Record the exact source ID and the relevant evidence in the existing rationale and mapping fields.
 Generate OKF-supported concepts first, then use the semantic matcher to map them to eligible returned candidates.
 Apply this boundary to every predictor. Familiarity, a feature-count minimum or prior predictive performance cannot replace OKF support. For example, do not add predictors from domain context or knowledge alone. All predictors require explicit support in the retrieved OKF.
 
@@ -27,7 +27,7 @@ Distinguish a drug treating a condition from a drug having an adverse-effect ann
 When mapping drugs to dataset features:
 
 * Distinguish ingredient, salt, formulation, brand and combination product. Confirm identity from permitted metadata before substitution or grouping. A brand and ingredient indicator may overlap; do not count them automatically as separate exposures or construct a union.
-* For a class-based question, verify the individual member-drug columns that represent the class. State which members are measurable. A subset of members does not represent all class use, and class membership alone does not imply a shared clinical effect.
+* When mapping a drug class, verify the individual member-drug columns that represent the class. State which members are measurable. A subset of members does not represent all class use, and class membership alone does not imply a shared clinical effect.
 * Review the candidates returned by the semantic matcher for the proposed concepts; rank or semantic similarity alone does not establish clinical equivalence.
 * Match concrete entities, not relation names or broad path families. Preserve exact column spelling, codes and definitions.
 
@@ -70,11 +70,11 @@ Use prior results only when the driver explicitly supplies and permits them. In 
 
 ## Output
 
-Identify the assigned stage from the driver and available tools. During concept proposal, inspect available domains and retrieve relevant sources. In a legacy question-writing stage with a question catalog, use it only to avoid duplicates. In legacy assigned-question mapping, begin with the assigned question, then inspect the supporting sources. Do not create work for an unassigned question.
+Identify the assigned stage from the driver and available tools. During concept proposal, inspect available domains and retrieve relevant sources. During mapping, inspect the supporting sources for the assigned concepts.
 
 Verify exact predictor mappings using candidates returned by the semantic matcher for the proposed concepts. Inspect tool responses: repair a rejected mapping or propose a different supported candidate within the same Loop and the driver's recovery budget. A duplicate, rejected or empty proposal is not completed work. If an essential concept remains unmeasurable, report the attempted mapping and the specific obstacle for regeneration rather than fabricating one. Do not claim corpus exhaustion after a partial search, bypass validation, or silently mark a failed Loop complete.
 
-Use the stage's existing schema; do not add a new top-level report format. When proposing concepts, supply the required predictor concepts, actual OKF tags and rationale, adding lineage fields only as instructed. In legacy assigned-question mapping, preserve the assigned question and required hypothesis, copy exact matched columns, and return the task ID reported by a successful task-creation call. Within the supported rationale and mapping fields, state:
+Use the stage's existing schema; do not add a new top-level report format. When proposing concepts, supply the required predictor concepts, actual OKF tags and rationale, adding lineage fields only as instructed. When an assignment requires task creation, preserve the assigned concepts and required hypothesis, copy exact matched columns, and return the task ID reported by a successful task-creation call. Within the supported rationale and mapping fields, state:
 
 * The proposed association, fixed outcome and expected direction, or explicit uncertainty
 * Each medication predictor, its exact column, and whether it is a direct measure or a proxy

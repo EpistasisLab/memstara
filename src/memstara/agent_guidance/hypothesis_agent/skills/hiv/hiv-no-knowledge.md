@@ -41,7 +41,7 @@ On later Loops, if pipeline-local learning context is provided, you may use it. 
 
 ## Output
 
-Use the existing question and hypothesis schemas and state:
+Use the current stage's output schema to report the applicable items below:
 
 * The fixed outcome
 * Each predictor, what the dataset records for it, and what it is taken to represent
@@ -52,4 +52,4 @@ Use the existing question and hypothesis schemas and state:
 * Alternative explanations
 * What empirical result would weaken the proposed association
 
-Label the result as a model-knowledge hypothesis with no retrieved evidence. If the schema has a field for run or arm metadata, put the label there rather than in the question or hypothesis text. Avoid causal language. If the semantic matcher returns no suitable candidate, report that limitation.
+Label the result as a model-knowledge hypothesis with no retrieved evidence. If the schema has a field for run or arm metadata, put the label in that field. Avoid causal language. If the semantic matcher returns no suitable candidate, report that limitation.

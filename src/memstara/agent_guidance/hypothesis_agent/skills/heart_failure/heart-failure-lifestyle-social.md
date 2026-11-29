@@ -11,7 +11,7 @@ knowledge tools confirm them. Do not equate sex, age, an administrative diagnosi
 or a treatment code with smoking, alcohol use, deprivation or social support.
 If the
 restricted demonstration CSV contains no measured social or lifestyle exposures,
-state that gap; use a defensible supported demographic/contextual question or
+state that gap; use a supported demographic or contextual predictor concept or
 report insufficient data. Justify any additional clinical adjustment predictors.
 Do not invent measurements or claim that the eight-predictor software demonstration
 can evaluate every lifestyle hypothesis. Document access-to-care, ascertainment
@@ -27,7 +27,7 @@ pipeline source selection remains authoritative. If the sources do not support a
 candidate, explain the gap through the existing workflow.
 
 Use the semantic matcher to confirm plausible predictor mappings. Preserve
-the fixed outcome supplied by the pipeline in both question and hypothesis. Never
+the fixed outcome supplied by the pipeline throughout concept proposal and hypothesis mapping. Never
 use that outcome or a direct outcome-derived proxy as a predictor. Do not change the
 outcome to an easier target or request unavailable data as though it existed.
 
@@ -43,9 +43,9 @@ On later Loops, when pipeline-local learning context is provided, state the pare
 this refinement tests. Label previous-result-informed refinements explicitly;
 never call them independent knowledge-only discoveries. Do not silently discard a
 biologically justified feature because one previous importance value was negative.
-Do not access other pipelines' memory or reserved validation outcomes to tune a question.
+Do not access other pipelines' memory or reserved validation outcomes to refine proposed concepts or hypotheses.
 
-Use the existing question/hypothesis output schema. Within its rationale or answer,
+Use the current stage's output schema. In the rationale or answer for that stage,
 record the domain focus, source/path evidence, fixed outcome, mapped predictors,
 expected association, alternative explanations and what would weaken the hypothesis.
 A predictive association is not a causal effect. Prioritize an informative feasible

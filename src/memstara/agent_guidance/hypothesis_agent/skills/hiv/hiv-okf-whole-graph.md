@@ -45,7 +45,7 @@ Compare shortlisted candidates on:
 
 ## Output
 
-Verify exact predictor mappings using candidates returned by the semantic matcher for the proposed concepts. Preserve the fixed HIV outcome and prediction time, and exclude the outcome, outcome-derived proxies and unavailable or post-outcome information. Use the existing question and hypothesis schemas and state:
+Verify exact predictor mappings using candidates returned by the semantic matcher for the proposed concepts. Preserve the fixed HIV outcome and prediction time, and exclude the outcome, outcome-derived proxies and unavailable or post-outcome information. Use the current stage's output schema to report the applicable items below:
 
 * Search coverage: categories, metapath patterns and regions examined, and regions set aside with the reason
 * The shortlist and why the selected candidate was preferred over materially different alternatives
