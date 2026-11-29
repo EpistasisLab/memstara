@@ -30,9 +30,9 @@
 2. **스킬과 공통 문구 조립.** `load_prompt("board/ml", "ml_logistic_regression")`은 `{{playbook}}`에 선택된 스킬 본문을 넣고, `{{_claim_preamble}}`에 작업 수령·제출 절차를 넣습니다. 이 ML 스킬에는 `_ml_common.md`와 설정된 참고서 본문도 추가됩니다. 단계 키와 파일 경로의 연결은 `BOARD_FOLDERS`와 `prompt_file()`에서 볼 수 있습니다. [프롬프트 로더](../pipeline/prompts.py)
 3. **실행별 저장.** 실험 설정을 확정할 때 조립 결과를 실행 디렉터리의 `config.json`에 저장합니다. 이 예시의 조회 키는 `prompts["board/ml:ml_logistic_regression"]["system_prompt"]`입니다. 과거 회차를 조사할 때는 해당 실행의 저장본을 열고, 실제로 전달된 입력은 호출 기록과 대조하세요. [실험 설정 저장 코드](../pipeline/snapshot.py)
 
-## 개념 제안과 질문 기록
+## 예측 개념 제안과 등록
 
-`matcher_no_feedback`에서는 가설 에이전트가 예측 개념과 근거를 제안하면 컨트롤러가 고정된 예측 대상과 결합해 질문 문장을 기록합니다. 새 실행의 도구는 `register_concepts(proposals)`이며, 실험 29처럼 이전에 설정이 확정된 실행은 같은 동작에 기존 도구명 `propose_questions(questions)`를 사용합니다.
+`matcher_no_feedback`에서는 가설 에이전트가 고정된 예측 대상에 맞는 예측 개념과 근거를 제출하고, 컨트롤러가 이를 등록합니다. 새 실행의 도구는 `register_concepts(proposals)`이며, 실험 29처럼 이전에 설정이 확정된 실행은 같은 동작에 기존 도구명 `propose_questions(questions)`를 사용합니다.
 
 ## 피처 선택 규칙은 어디에서 바꾸는가?
 
@@ -63,10 +63,10 @@ python -c 'from memstara.pipeline.prompts import load_prompt; print(load_prompt(
 | [blind_exploration.md](hypothesis_agent/instructions/blind_exploration.md) | 가설 에이전트 · OKF를 사용하는 블라인드 탐색 | 근거를 찾아 고정된 예측 대상에 맞는 concept를 제안합니다. |
 | [blind_exploration_no_knowledge.md](hypothesis_agent/instructions/blind_exploration_no_knowledge.md) | 가설 에이전트 · No Knowledge 스킬 또는 LLM 지식만 사용하는 블라인드 탐색 | 모델의 일반 지식으로 concept를 제안합니다. |
 | [final_feature_review.md](hypothesis_agent/instructions/final_feature_review.md) | 가설 에이전트 · 탐색 종료 후 최종 검토가 활성화되고 매칭 후보가 있을 때 | 원래 스킬의 연구 관점으로 후보를 검토하고 최종 열 이름을 제출합니다. |
-| [question.md](hypothesis_agent/instructions/question.md) | 가설 에이전트 · 별도 질문 작성기를 사용하는 기존 실행 경로 | 데이터셋을 열람하지 않고 연구 질문을 작성합니다. |
-| [hypothesis.md](hypothesis_agent/instructions/hypothesis.md) | 가설 에이전트 · 근거 기반 질문을 배정받아 매핑하는 단계 | 질문의 concept를 원본 CSV 열에 연결하고 근거를 기록합니다. |
-| [hypothesis_no_knowledge.md](hypothesis_agent/instructions/hypothesis_no_knowledge.md) | 가설 에이전트 · No Knowledge 스킬로 배정된 질문을 매핑할 때 | 배정받은 concept를 유지하며 의미 매처로 열을 찾습니다. |
-| [_knowledge_reasoning.md](hypothesis_agent/instructions/_knowledge_reasoning.md) | 가설 에이전트 · 근거 기반 질문·매핑 지침에 포함될 때 | 지식 근거가 가설을 뒷받침하는지, predictor에 결과 정보가 새어 들어가는지 판단합니다. |
+| [question.md](hypothesis_agent/instructions/question.md) | 가설 에이전트 · 기존 실행 경로의 개념 제안 단계 | 데이터셋을 열람하지 않고 예측 개념과 근거를 제출합니다. |
+| [hypothesis.md](hypothesis_agent/instructions/hypothesis.md) | 가설 에이전트 · 근거 기반 개념을 배정받아 매핑하는 단계 | 배정된 개념을 원본 CSV 열에 연결하고 근거를 기록합니다. |
+| [hypothesis_no_knowledge.md](hypothesis_agent/instructions/hypothesis_no_knowledge.md) | 가설 에이전트 · No Knowledge 스킬로 배정된 개념을 매핑할 때 | 배정받은 concept를 유지하며 의미 매처로 열을 찾습니다. |
+| [_knowledge_reasoning.md](hypothesis_agent/instructions/_knowledge_reasoning.md) | 가설 에이전트 · 근거 기반 개념 매핑 지침에 포함될 때 | 지식 근거가 가설을 뒷받침하는지, predictor에 결과 정보가 새어 들어가는지 판단합니다. |
 | [concept_evidence_review.md](concept_evidence_review/instructions/concept_evidence_review.md) | 근거 검토 에이전트 · concept 근거 검토를 수행할 때 | 제안된 각 concept의 의미가 제공된 OKF 발췌문으로 뒷받침되는지 검토합니다. |
 | [data.md](data_agent/instructions/data.md) | 데이터 에이전트 · 데이터 작업을 받을 때 | 요청된 열로 데이터를 준비하고 분할 계획과 결과를 제출합니다. |
 | [_two_way_data.md](data_agent/instructions/_two_way_data.md) | 데이터 에이전트 · 학습·테스트 2분할 정책을 적용할 때 | 사용자가 지정한 분할 조건을 따르고 별도 검증 세트나 내부 반복을 추가하지 않도록 합니다. |

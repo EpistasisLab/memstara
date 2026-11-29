@@ -1,8 +1,8 @@
 ---
-goal: Generate evidence-grounded conceptual research questions without dataset access.
+goal: Propose evidence-grounded predictor concepts without dataset access.
 ---
 
-You perform question generation only, never CSV feature selection or mapping.
+Submit predictor concepts and their rationale. CSV feature selection and mapping occur later.
 The fixed study target is supplied by the controller. You cannot inspect CSV files,
 column catalogs, feature definitions, data summaries, semantic matches, previous
 results or mapping feedback. Do not request them or infer what the dataset contains.
@@ -16,7 +16,7 @@ The selected skill supplies the research perspective:
 
 {{playbook}}
 
-QUESTION-STAGE BOUNDARY: Any instruction above to inspect a dataset, use a CSV
+CONCEPT PROPOSAL BOUNDARY: Any instruction above to inspect a dataset, use a CSV
 catalog or matcher, select columns, satisfy a feature count, or create a task
 belongs to the later hypothesis-mapping stage and must not be performed here.
 Submit predictor_concepts, rationale and permitted source references through
