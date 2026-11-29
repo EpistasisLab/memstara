@@ -8,30 +8,11 @@ The tools below describe implemented roles, not calls that must occur in every e
 
 ## 1. Hypothesis Agent — 가설생성 에이전트
 
-### Input — What does it receive?
+### Predictor concepts and final selection in matcher runs
 
-This role has two separate stages:
+The hypothesis agent proposes predictor concepts and a rationale using the permitted knowledge. It submits concept proposals through `register_concepts` with a `proposals` array. Earlier frozen matcher runs, including Experiment 29, use the historical tool name `propose_questions` and the field `questions` for this same action. The controller constructs fixed-target question text and stores its `question_id`. No separate question writer is called in this mode.
 
-- **Question and concept generation:** the prediction target, study rules, selected hypothesis skill and permitted knowledge. Under the dataset-blind question policy, it does not receive the variable catalog, patient data or semantic-matcher results. An OKF-based agent derives concepts from retrieved OKF evidence; a No Knowledge agent uses its own pretrained knowledge without retrieving external knowledge.
-- **Feature mapping:** the saved question and concepts, mapping rules and permitted evidence. This stage can use the semantic matcher and permitted catalog tools to find actual variables corresponding to the concepts.
-
-For example, the agent may first propose “baseline CD4 count.” Mapping subsequently checks which available measurement represents that concept. A similar variable name alone does not establish that its measurement timing matches the concept.
-
-### Tool calls — Who calls the semantic matcher, and when?
-
-- In question generation, permitted OKF tools such as `okf_search` and `okf_read` retrieve evidence, and `propose_questions` submits the conceptual question. The isolated dataset-blind question stage cannot call the matcher.
-- In feature mapping, the **Hypothesis Agent requests** `match_concepts` or `match_concept` inside its ReAct execution. The execution framework dispatches the request to the semantic-matcher service.
-- The matcher returns candidate variables to the **Hypothesis Agent**, which reviews and selects them. Candidates do not go directly from the matcher to the Data Agent.
-- Mapping tools also include `describe_dataset`, `claim_question` and `create_task`. Where enabled, `lookup_predictor_catalog` supplies catalog information and `review_candidate` reviews a proposed selection.
-- `create_task` submits the selected original column names and mapping rationales. Rejection may lead to correction and resubmission, subject to execution limits and run policy.
-
-A ReAct iteration is an execution turn, not a fixed unit of one concept. One matcher request can contain several concepts; other turns may retrieve evidence, review candidates or submit a result. Iteration count therefore does not equal concept count or predictor count.
-
-### Output — What reaches the Data Agent?
-
-Question generation produces a saved conceptual question. Feature mapping produces an accepted task containing the selected original predictor columns, outcome and mapping rationales, with associated review records.
-
-The Data Agent receives that saved task. Acceptance does not necessarily resolve every scientific concern: a policy may retain review findings while permitting execution to continue. A final text answer alone does not prove that a valid task was saved.
+The agent requests matching through `submit_to_matcher`. The controller runs the matcher and pools distinct candidate columns. After exploration the hypothesis agent reviews the candidates under its original skill and submits original column names with `submit_final_features`. The controller creates a Data task when a selection is accepted and nonempty. A separate question writer and assigned-question mapping belong to the legacy workflow. One model turn can register multiple concepts or perform another action, such as retrieving evidence.
 
 ## 2. Data Agent — 데이터 에이전트
 
@@ -112,10 +93,10 @@ A saved explanation connecting the hypothesis, selected predictors, model result
 ## Implementation references
 
 - [Stage inputs, outputs and tool inventory](../src/memstara/pipeline/stage_contracts.py)
-- [Question-generation instructions](../src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/question.md)
-- [Data Agent instructions](../src/memstara/agent_guidance/common_instructions/board/data_agent/data.md)
-- [ML Agent instructions](../src/memstara/agent_guidance/common_instructions/board/ml_agent/ml.md)
-- [Interpretation Agent instructions](../src/memstara/agent_guidance/common_instructions/board/interpreter_agent/interpreter.md)
-- [Explanation Agent instructions](../src/memstara/agent_guidance/common_instructions/board/explanation_agent/report.md)
+- [Question-generation instructions](../src/memstara/agent_guidance/hypothesis_agent/instructions/question.md)
+- [Data Agent instructions](../src/memstara/agent_guidance/data_agent/instructions/data.md)
+- [ML Agent instructions](../src/memstara/agent_guidance/ml_agent/instructions/ml.md)
+- [Interpretation Agent instructions](../src/memstara/agent_guidance/interpreter_agent/instructions/interpreter.md)
+- [Explanation Agent instructions](../src/memstara/agent_guidance/explanation_agent/instructions/report.md)
 - [Backend attribution calculations](../src/memstara/specialist_xai.py)
 - [Exploration round controller](../src/memstara/pipeline/exploration.py)

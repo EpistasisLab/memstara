@@ -56,7 +56,7 @@ export const INTERFACE_HELP:Record<string,string>={
   'Replicate to inspect':'Choose a recorded replicate within this pipeline execution. All Usage tabs follow this selection. All replicates includes execution-wide records; switching does not start or stop the pipeline.',
   'Previous replicate':'Inspect the preceding recorded replicate in this execution. All Usage tabs switch together.',
   'Next replicate':'Inspect the next recorded replicate in this execution. New replicates are added automatically while the pipeline runs.',
-  'Replicate':'One complete repeat of a configured Pipeline, from question generation through reporting. A blocked replicate is counted separately from a completed replicate. Task retries and hyperparameter candidates are separate counts; a dash means the replicate number was not recorded or cannot be verified.',
+  'Replicate':'One complete repeat of a configured Pipeline, from hypothesis exploration through reporting. A blocked replicate is counted separately from a completed replicate. Task retries and hyperparameter candidates are separate counts; a dash means the replicate number was not recorded or cannot be verified.',
   'Stage-based progress':'Progress through analysis stages in the current replicate. It is not a time estimate, a model-quality score or completion of the entire continuous exploration.',
   'Question field':'Explore recorded questions in an interactive spatial view. Position, size, dust and orbit paths do not rank hypotheses or imply scientific relationships.',
   'Question list':'Switch to a readable list of the loaded questions. Selecting a question opens its linked evidence.',

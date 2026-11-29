@@ -165,8 +165,8 @@ bytes instead of silently substituting the donor dataset. Existing saved researc
 versions and run snapshots retain their original provenance; register a new version
 with the internal paths to use them for a new study.
 
-Specialist skills default to `src/memstara/agent_guidance/agent_skills/interpreter_agent/` and `src/memstara/agent_guidance/agent_skills/explanation_agent/` and ML
-reference documents to `src/memstara/agent_guidance/reference_knowledge/ml_agent/`. No sibling skill
+Specialist skills default to `src/memstara/agent_guidance/interpreter_agent/skills/` and `src/memstara/agent_guidance/explanation_agent/skills/` and ML
+reference documents to `src/memstara/agent_guidance/ml_agent/references/`. No sibling skill
 folder is automatically selected. Explicit environment overrides remain supported.
 Changing `.env` affects newly started processes; an already running control service
 or worker retains its loaded settings. Restart it between executions to adopt new

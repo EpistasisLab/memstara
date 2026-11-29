@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {floorCallDestination, floorCallCategory} from '../src/lib/floorCallDestination.ts';
 test('question and multi-table calls never pretend to touch just the task board',()=>{
- for(const tool of ['read_question_catalog','propose_questions','claim_question','submit_result','recover_interpretation']) assert.equal(floorCallDestination(tool,'board'),'database');
+ for(const tool of ['read_question_catalog','propose_questions','register_concepts','claim_question','submit_result','recover_interpretation']) assert.equal(floorCallDestination(tool,'board'),'database');
 });
 test('specific known operations retain their table targets',()=>{
  assert.equal(floorCallDestination('read_results','results'),'results');

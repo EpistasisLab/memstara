@@ -48,7 +48,7 @@ def test_default_is_internal_even_when_sibling_exists(standalone, monkeypatch):
     local.mkdir()
     (local / 'SHAP-Interpretation.md').write_text('# External content must not win')
     monkeypatch.setattr(paths, 'WORKSPACE_ROOT', standalone)
-    assert catalog.specialist_dir('shared-shap') == PACKAGE_ROOT / 'agent_guidance/agent_skills/interpreter_agent'
+    assert catalog.specialist_dir('shared-shap') == PACKAGE_ROOT / 'agent_guidance/interpreter_agent/skills'
     assert {item['id'] for item in catalog.specialist_skills()} == {
         'shared-shap', 'shared-lime', 'shared-hiv', 'shared-addiction',
         'shared-heart-failure-cardiovascular', 'shared-heart-failure-comorbidity',
@@ -78,6 +78,6 @@ def test_release_content_and_publication_gates(tmp_path):
             shutil.copytree(ROOT / path, tmp_path / path)
     assert module.check(tmp_path) == []
     assert module.check(tmp_path, publication=True)
-    skill = tmp_path / 'src/memstara/agent_guidance/agent_skills/interpreter_agent/SHAP-Interpretation.md'
+    skill = tmp_path / 'src/memstara/agent_guidance/interpreter_agent/skills/SHAP-Interpretation.md'
     skill.write_text('modified')
     assert any('hash mismatch' in e for e in module.check(tmp_path))

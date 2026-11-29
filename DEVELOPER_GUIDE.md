@@ -153,7 +153,7 @@ rewrites an existing execution's frozen snapshot.
 implementations remain in the runtime for native/compatibility paths, but their
 presence in a validator or `.env.example` does not make them web UI options.
 
-Question writing shares the hypothesis worker's instructions and tools, but its
+Matcher exploration uses the hypothesis model profile for concept proposals. The controller formats fixed-target question text. In the separate legacy question-writing workflow, the writer shares the hypothesis worker's instructions and tools, but its
 run receives the frozen question profile before calling Motoro. The complete
 per-call model override is saved in the Motoro run. New runs do not replace
 explicit temperature/output settings with the old trial/report defaults.
@@ -489,9 +489,9 @@ indices and seeds are saved for the selected model's partition.
 
 These are the two built-in selectable Data skills. Exact feature extraction,
 target preservation, missing-column reporting and the saved handoff to ML are
-common instructions in `src/memstara/agent_guidance/common_instructions/board/data_agent/data.md`, independent of the allocation
+common instructions in `src/memstara/agent_guidance/data_agent/instructions/data.md`, independent of the allocation
 skill. `data_exact_features` is retired from new skill menus; its unchanged text
-is kept under `src/memstara/agent_guidance/agent_skills/legacy/` solely for loading old configurations and
+is kept under `src/memstara/agent_guidance/legacy/` solely for loading old configurations and
 reproducing historical prompts. Selecting research inputs preserves the selected
 Data strategy, or defaults to `data_training_heavy` when none is selected or the
 retired extraction choice was inherited. Existing saved runs are not migrated.
@@ -503,8 +503,8 @@ model is trained and saved for SHAP/LIME. Selecting either skill enables this po
 even outside All Combinations.
 
 Training safety, evaluation and structured-result reporting are common instructions
-in `src/memstara/agent_guidance/common_instructions/board/ml_agent/_ml_common.md`. Clinical presentation belongs downstream. The
-six former ML playbooks remain under `src/memstara/agent_guidance/agent_skills/legacy/` for saved configurations
+in `src/memstara/agent_guidance/ml_agent/instructions/_ml_common.md`. Clinical presentation belongs downstream. The
+six former ML playbooks remain under `src/memstara/agent_guidance/legacy/` for saved configurations
 and are not offered in new menus. New creation drafts translate old choices into
 LR or XGBoost; historical run settings and frozen prompts are not rewritten. The LLM does not have unrestricted control over compute:
 server-owned parameter ranges, data splits, fit budgets, CPU/thread and memory limits
@@ -1233,38 +1233,38 @@ existing run configurations are not rewritten.
 
 ## Agent instructions and skill locations
 
-All bundled agent instructions and skills live in [agent_guidance](src/memstara/agent_guidance/). Find Board procedures under [common_instructions/board](src/memstara/agent_guidance/common_instructions/board/) and the agent role under [agent_skills](src/memstara/agent_guidance/agent_skills/).
+Start with the [agent guidance directory](src/memstara/agent_guidance/README.md). Each role has an `instructions/` directory and, when applicable, `skills/` and `references/`.
 
 ### Finding the instructions for a model call
 
-The app runs Board experiments. Under `common_instructions/board/`, each directory identifies the role that owns a procedure. One agent can make several kinds of calls. During Experiment 24 the hypothesis agent used [blind exploration](src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/blind_exploration.md) to propose concepts, then [final feature review](src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/final_feature_review.md) to select predictors. The independent evidence reviewer used [concept evidence review](src/memstara/agent_guidance/common_instructions/board/concept_evidence_review/concept_evidence_review.md).
+The app runs Board experiments. Each role owns the procedures in its `instructions/` directory. One agent can make several kinds of calls. During Experiment 24 the hypothesis agent used [blind exploration](src/memstara/agent_guidance/hypothesis_agent/instructions/blind_exploration.md) to propose concepts, then [final feature review](src/memstara/agent_guidance/hypothesis_agent/instructions/final_feature_review.md) to select predictors. The independent evidence reviewer used [concept evidence review](src/memstara/agent_guidance/concept_evidence_review/instructions/concept_evidence_review.md).
 
-Underscored files supply parts of a prompt. For example, Data, ML and Interpreter all include [the same task-claim procedure](src/memstara/agent_guidance/common_instructions/board/shared/_claim_preamble.md). Data-specific split rules live beside the Data instructions.
+Underscored files supply parts of a prompt. For example, Data, ML and Interpreter all include [the same task-claim procedure](src/memstara/agent_guidance/shared/_claim_preamble.md). Data-specific split rules live beside the Data instructions.
 
-New dataset experiments propose concepts directly and omit the separate question-writing stage. OKF-backed runs use retrieved evidence and LLM-only runs use pretrained knowledge with retrieval disabled. The matcher scores concepts against the dataset in both modes. Historical dataset experiments using the legacy question writer retain [its instructions](src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/question.md). Concept evidence review checks each proposed concept against its recorded evidence.
+New dataset experiments propose concepts directly and omit the separate question-writing stage. OKF-backed runs use retrieved evidence and LLM-only runs use pretrained knowledge with retrieval disabled. The matcher scores concepts against the dataset in both modes. Historical dataset experiments using the legacy question writer retain [its instructions](src/memstara/agent_guidance/hypothesis_agent/instructions/question.md). Concept evidence review checks each proposed concept against its recorded evidence.
 
-Saved run keys remain stable across file moves. For example, `board/report` resolves to `board/explanation_agent/report.md`. The [prompt loader](src/memstara/pipeline/prompts.py) maps the key and selected skill to the appropriate file when building a new prompt. On recovery, it reads the saved prompt when the run contains one.
+Saved run keys remain stable across file moves. For example, `board/report` resolves to `explanation_agent/instructions/report.md`. The [prompt loader](src/memstara/pipeline/prompts.py) maps the key and selected skill to the appropriate file when building a new prompt. On recovery, it reads the saved prompt when the run contains one.
 
 | Agent | Skill sources |
 |---|---|
-| Hypothesis | [Current HIV choices](src/memstara/agent_guidance/agent_skills/hypothesis_agent/hiv/), [heart failure](src/memstara/agent_guidance/agent_skills/hypothesis_agent/heart_failure/), and other skills in the role's `not_used/` folders |
-| Data | [Data allocation](src/memstara/agent_guidance/agent_skills/data_agent/) |
-| ML | [Model training](src/memstara/agent_guidance/agent_skills/ml_agent/) |
-| Interpreter | [SHAP and LIME](src/memstara/agent_guidance/agent_skills/interpreter_agent/) |
-| Explanation | [HIV and addiction specialists](src/memstara/agent_guidance/agent_skills/explanation_agent/hiv/) and [heart failure specialists](src/memstara/agent_guidance/agent_skills/explanation_agent/heart_failure/) |
+| Hypothesis | [Current HIV choices](src/memstara/agent_guidance/hypothesis_agent/skills/hiv/), [heart failure](src/memstara/agent_guidance/hypothesis_agent/skills/heart_failure/), and other skills in the role's `not_used/` folders |
+| Data | [Data allocation](src/memstara/agent_guidance/data_agent/skills/) |
+| ML | [Model training](src/memstara/agent_guidance/ml_agent/skills/) |
+| Interpreter | [SHAP and LIME](src/memstara/agent_guidance/interpreter_agent/skills/) |
+| Explanation | [HIV and addiction specialists](src/memstara/agent_guidance/explanation_agent/skills/hiv/) and [heart failure specialists](src/memstara/agent_guidance/explanation_agent/skills/heart_failure/) |
 
 The `not_used/` folders group alternatives outside the current HIV selection. The catalog determines availability for each experiment. Historical IDs can still resolve these files. Saved run configurations record the selected IDs in `books` and assembled prompts in `prompts`.
 
 ## Portable contributed documents
 
 Current specialist documents are preserved byte-for-byte under
-`src/memstara/agent_guidance/agent_skills/interpreter_agent/` and `src/memstara/agent_guidance/agent_skills/explanation_agent/`. The loader uses an explicit
+`src/memstara/agent_guidance/interpreter_agent/skills/` and `src/memstara/agent_guidance/explanation_agent/skills/`. The loader uses an explicit
 `MEMSTARA_SPECIALIST_SKILLS_DIR`, otherwise the packaged directory. Sibling
 folders are never discovered automatically. Missing files in an explicitly
 selected directory are not filled from another source. Archived
 files and symlinks outside the selected root remain rejected.
 
-The ML reference is in `src/memstara/agent_guidance/reference_knowledge/ml_agent/`. The historical results skill is in `src/memstara/agent_guidance/agent_skills/legacy/`. Explicit document paths and
+The ML reference is in `src/memstara/agent_guidance/ml_agent/references/`. The historical results skill is in `src/memstara/agent_guidance/legacy/`. Explicit document paths and
 `MEMSTARA_SHARED_SKILLS_DIR` take precedence over packaged defaults. The ML
 reference is additive background, not a selectable ML skill; the legacy results
 skill remains hidden/disabled for new experiments. Adding the packaged reference

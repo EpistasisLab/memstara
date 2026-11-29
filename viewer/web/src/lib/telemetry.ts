@@ -6,7 +6,7 @@ export function agentDisplayName(name: string): string {
   return displayText(name.replace(/[-· ]*board_\d{8}T\d{6}(?:_\d+)?$/, '').trim());
 }
 export const TOOL_ACTIONS: Record<string, string> = {
-  propose_questions: 'Propose research questions', read_question_catalog: 'Check existing questions',
+  register_concepts: 'Register predictor concepts', propose_questions: 'Submit a proposal (historical tool)', read_question_catalog: 'Check existing questions',
   claim_question: 'Select a question to investigate', create_task: 'Create an analysis task',
   describe_dataset: 'Inspect available data columns', match_concept: 'Map a clinical concept to data',
   match_concepts: 'Map clinical concepts to data', okf_list_domains: 'List knowledge topics',

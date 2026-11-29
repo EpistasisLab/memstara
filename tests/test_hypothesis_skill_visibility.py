@@ -33,7 +33,7 @@ def test_excluded_hiv_files_are_hidden_but_historically_resolvable(tmp_path, mon
 def test_disabled_skills_preserve_files_and_historical_loading(name, monkeypatch):
     monkeypatch.delenv('MEMSTARA_RUN_CONFIG', raising=False)
     domain = "not_used" if name == "hypothesis_research" else "hiv/not_used"
-    path = prompts.PLAYBOOKS_DIR / "hypothesis_agent" / domain / (name + '.md')
+    path = prompts.AGENT_GUIDANCE_DIR / "hypothesis_agent/skills" / domain / (name + '.md')
     before = path.read_bytes()
     assert catalog.resolve(name)['stage'] == 'hypothesis'
     assert prompts.load_prompt('board/hypothesis', name)['system_prompt']
@@ -61,8 +61,8 @@ def test_hiv_menu_hides_v3_and_keeps_existing_approved_skills(tmp_path, monkeypa
                 'hiv-no-knowledge', 'hiv-medication-treatment-pathways']
     offered = corpus_skills.menu_bindings()['profiles']['hiv']['hypothesis']
     assert offered == expected
-    hiv_folder = prompts.PLAYBOOKS_DIR / "hypothesis_agent/hiv"
-    assert {path.stem for path in hiv_folder.glob("*.md")} == set(offered)
+    hiv_folder = prompts.AGENT_GUIDANCE_DIR / "hypothesis_agent/skills/hiv"
+    assert {path.stem for path in hiv_folder.glob("*.md") if not path.name.endswith("_KR.md")} == set(offered)
     visible = {item['id']: item for item in catalog.catalog()}
     for name in offered:
         assert visible[name]['stage'] == 'hypothesis'
@@ -91,7 +91,7 @@ def test_v3_is_separate_and_does_not_replace_frozen_v2(monkeypatch):
 
 
 def test_registered_medication_skill_uses_canonical_file():
-    registered = prompts.PLAYBOOKS_DIR / "hypothesis_agent/hiv/hiv-medication-treatment-pathways.md"
+    registered = prompts.AGENT_GUIDANCE_DIR / "hypothesis_agent/skills/hiv/hiv-medication-treatment-pathways.md"
     item = catalog.resolve('hiv-medication-treatment-pathways')
     assert item['content'] == prompts._body(registered.read_text())
     assert item['title'] == 'HIV: Medication and Treatment Pathways'
@@ -103,7 +103,7 @@ def test_retired_hiv_choices_preserve_history_but_reject_new_designs(name, tmp_p
     from memstara import corpus_skills
     from memstara.control.workspace import PipelineWorkspace
     monkeypatch.setenv('MEMSTARA_USER_SKILLS_DIR', str(tmp_path))
-    original = (prompts.PLAYBOOKS_DIR / "hypothesis_agent/hiv/not_used" / (name + '.md')).read_bytes()
+    original = (prompts.AGENT_GUIDANCE_DIR / "hypothesis_agent/skills/hiv/not_used" / (name + '.md')).read_bytes()
     assert name not in prompts.playbook_names()
     assert name not in {item['id'] for item in catalog.catalog()}
     assert catalog.resolve(name)['content']
@@ -128,4 +128,4 @@ def test_retired_hiv_choices_preserve_history_but_reject_new_designs(name, tmp_p
     monkeypatch.setenv('MEMSTARA_SKILL_ALIASES_PATH', str(alias))
     with pytest.raises(ValueError, match='unavailable for new designs'):
         catalog.validate_new_design({'playbook_hypothesis': 'old-hybrid'})
-    assert (prompts.PLAYBOOKS_DIR / "hypothesis_agent/hiv/not_used" / (name + '.md')).read_bytes() == original
+    assert (prompts.AGENT_GUIDANCE_DIR / "hypothesis_agent/skills/hiv/not_used" / (name + '.md')).read_bytes() == original

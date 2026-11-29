@@ -120,9 +120,14 @@ LIST_DOMAINS = tool("okf_list_domains", "List available OKF domains.", {})
 BROWSE_ARGUMENTS = {"domain": TEXT, "offset": {"type": "integer"}, "text_offset": {"type": "integer"}}
 
 
-def proposal_tool(schema, instructions):
-    return tool("propose_questions", instructions,
-                {"questions": {"type": "array", "items": schema, "minItems": 1}}, ["questions"])
+def proposal_contract(plan):
+    if plan.get("hypothesis_policy", {}).get("concept_registration_tool") == "register_concepts":
+        return "register_concepts", "proposals"
+    return "propose_questions", "questions"
+
+
+def proposal_tool(schema, instructions, name="register_concepts", field="proposals"):
+    return tool(name, instructions, {field: {"type": "array", "items": schema, "minItems": 1}}, [field])
 
 
 PROPOSE = proposal_tool(PROPOSAL, "Register one or more source-grounded concept proposals.")
@@ -172,10 +177,33 @@ GENERAL_KNOWLEDGE_PROPOSAL = {
     "additionalProperties": False,
 }
 GENERAL_KNOWLEDGE_TOOLS = [
-    tool("propose_questions", "Register concepts with a general-knowledge rationale.",
-         {"questions": {"type": "array", "items": GENERAL_KNOWLEDGE_PROPOSAL, "minItems": 1}}, ["questions"]),
+    proposal_tool(GENERAL_KNOWLEDGE_PROPOSAL, "Register concepts with a general-knowledge rationale."),
     SUBMIT,
 ]
+
+
+def exploration_tools(plan):
+    policy = plan.get("hypothesis_policy", {})
+    if plan.get("no_knowledge_condition"):
+        tools = GENERAL_KNOWLEDGE_TOOLS
+    elif policy.get("concept_path_citations"):
+        tools = PATH_CITATION_TOOLS
+    elif policy.get("okf_topic_search"):
+        tools = SEARCHABLE_OKF_TOOLS
+    else:
+        tools = TOOLS
+    name, field = proposal_contract(plan)
+    if name == "register_concepts":
+        return tools
+    # Frozen prompts and pending calls from earlier runs use the original schema.
+    restored = []
+    for entry in tools:
+        fn = entry["function"]
+        if fn["name"] == "register_concepts":
+            schema = fn["parameters"]["properties"]["proposals"]["items"]
+            entry = proposal_tool(schema, fn["description"], name, field)
+        restored.append(entry)
+    return restored
 
 
 REJECTED_TOOL_ARGUMENTS = "Tool arguments were rejected. Correct them and try again."
@@ -194,19 +222,13 @@ async def model_turn(plan, messages, *, tools=None):
         if tools is not None:
             check_input_size(config.model, history, tools)
         else:
-            if plan.get("no_knowledge_condition"):
-                tools = GENERAL_KNOWLEDGE_TOOLS
-            elif plan.get("hypothesis_policy", {}).get("concept_path_citations"):
-                tools = PATH_CITATION_TOOLS
-            elif plan.get("hypothesis_policy", {}).get("okf_topic_search"):
-                tools = SEARCHABLE_OKF_TOOLS
-            else:
-                tools = TOOLS
+            tools = exploration_tools(plan)
         result = await SingleAttemptLLMService().complete_with_tools(config, history, tools, max_retries=0)
     if result.record.failure_reason:
         correction = "Reissue the tool call using all required arguments in its schema."
-        if "propose_questions" in result.record.failure_reason:
-            correction = "Reissue propose_questions with a nonempty questions array and all required proposal fields."
+        name, field = proposal_contract(plan)
+        if name in result.record.failure_reason:
+            correction = f"Reissue {name} with a nonempty {field} array and all required proposal fields."
         return {
             "correction": correction,
             "role": "assistant",
@@ -242,8 +264,9 @@ async def dispatch(conn, run, plan, wave, name, args, read_okf):
         except Exception as exc:
             # The surrounding transaction retains this pending tool call for resume.
             raise ExplorationInterrupted("okf", f"{name} failed ({type(exc).__name__})") from exc
-    if name == "propose_questions":
-        return await register_proposals(conn, plan, wave, str(run["registration_writer"]), args["questions"])
+    registration, field = proposal_contract(plan)
+    if name == registration:
+        return await register_proposals(conn, plan, wave, str(run["registration_writer"]), args[field])
     if name == "submit_to_matcher":
         ids = args["concept_ids"]
         if not ids or any(type(i) is not int for i in ids):
@@ -336,7 +359,7 @@ async def process_model_turn(conn, eid, state, turns, plan, ask):
     return turns
 
 
-async def completion_reason(conn, eid, state, turns):
+async def completion_reason(conn, eid, state, turns, plan):
     """Require a registered concept or an explicit, recorded abstention."""
     if await conn.fetchval(
         "SELECT EXISTS(SELECT FROM memstara_hypothesis_concepts WHERE exploration_id=$1)", eid
@@ -354,11 +377,12 @@ async def completion_reason(conn, eid, state, turns):
     retries = state.get("completion_retries", 0)
     if retries >= 2:
         return "ended_without_proposal"
+    name, field = proposal_contract(plan)
     messages.append({
         "role": "user",
         "content": (
-            "No proposal was registered. Use propose_questions with a nonempty questions array "
-            "grounded in the sources. If the available evidence cannot support a proposal, reply "
+            f"No proposal was registered. Use {name} with a nonempty {field} array "
+            "using the permitted knowledge for this run. If it cannot support a proposal, reply "
             "INSUFFICIENT_EVIDENCE: followed by what you examined and why it cannot support one."
         ),
     })
@@ -455,7 +479,7 @@ async def explore(
                 state.setdefault("interrupted_turns", []).append(state.pop("awaiting_turn"))
                 await save_state(conn, eid, state)
             if state.get("finished") or turns >= 15:
-                reason = await completion_reason(conn, eid, state, turns)
+                reason = await completion_reason(conn, eid, state, turns, plan)
                 if reason is None:
                     continue
                 await conn.execute(

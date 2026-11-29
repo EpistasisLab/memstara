@@ -4,7 +4,7 @@ export type StageProfiles = Partial<Record<'question' | 'hypothesis' | 'data' | 
 export type ModelConfiguration = {provider?: string; model?: string; stage_models?: StageProfiles};
 
 const agentKeys = ['question', 'hypothesis', 'data', 'ml', 'interpretation', 'explanation'] as const;
-const roles = ['Question generation', 'Hypothesis', 'Data', 'ML', 'Interpretation', 'Explanation'];
+const roles = ['Separate question writer (legacy)', 'Hypothesis', 'Data', 'ML', 'Interpretation', 'Explanation'];
 export function stageModelRows(configuration?: ModelConfiguration) {
   const profiles = configuration?.stage_models;
   return roles.map((stage, index) => {

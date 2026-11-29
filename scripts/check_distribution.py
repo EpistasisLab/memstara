@@ -37,16 +37,17 @@ def main():
         ):
             assert packaged in names, f"Missing third-party notice: {packaged}"
             assert archive.read(packaged) == (ROOT / source).read_bytes(), packaged
-        for directory in ("common_instructions", "agent_skills"):
-            for path in (ROOT / "src/memstara/agent_guidance" / directory).rglob("*.md"):
-                # Local ignored notes are not required package resources.
-                tracked = subprocess.run(
-                    ["git", "ls-files", "--error-unmatch", str(path)], cwd=ROOT, capture_output=True
-                )
-                if tracked.returncode == 0:
-                    name = path.relative_to(ROOT / "src").as_posix()
-                    assert name in names, name
-                    assert archive.read(name) == path.read_bytes(), name
+        guidance_files = subprocess.check_output(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "src/memstara/agent_guidance"],
+            cwd=ROOT,
+        ).decode().split("\0")
+        for relative in guidance_files:
+            path = ROOT / relative
+            if path.suffix != ".md" or not path.is_file():
+                continue
+            name = path.relative_to(ROOT / "src").as_posix()
+            assert name in names, name
+            assert archive.read(name) == path.read_bytes(), name
         # The current specialist bundle is required even without sibling folders.
         bundle = ROOT / "src/memstara/resources/contributed"
         manifest = json.loads((bundle / "manifest.json").read_text())

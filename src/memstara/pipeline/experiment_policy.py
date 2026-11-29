@@ -33,6 +33,7 @@ def freeze(state, args: Any, previous=None):
         if state.get("comparison_policy", {}).get("baseline_columns"):
             raise ValueError("matcher_no_feedback uses matched predictors only; fixed baseline additions are incompatible")
         state["hypothesis_policy"]["mode"] = args.hypothesis_mode
+        state["hypothesis_policy"]["concept_registration_tool"] = "register_concepts"
         state["hypothesis_policy"]["no_knowledge_matching"] = "blind_v1"
         if state.get("knowledge_mode") == "llm_only":
             state["hypothesis_policy"]["llm_only_exploration"] = True

@@ -8,9 +8,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = {
-    'agent_guidance/agent_skills/interpreter_agent/SHAP-Interpretation.md', 'agent_guidance/agent_skills/interpreter_agent/LIME-Interpretation.md',
-    'agent_guidance/agent_skills/explanation_agent/hiv/Addiction-Expert-Explanation.md', 'agent_guidance/agent_skills/explanation_agent/hiv/HIV-Expert-Explanation.md',
-    'agent_guidance/reference_knowledge/ml_agent/ML Knowledge (1).md', 'agent_guidance/agent_skills/legacy/ML Skill (1).md',
+    'agent_guidance/interpreter_agent/skills/SHAP-Interpretation.md', 'agent_guidance/interpreter_agent/skills/LIME-Interpretation.md',
+    'agent_guidance/explanation_agent/skills/hiv/Addiction-Expert-Explanation.md', 'agent_guidance/explanation_agent/skills/hiv/HIV-Expert-Explanation.md',
+    'agent_guidance/ml_agent/references/scikit_learn.md', 'agent_guidance/legacy/ML Skill (1).md',
 }
 DECISIONS = {
     'toy_dataset_and_knowledge_source', 'project_license',

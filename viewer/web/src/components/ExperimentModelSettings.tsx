@@ -11,7 +11,7 @@ type Capabilities = {supports_temperature: boolean | null; supports_effort: bool
 type ModelOption = {id?: string; model: string; label: string; capabilities: Capabilities};
 type ModelCatalog = {source: string; version: string; providers: {id: Provider; label: string; custom_model_name: boolean; can_list_models: boolean; models: ModelOption[]}[]; controls: {temperature: {default: number | null; minimum: number; maximum: number}; max_tokens: {default: number; exclusiveMinimum: number; maximum: number}}};
 type ConfiguredProfile = {role: string; roles: string[]; provider: Provider; model: string; api_base: string; region: string; auth_type: string; settings: Partial<GenerationSettings>; capabilities: Capabilities; credentials_available: boolean};
-const roleLabels: Record<string, string> = {question: 'Question generation', hypothesis: 'Hypothesis', data: 'Data', ml: 'ML', interpretation: 'Interpretation', explanation: 'Explanation'};
+const roleLabels: Record<string, string> = {question: 'Separate question writer (legacy)', hypothesis: 'Hypothesis', data: 'Data', ml: 'ML', interpretation: 'Interpretation', explanation: 'Explanation'};
 const profileRoles = (profile: ConfiguredProfile) => profile.roles.length === 6 ? 'All agents' : profile.roles.map(role => roleLabels[role] || role).join(', ');
 type GenerationSettings = {temperature?: number; effort?: string; max_tokens: number};
 const emptyForm = {provider: 'azure_foundry' as Provider, model: '', api_key: '', api_base: '', region: '', auth_type: 'api_key', access_key_id: '', secret_access_key: '', session_token: ''};

@@ -26,8 +26,8 @@ def test_legacy_data_configuration_still_resolves_without_entering_menu(monkeypa
     monkeypatch.delenv('MEMSTARA_RUN_CONFIG', raising=False)
     assert resolve('data_exact_features')['stage'] == 'data'
     validate_selection({'playbook_data': 'data_exact_features'})
-    from memstara.paths import PLAYBOOKS_DIR
-    before = (PLAYBOOKS_DIR / 'legacy/data_exact_features.md').read_text()
+    from memstara.paths import AGENT_GUIDANCE_DIR
+    before = (AGENT_GUIDANCE_DIR / 'legacy/data_exact_features.md').read_text()
     assert hashlib.sha256(before.encode()).hexdigest() == (
         'c095690ff37a912135b4c74510fb3ebcd96d9e525de47c35e1d782d690daf805')
     assert before.strip() in load_prompt('board/data', 'data_exact_features')['system_prompt']

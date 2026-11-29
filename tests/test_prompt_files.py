@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import pytest
 
-from memstara.paths import PROMPTS_DIR
+from memstara.paths import AGENT_GUIDANCE_DIR
 from memstara.pipeline.prompts import load_prompt, playbook_names, project_playbooks, prompt_file
 
 AGENTS = [
@@ -35,7 +35,8 @@ NOT_A_PROMPT = ["CLAUDE"]
 
 
 def prompt_files() -> list:
-    return sorted(PROMPTS_DIR.rglob("*.md"))
+    files = [*AGENT_GUIDANCE_DIR.glob("*/instructions/**/*.md"), *AGENT_GUIDANCE_DIR.glob("shared/**/*.md")]
+    return sorted(path for path in files if not path.name.endswith("_KR.md"))
 
 
 @pytest.mark.parametrize("name", AGENTS)
@@ -51,13 +52,13 @@ def test_every_agent_has_a_loadable_prompt(name):
 
 
 @pytest.mark.parametrize(("name", "skill", "relative_path"), [
-    ("board/blind_exploration", "addiction-psychiatric", "hypothesis_agent/blind_exploration.md"),
-    ("board/blind_exploration", "hiv-no-knowledge", "hypothesis_agent/blind_exploration_no_knowledge.md"),
-    ("board/report", "shared-hiv", "explanation_agent/report.md"),
+    ("board/blind_exploration", "addiction-psychiatric", "hypothesis_agent/instructions/blind_exploration.md"),
+    ("board/blind_exploration", "hiv-no-knowledge", "hypothesis_agent/instructions/blind_exploration_no_knowledge.md"),
+    ("board/report", "shared-hiv", "explanation_agent/instructions/report.md"),
 ])
 def test_recorded_prompt_source_matches_the_file_selected_for_the_skill(name, skill, relative_path):
-    assert prompt_file(name, skill).as_posix() == f"board/{relative_path}"
-    assert (PROMPTS_DIR / prompt_file(name, skill)).is_file()
+    assert prompt_file(name, skill).as_posix() == relative_path
+    assert (AGENT_GUIDANCE_DIR / prompt_file(name, skill)).is_file()
 
 
 def test_retired_hybrid_skill_cannot_fall_back_to_the_generic_hypothesis_prompt(monkeypatch):
@@ -72,7 +73,7 @@ def test_no_file_is_unaccounted_for():
     The failure this catches is an agent renamed and its old file left behind: the run
     keeps working, and the stale file goes on being edited by whoever finds it first.
     """
-    on_disk = {p.relative_to(PROMPTS_DIR).with_suffix("").as_posix() for p in prompt_files()}
+    on_disk = {p.relative_to(AGENT_GUIDANCE_DIR).with_suffix("").as_posix() for p in prompt_files()}
     assert on_disk - set(NOT_A_PROMPT) == {prompt_file(name).with_suffix("").as_posix() for name in AGENTS + FRAGMENTS}
 
 
@@ -93,7 +94,7 @@ def test_a_fragment_carries_no_goal():
     """`_claim_preamble.md` is included into three prompts, so a goal in it would be
     silently dropped — the loader returns only the including file's front matter."""
     for name in FRAGMENTS:
-        text = (PROMPTS_DIR / prompt_file(name)).read_text(encoding="utf-8")
+        text = (AGENT_GUIDANCE_DIR / prompt_file(name)).read_text(encoding="utf-8")
         assert not text.startswith("---"), f"{name}: a fragment must not declare front matter"
 
 
@@ -193,7 +194,7 @@ def test_no_comment_survives_into_a_prompt():
 @pytest.mark.parametrize("local_rules", [False, True])
 def test_optional_local_rules_do_not_change_prompt_inventory(tmp_path, monkeypatch, local_rules):
     """Both a fresh clone and a developer checkout must detect missing/extra prompts."""
-    monkeypatch.setattr(__import__(__name__, fromlist=['PROMPTS_DIR']), 'PROMPTS_DIR', tmp_path)
+    monkeypatch.setattr(__import__(__name__, fromlist=['AGENT_GUIDANCE_DIR']), 'AGENT_GUIDANCE_DIR', tmp_path)
     for name in AGENTS + FRAGMENTS:
         path = tmp_path / prompt_file(name)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -201,7 +202,7 @@ def test_optional_local_rules_do_not_change_prompt_inventory(tmp_path, monkeypat
     if local_rules:
         (tmp_path / "CLAUDE.md").write_text("local instructions", encoding="utf-8")
     test_no_file_is_unaccounted_for()
-    unexpected = tmp_path / "obsolete.md"
+    unexpected = tmp_path / "shared/obsolete.md"
     unexpected.write_text("obsolete prompt", encoding="utf-8")
     with pytest.raises(AssertionError):
         test_no_file_is_unaccounted_for()

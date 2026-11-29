@@ -8,30 +8,11 @@
 
 ## 1. Hypothesis Agent — 가설생성 에이전트
 
-### Input — 무엇을 입력받는가?
+### 매처 방식에서 개념 제안과 최종 열 선택
 
-이 역할은 두 단계로 나뉩니다.
+가설 에이전트는 허용된 지식으로 예측 개념과 근거를 제안합니다. 새 실행은 `register_concepts`의 `proposals` 배열로 제출합니다. 실험 29를 포함해 이전에 설정이 확정된 매처 실행에서는 같은 동작에 `propose_questions`와 `questions`라는 이름을 사용합니다. 컨트롤러가 개념과 고정된 예측 대상으로 정형 질문 문장을 만들고 `question_id`를 저장합니다. 이 모드에서는 별도 질문 작성기를 호출하지 않습니다.
 
-- **질문 및 개념 생성:** 예측 대상, 연구 규칙, 선택된 가설 스킬, 사용이 허용된 지식을 받습니다. 데이터셋을 보지 않고 질문을 생성하는 정책에서는 변수 카탈로그, 환자 데이터, Semantic matcher의 결과를 받지 않습니다. OKF 기반 에이전트는 검색한 OKF 근거에서 개념을 도출하고, No Knowledge 에이전트는 외부 지식을 검색하지 않고 자체 사전학습 지식을 사용합니다.
-- **변수 매핑:** 저장된 질문과 개념, 매핑 규칙, 허용된 근거를 받습니다. 이 단계에서는 Semantic matcher와 허용된 카탈로그 도구를 이용해 개념에 대응하는 실제 변수를 찾을 수 있습니다.
-
-예를 들어 먼저 “기준 시점의 CD4 수치”라는 개념을 제안할 수 있습니다. 이후 매핑 단계에서 사용 가능한 측정값 중 어떤 것이 그 개념에 해당하는지 확인합니다. 변수 이름이 비슷하다는 사실만으로 측정 시점까지 개념과 일치한다고 판단할 수는 없습니다.
-
-### Tool calls — 누가 Semantic matcher를 언제 호출하는가?
-
-- 질문 생성 단계에서는 `okf_search`, `okf_read` 등 허용된 OKF 도구로 근거를 검색하고, `propose_questions`로 개념 수준의 질문을 제출합니다. 데이터셋 접근이 차단된 별도의 질문 생성 단계에서는 Semantic matcher를 호출할 수 없습니다.
-- 변수 매핑 단계에서는 **가설생성 에이전트가** 자신의 ReAct 실행 안에서 `match_concepts` 또는 `match_concept` 호출을 요청합니다. 실행 프레임워크가 이 요청을 Semantic matcher 서비스에 전달합니다.
-- Matcher는 후보 변수를 **가설생성 에이전트에 반환**합니다. 에이전트가 후보를 검토하고 선택합니다. 후보가 Matcher에서 데이터 에이전트로 바로 전달되는 것은 아닙니다.
-- 매핑 단계의 도구에는 `describe_dataset`, `claim_question`, `create_task`도 포함됩니다. 해당 기능이 활성화된 경우 `lookup_predictor_catalog`는 변수 카탈로그 정보를 제공하고, `review_candidate`는 제안된 변수 선택을 검토합니다.
-- `create_task`는 선택한 원본 열 이름과 매핑 근거를 제출합니다. 제출이 거절되면 실행 한도와 정책에 따라 수정 후 다시 제출할 수 있습니다.
-
-ReAct 반복 한 번은 실행의 한 회차이며, 개념 하나에 대응하는 고정 단위가 아닙니다. Matcher 요청 하나에 여러 개념을 담을 수 있고, 다른 회차에서는 근거 검색, 후보 검토 또는 결과 제출을 수행할 수 있습니다. 따라서 **ReAct 반복 횟수는 개념 수나 예측 변수 수와 같지 않습니다.**
-
-### Output — 데이터 에이전트에는 무엇이 전달되는가?
-
-질문 생성 단계는 개념 수준의 질문을 저장합니다. 변수 매핑 단계는 선택된 원본 예측 변수 열, 예측 대상, 매핑 근거가 포함된 작업을 제출하고, 수락된 작업과 관련 검토 기록을 남깁니다.
-
-데이터 에이전트는 이렇게 저장된 작업을 받습니다. 작업 수락이 모든 과학적 문제의 해결을 뜻하지는 않습니다. 정책에 따라 검토에서 발견한 문제를 기록하면서 실행을 계속할 수 있습니다. 가설생성 에이전트가 최종 텍스트 답변을 남겼다는 사실만으로 유효한 작업이 저장되었다고 판단할 수는 없습니다.
+가설 에이전트가 `submit_to_matcher`로 매칭을 요청하면 컨트롤러가 의미 매처를 실행하고 고유 후보 열을 모읍니다. 탐색 후 가설 에이전트는 원래 스킬 관점에서 후보를 검토하고 `submit_final_features`로 원본 열 이름을 제출합니다. 유효한 선택이 하나 이상이면 컨트롤러가 데이터 작업을 생성합니다. 별도 질문 작성과 배정된 질문의 매핑은 과거 방식에 해당합니다. 모델 한 턴에서 여러 개념을 등록하거나 근거 조회 등 다른 동작을 수행할 수 있습니다.
 
 ## 2. Data Agent — 데이터 에이전트
 
@@ -112,10 +93,10 @@ ReAct 반복 한 번은 실행의 한 회차이며, 개념 하나에 대응하�
 ## 구현 근거
 
 - [단계별 입력·출력 및 도구 목록](../src/memstara/pipeline/stage_contracts.py)
-- [질문 생성 지시문](../src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/question.md)
-- [데이터 에이전트 지시문](../src/memstara/agent_guidance/common_instructions/board/data_agent/data.md)
-- [ML 에이전트 지시문](../src/memstara/agent_guidance/common_instructions/board/ml_agent/ml.md)
-- [Interpretation 에이전트 지시문](../src/memstara/agent_guidance/common_instructions/board/interpreter_agent/interpreter.md)
-- [Explanation 에이전트 지시문](../src/memstara/agent_guidance/common_instructions/board/explanation_agent/report.md)
+- [질문 생성 지시문](../src/memstara/agent_guidance/hypothesis_agent/instructions/question.md)
+- [데이터 에이전트 지시문](../src/memstara/agent_guidance/data_agent/instructions/data.md)
+- [ML 에이전트 지시문](../src/memstara/agent_guidance/ml_agent/instructions/ml.md)
+- [Interpretation 에이전트 지시문](../src/memstara/agent_guidance/interpreter_agent/instructions/interpreter.md)
+- [Explanation 에이전트 지시문](../src/memstara/agent_guidance/explanation_agent/instructions/report.md)
 - [백엔드의 변수 기여도 계산](../src/memstara/specialist_xai.py)
 - [Exploration 회차 제어 코드](../src/memstara/pipeline/exploration.py)

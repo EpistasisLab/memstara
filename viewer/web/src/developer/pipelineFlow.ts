@@ -54,27 +54,27 @@ export const pipelineSteps = [
   },
   {
     "id": "question",
-    "title": "Generate & validate question",
-    "owner": "Hypothesis agent: question phase",
-    "input": "Knowledge scope, prior question bank, fixed target",
-    "output": "Grounded question contract and question ID",
-    "detail": "Read the catalog and knowledge; propose questions; reject invalid or duplicate proposals; apply the configured question repair and exploration policy. Question generation is a phase of the hypothesis role.",
+    "title": "Register predictor concepts",
+    "owner": "Hypothesis agent and controller",
+    "input": "Permitted knowledge, hypothesis skill and fixed target",
+    "output": "Registered concepts and controller-generated question text",
+    "detail": "The agent proposes predictor concepts and rationale. The controller validates them and formats the fixed-target sentence.",
     "sources": [
       "src/memstara/pipeline/board.py",
       "src/memstara/pipeline/question_contract.py",
-      "src/memstara/pipeline/question_repair.py",
-      "src/memstara/pipeline/exploration.py"
+      "src/memstara/pipeline/hypothesis_storage.py",
+      "src/memstara/pipeline/blind_exploration.py"
     ]
   },
   {
     "id": "hypothesis",
     "title": "Ground hypothesis & map features",
     "owner": "Hypothesis agent",
-    "input": "Claimed question, knowledge documents, dataset schema",
+    "input": "Registered concepts and eligible dataset columns",
     "output": "Hypothesis, selected columns, concept IDs, task ID",
-    "detail": "Search and read OKF evidence; match clinical concepts to candidate columns; create the analysis task; preserve matcher provenance. The target must not be a feature.",
+    "detail": "The controller matches concepts and combines unique predictor names. The hypothesis agent submits its final selection from those candidates.",
     "sources": [
-      "src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/hypothesis.md",
+      "src/memstara/agent_guidance/hypothesis_agent/instructions/final_feature_review.md",
       "src/memstara/mcp_servers/okf.py",
       "src/memstara/mcp_servers/matcher.py",
       "src/memstara/pipeline/board.py"
@@ -126,7 +126,7 @@ export const pipelineSteps = [
     "detail": "Claim the interpretation task; analyze saved evidence; submit the interpretation. Configured interpretation fan-out uses eligible worker slots and records branches separately.",
     "sources": [
       "src/memstara/interpretation_fanout.py",
-      "src/memstara/agent_guidance/common_instructions/board/interpreter_agent/interpreter.md",
+      "src/memstara/agent_guidance/interpreter_agent/instructions/interpreter.md",
       "src/memstara/mcp_servers/blackboard.py"
     ]
   },
@@ -150,7 +150,7 @@ export const pipelineSteps = [
     "output": "report.md and report_status.json",
     "detail": "Read saved results and knowledge; explain implications and limitations. Repeated/combination runs generate loop reports; final synthesis follows the configured path. A report failure does not erase analysis evidence.",
     "sources": [
-      "src/memstara/agent_guidance/common_instructions/board/explanation_agent/report.md",
+      "src/memstara/agent_guidance/explanation_agent/instructions/report.md",
       "src/memstara/pipeline/board.py"
     ]
   },

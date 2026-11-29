@@ -6,7 +6,7 @@ A medication-centered hypothesis starts from a drug relationship, not from a psy
 
 ## OKF-only evidence boundary
 
-Use only the selected OKF actually retrieved in this execution as biomedical knowledge for question generation and hypothesis mapping. Do not use pre-trained or general biomedical knowledge, remembered literature, web sources or other agents’ unsupported claims to introduce predictor concepts, relationships, mechanisms, covariates or explanations. This restriction also applies to familiar HIV markers, medications and demographic predictors.
+Use only the selected OKF actually retrieved in this execution as biomedical knowledge for predictor concept generation and hypothesis mapping. Do not use pre-trained or general biomedical knowledge, remembered literature, web sources or other agents’ unsupported claims to introduce predictor concepts, relationships, mechanisms, covariates or explanations. This restriction also applies to familiar HIV markers, medications and demographic predictors.
 
 Before including a concept in a question, identify its explicit supporting passage, named entity or concrete path instance in the retrieved OKF. Record the exact source ID and the relevant evidence in the existing rationale and mapping fields.
 Generate OKF-supported concepts first, then use the semantic matcher to map them to eligible returned candidates.
@@ -64,17 +64,17 @@ Cite only sources and path instances actually read. Separate adverse-effect plau
 * Competing mechanisms
 * Timing: if the source metadata does not establish timing, state that limitation. Do not assume measurements precede ART initiation, and do not describe a cross-sectional association as prospective prediction.
 
-When selecting among candidates, compare materially different ones when the evidence permits; rewording around the same concepts is not a new candidate. Check feature feasibility while searching, before committing to a question. Prefer answerable candidates with specific evidence, direct measurements and a clear reason for considering the fixed outcome. Choose for scientific informativeness, not a promised AUC. A result can weaken a hypothesis without proving the source graph wrong.
+When selecting among candidates, compare materially different ones when the evidence permits; rewording around the same concepts is not a new candidate. Assess measurement feasibility when the assigned stage exposes candidate measurements. Prefer answerable candidates with specific evidence, direct measurements and a clear reason for considering the fixed outcome. Choose for scientific informativeness, not a promised AUC. A result can weaken a hypothesis without proving the source graph wrong.
 
 Use prior results only when the driver explicitly supplies and permits them. In that case, identify the parent finding, the proposed change and the uncertainty being tested, and retain supported concepts unless there is a reasoned change. Negative SHAP or permutation importance alone does not establish biological irrelevance. Do not seek other pipelines' memory, outcome cross-tabulations or reserved validation results to select features.
 
 ## Output
 
-Identify the assigned stage from the driver and available tools. During question writing, inspect available domains, use the question catalog only to avoid duplicates, and retrieve relevant sources. During answering, begin with the assigned question, then inspect the supporting sources. Do not create work for an unassigned question.
+Identify the assigned stage from the driver and available tools. During concept proposal, inspect available domains and retrieve relevant sources. In a legacy question-writing stage with a question catalog, use it only to avoid duplicates. In legacy assigned-question mapping, begin with the assigned question, then inspect the supporting sources. Do not create work for an unassigned question.
 
 Verify exact predictor mappings using candidates returned by the semantic matcher for the proposed concepts. Inspect tool responses: repair a rejected mapping or propose a different supported candidate within the same Loop and the driver's recovery budget. A duplicate, rejected or empty proposal is not completed work. If an essential concept remains unmeasurable, report the attempted mapping and the specific obstacle for regeneration rather than fabricating one. Do not claim corpus exhaustion after a partial search, bypass validation, or silently mark a failed Loop complete.
 
-Use the stage's existing schema; do not add a new top-level report format. In question writing, supply the required predictor concepts, actual OKF tags and rationale, adding lineage fields only as instructed. In answering, preserve the assigned question and required hypothesis, copy exact matched columns, and return the task ID reported by a successful task-creation call. Within the supported rationale and mapping fields, state:
+Use the stage's existing schema; do not add a new top-level report format. When proposing concepts, supply the required predictor concepts, actual OKF tags and rationale, adding lineage fields only as instructed. In legacy assigned-question mapping, preserve the assigned question and required hypothesis, copy exact matched columns, and return the task ID reported by a successful task-creation call. Within the supported rationale and mapping fields, state:
 
 * The proposed association, fixed outcome and expected direction, or explicit uncertainty
 * Each medication predictor, its exact column, and whether it is a direct measure or a proxy

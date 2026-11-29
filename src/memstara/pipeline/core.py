@@ -81,7 +81,7 @@ async def _ensure_agent(name: str, **kwargs: Any) -> Any:
     """Idempotent by name, but refresh the definition when it has drifted.
 
     Returning the existing agent untouched makes the --provider / --model flags
-    silently ineffective, and it also means an edited file under `src/memstara/agent_guidance/common_instructions/`
+    silently ineffective, and it also means an edited file under `src/memstara/agent_guidance/`
     never reaches the running agent: an agent is a durable resource and its
     configuration was frozen at creation time. See `_ensure_agent_from_file` below.
 

@@ -66,7 +66,7 @@ def _pipeline_definitions() -> tuple[
                 "report": "memstara-board-report",
             },
             {"okf_list_domains", "okf_search", "okf_read",
-             "read_question_catalog", "propose_questions"},
+             "read_question_catalog", "propose_questions", "register_concepts"},
         )
 
 
@@ -284,6 +284,7 @@ TOOL_STORE: dict[str, str] = {
     "read_questions": "board",  # Legacy trace lookup only.
     "read_question_catalog": "board",
     "propose_questions": "board",
+    "register_concepts": "board",
     # The hypothesis stage's one claim against the bank — the same third store as the
     # two above, drawn as the board for the same reason.
     "claim_question": "board",
@@ -323,6 +324,7 @@ BOARD_WINDOWS: list[dict[str, str]] = [
     # questions instead of answering one. They are deliberately not in
     # `BOARD_TOOLS["hypothesis"]`, so `check_definitions.py` does not see them there —
     # the permission is per call, and this table is per tool.
+    {"tool": "register_concepts", "holder": "Hypothesis", "store": "board"},
     {"tool": "read_question_catalog", "holder": "Hypothesis",      "store": "board"},
     {"tool": "propose_questions", "holder": "Hypothesis",      "store": "board"},
 ]

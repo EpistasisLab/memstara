@@ -17,7 +17,7 @@ def test_only_supplied_interpretation_choices_visible(tmp_path, monkeypatch):
 @pytest.mark.parametrize('name', sorted(n for n in prompts.HIDDEN_PLAYBOOKS if n.startswith('interpreter_')))
 def test_hidden_skills_still_resolve_and_load_without_changing_file(name, monkeypatch):
     monkeypatch.delenv('MEMSTARA_RUN_CONFIG', raising=False)
-    path = prompts.PLAYBOOKS_DIR / "interpreter_agent/not_used" / (name + '.md')
+    path = prompts.AGENT_GUIDANCE_DIR / "interpreter_agent/skills/not_used" / (name + '.md')
     original = path.read_bytes()
     item = catalog.resolve(name)
     assert item['stage'] == 'interpreter'

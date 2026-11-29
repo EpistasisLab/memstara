@@ -12,19 +12,15 @@ from memstara.pipeline import prompts
 @pytest.fixture
 def prompt_dir(tmp_path, monkeypatch):
     """A prompts directory of our own, so these tests say nothing about the real one."""
-    monkeypatch.setattr(prompts, "PROMPTS_DIR", tmp_path)
+    monkeypatch.setattr(prompts, "AGENT_GUIDANCE_DIR", tmp_path)
     return tmp_path
 
 
 @pytest.fixture
 def playbook_dir(tmp_path, monkeypatch):
-    """The same, for the standards a run may attach. A separate directory in the tests
-    because it is a separate directory in the package: a playbook is chosen at run time
-    and a prompt fragment is not, and one folder holding both would lose that."""
-    directory = tmp_path / "playbooks"
-    directory.mkdir()
-    monkeypatch.setattr(prompts, "PLAYBOOKS_DIR", directory)
-    return directory / "hypothesis_agent"
+    """Skills and templates share a root but occupy different role subdirectories."""
+    monkeypatch.setattr(prompts, "AGENT_GUIDANCE_DIR", tmp_path)
+    return tmp_path / "hypothesis_agent/skills"
 
 
 def write(directory, name: str, text: str) -> None:
@@ -36,6 +32,12 @@ def write(directory, name: str, text: str) -> None:
 # --------------------------------------------------------------------------- #
 #  The happy path
 # --------------------------------------------------------------------------- #
+
+
+def test_local_korean_reading_copy_is_not_a_skill(playbook_dir):
+    write(playbook_dir, "example", "Original skill.")
+    write(playbook_dir, "example_KR", "한국어 열람본")
+    assert prompts.playbook_names() == ["example"]
 
 
 def test_reads_goal_and_body(prompt_dir):
@@ -93,9 +95,9 @@ def test_include_resolves_beside_the_file_that_asked(prompt_dir):
     `board/` and `other/` are separate paths on purpose; a `board/_x.md` must never be
     what `other/data.md` gets.
     """
-    write(prompt_dir, "board/data_agent/_shared", "the board's wording")
+    write(prompt_dir, "data_agent/instructions/_shared", "the board's wording")
     write(prompt_dir, "other/_shared", "other wording")
-    write(prompt_dir, "board/data_agent/data", "---\ngoal: g\n---\n\n{{_shared}}\n")
+    write(prompt_dir, "data_agent/instructions/data", "---\ngoal: g\n---\n\n{{_shared}}\n")
     assert prompts.load_prompt("board/data")["system_prompt"] == "the board's wording"
 
 

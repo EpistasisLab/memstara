@@ -9,7 +9,7 @@ Use the clinical perspective of this skill:
 ## Procedure for this blind replicate
 
 Generate one or more predictor concepts using only the fixed study objective and
-your pretrained general knowledge. Register them with propose_questions using
+your pretrained general knowledge. Use the offered concept registration tool with
 predictor_concepts and a general-knowledge rationale. Submit the returned concept
 IDs to submit_to_matcher. Its receipt acknowledges the request. Continue proposing
 concepts as appropriate and finish with a text response when exploration is complete.

@@ -8,7 +8,7 @@
 # Only board arguments/results used for task attribution are converted to JSONB,
 # with the existing escaped-NUL protection. Both single and batched calls remain.
 # These payloads are used to associate actual calls with tasks and named workers.
-BOARD_TOOLS = ("create_task", "claim_task", "claim_question", "submit_result", "propose_questions")
+BOARD_TOOLS = ("create_task", "claim_task", "claim_question", "submit_result", "propose_questions", "register_concepts")
 _TOOLS_SQL = "('" + "', '".join(BOARD_TOOLS) + "')"
 
 

@@ -88,10 +88,10 @@ def test_control_contract_uses_csv_and_rejects_retrieved_lineage():
 
 def test_control_prompt_retains_skill_verbatim_without_graph_workflow(monkeypatch):
     from memstara.pipeline.prompts import load_prompt
-    from memstara.paths import PLAYBOOKS_DIR
+    from memstara.paths import AGENT_GUIDANCE_DIR
     monkeypatch.setattr("memstara.evaluation.active_plan", lambda: None)
     prompt = load_prompt("board/hypothesis", nk.SKILL)["system_prompt"]
-    assert (PLAYBOOKS_DIR / "hypothesis_agent/hiv" / (nk.SKILL + ".md")).read_text().strip() in prompt
+    assert (AGENT_GUIDANCE_DIR / "hypothesis_agent/skills/hiv" / (nk.SKILL + ".md")).read_text().strip() in prompt
     assert "Read actual Instances" not in prompt and "Call okf" not in prompt
     assert "controller has already claimed" in prompt
     normal = load_prompt("board/hypothesis", "hiv-okf-whole-graph")["system_prompt"]
@@ -145,7 +145,7 @@ def test_actual_agent_execution_receives_only_control_tools_and_no_corpus_metada
 
 async def test_blind_no_knowledge_rejects_okf_reads_before_dispatch():
     from memstara.pipeline.blind_exploration import dispatch, GENERAL_KNOWLEDGE_TOOLS
-    assert {t["function"]["name"] for t in GENERAL_KNOWLEDGE_TOOLS} == {"propose_questions", "submit_to_matcher"}
+    assert {t["function"]["name"] for t in GENERAL_KNOWLEDGE_TOOLS} == {"register_concepts", "submit_to_matcher"}
     reader = AsyncMock()
     for name in ("okf_list_domains", "okf_search", "okf_browse", "match_concept", "lookup_predictor_catalog"):
         answer = await dispatch(None, {}, {"no_knowledge_condition": True}, 0, name, {}, reader)

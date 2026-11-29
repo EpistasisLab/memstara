@@ -7,7 +7,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
-from memstara.paths import PLAYBOOKS_DIR, PROMPTS_DIR
+from memstara.paths import AGENT_GUIDANCE_DIR
 
 # Retained only to load historical configurations; not offered in new skill menus.
 LEGACY_PLAYBOOKS = {"data_exact_features": "legacy/data_exact_features.md"}
@@ -25,7 +25,7 @@ LEGACY_PLAYBOOKS.update(
 )
 
 LEGACY_PLAYBOOKS["hiv-psychiatric-or-substance-use copy"] = "legacy/hiv-psychiatric-or-substance-use copy.md"
-LEGACY_PLAYBOOKS["ml_results_presenter"] = "explanation_agent/not_used/report_ml_results.md"
+LEGACY_PLAYBOOKS["ml_results_presenter"] = "explanation_agent/skills/not_used/report_ml_results.md"
 
 # Temporarily hidden from selection only. Keep files and saved configurations intact.
 HIDDEN_PLAYBOOKS = frozenset(
@@ -175,8 +175,8 @@ def project_playbooks():
 
     specialists = {filename for filename, _, _ in SPECIALIST_SKILLS.values()}
     for stage, folder in ROLE_FOLDERS.items():
-        for path in sorted((PLAYBOOKS_DIR / folder).rglob("*.md")):
-            if path.name not in specialists:
+        for path in sorted((AGENT_GUIDANCE_DIR / folder / "skills").rglob("*.md")):
+            if path.name not in specialists and not path.name.endswith("_KR.md"):
                 yield stage, path
 
 
@@ -186,7 +186,7 @@ def playbook_names() -> list[str]:
     Returns an empty list when the directory does not exist, which is the state before
     the first playbook is written and is not a failure.
     """
-    if not PLAYBOOKS_DIR.is_dir():
+    if not AGENT_GUIDANCE_DIR.is_dir():
         return []
     return sorted(p.stem for _, p in project_playbooks() if p.stem not in HIDDEN_PLAYBOOKS)
 
@@ -220,7 +220,10 @@ def prompt_file(name: str, playbook: str = "") -> Path:
         return Path(name).with_suffix(".md")
     if playbook == "hiv-no-knowledge" and key in ("hypothesis", "blind_exploration"):
         key += "_no_knowledge"
-    return Path(mode, BOARD_FOLDERS[key], key + ".md")
+    folder = Path(BOARD_FOLDERS[key])
+    if folder.name != "shared":
+        folder /= "instructions"
+    return folder / (key + ".md")
 
 
 def accepts_playbook(name: str) -> bool:
@@ -236,7 +239,7 @@ def accepts_playbook(name: str) -> bool:
     building a list of what is possible, and a missing file is an impossibility like any
     other.
     """
-    path = PROMPTS_DIR / prompt_file(name)
+    path = AGENT_GUIDANCE_DIR / prompt_file(name)
     if not path.is_file():
         return False
     _, body = _read(path)
@@ -248,7 +251,7 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
 
     Args:
         name: Stable run key without a file extension — ``"board/hypothesis"``.
-        playbook: The stem of a file in `PLAYBOOKS_DIR` — ``"governance"`` — or ``""``
+        playbook: The stem of a file in `AGENT_GUIDANCE_DIR` — ``"governance"`` — or ``""``
             for a prompt as written. The prompt must carry a ``{{playbook}}`` line to
             receive one; see the module docstring for why that is an error and not a
             place to append.
@@ -277,7 +280,7 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
     playbook = canonical_name(playbook) if playbook else playbook
     if name == "board/hypothesis" and playbook == "hiv-model-knowledge-with-graph-augmentation":
         raise ValueError("The retired hybrid hypothesis skill requires a saved run prompt")
-    path = PROMPTS_DIR / prompt_file(name, playbook)
+    path = AGENT_GUIDANCE_DIR / prompt_file(name, playbook)
     front, body = _read(path)
 
     if "goal" not in front:
@@ -310,7 +313,7 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
             if not item:
                 raise FileNotFoundError(f"Unknown skill: {playbook}; available: {playbook_names()}")
             if playbook in LEGACY_PLAYBOOKS:
-                book = PLAYBOOKS_DIR / LEGACY_PLAYBOOKS[playbook]
+                book = AGENT_GUIDANCE_DIR / LEGACY_PLAYBOOKS[playbook]
             else:
                 book = next(path for stage, path in project_playbooks()
                             if stage == item["stage"] and path.stem == item["id"])
@@ -330,7 +333,7 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
 
     if name == "board/ml":
         if playbook in ("ml_logistic_regression", "ml_xgboost"):
-            body += "\n\n" + _read(PROMPTS_DIR / prompt_file("board/_ml_common"))[1]
+            body += "\n\n" + _read(AGENT_GUIDANCE_DIR / prompt_file("board/_ml_common"))[1]
         from memstara.control.catalog import reference_knowledge
 
         for reference in reference_knowledge():
@@ -356,8 +359,8 @@ def _resolve_include(path: Path) -> Callable[[re.Match[str]], str]:
     def _include(match: re.Match[str]) -> str:
         fragment = match.group(1)
         source = path.parent / f"{fragment}.md"
-        if path.parent.parent == PROMPTS_DIR / "board" and fragment in BOARD_FOLDERS:
-            source = PROMPTS_DIR / prompt_file(f"board/{fragment}")
+        if path.parent.name == "instructions" and path.parent.parent.parent == AGENT_GUIDANCE_DIR and fragment in BOARD_FOLDERS:
+            source = AGENT_GUIDANCE_DIR / prompt_file(f"board/{fragment}")
         _, text = _read(source)
         return text
 
@@ -371,7 +374,7 @@ def prompt_digest(name: str, playbook: str = "") -> dict[str, str]:
     produced this*, and two runs whose digests match were told the same thing — an
     answer a person gets in one glance and does not get from two copies of 13,000
     characters. The text is not lost by being left out, because the digest belongs to
-    a commit: one file per agent under `src/memstara/agent_guidance/common_instructions/` means `git log` on that
+    a commit: one file per agent under `src/memstara/agent_guidance/` means `git log` on that
     file is the list of every wording it has ever had.
 
     Digested **after** the comments are stripped and both includes resolved, so it is a

@@ -67,7 +67,7 @@ from memstara.mcp_servers.frontmatter import parse_field_filter
 
 # memstara/paths.py, memstara/servers.py — where things are, and how the five tool
 # servers are launched. One copy each, for both pipelines and for preflight.
-from memstara.paths import DEFAULT_OUTPUT_DIR, PACKAGE_ROOT, PROMPTS_DIR
+from memstara.paths import DEFAULT_OUTPUT_DIR, PACKAGE_ROOT, AGENT_GUIDANCE_DIR
 from memstara.servers import launch_table
 
 # The function that writes one run out in a form a person can read. render is used
@@ -2018,7 +2018,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
     # not *which standard it was told to work to*; the name alone would not survive the
     # file being edited afterwards. Null where a stage was given none, rather than absent,
     # so a reader can tell "no standard" from "written before playbooks existed".
-    instruction_root = Path("src/memstara") / PROMPTS_DIR.relative_to(PACKAGE_ROOT)
+    instruction_root = Path("src/memstara") / AGENT_GUIDANCE_DIR.relative_to(PACKAGE_ROOT)
     (run_dir / "prompts.json").write_text(
         json.dumps(
             {

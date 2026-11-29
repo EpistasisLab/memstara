@@ -120,7 +120,7 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
             assert "Procedure for this blind replicate" in messages[0]["content"]
         turns.append(messages[-1].copy())
         if len(turns) == 1:
-            return call("propose_questions", {"questions": [proposal]})
+            return call("register_concepts", {"proposals": [proposal]})
         if len(turns) == 2:
             ids = json.loads(turns[-1]["content"])["registered"][0]["concept_ids"]
             return call("submit_to_matcher", {"concept_ids": ids})
@@ -358,13 +358,15 @@ async def test_transient_and_permanent_errors(database, tmp_path, scenario, succ
     assert attempts.count("Fatigue") == expected_attempts
 
 
-async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypatch):
+@pytest.mark.parametrize(("registration", "field"), [("propose_questions", "questions"), ("register_concepts", "proposals")])
+async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypatch, registration, field):
     from litellm import ModelResponse
     from motoro.services import llm_service
     from unittest.mock import AsyncMock
-    from memstara.pipeline.blind_exploration import TOOLS
 
     plan, proposal = scenario
+    if registration == "register_concepts":
+        plan["hypothesis_policy"]["concept_registration_tool"] = registration
     profile = {"provider": "openai", "model": "gpt-4o-mini"}
     plan["stage_models"] = {"non_explanation_agents": profile, "explanation_agent": profile}
     monkeypatch.setattr(
@@ -377,16 +379,18 @@ async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypa
     async def completion(**kwargs):
         messages = kwargs["messages"]
         requests.append(messages[-1])
-        assert {t["function"]["name"] for t in kwargs["tools"]} == {t["function"]["name"] for t in TOOLS}
+        assert {t["function"]["name"] for t in kwargs["tools"]} == {"okf_list_domains", "okf_browse", registration, "submit_to_matcher"}
+        fn = next(t["function"] for t in kwargs["tools"] if t["function"]["name"] == registration)
+        assert fn["parameters"]["required"] == [field]
         if len(requests) == 1:
             message = {"role": "assistant", "content": ""}
         elif len(requests) == 2:
             assert "No proposal was registered" in messages[-1]["content"]
             assert not any(m["role"] == "assistant" for m in messages)
-            message = call("propose_questions", {})
+            message = call(registration, {})
         elif len(requests) == 3:
-            assert messages[-1]["role"] == "user" and "questions" in messages[-1]["content"]
-            message = call("propose_questions", {"questions": [proposal]})
+            assert messages[-1]["role"] == "user" and field in messages[-1]["content"]
+            message = call(registration, {field: [proposal]})
         elif len(requests) == 4:
             ids = json.loads(requests[-1]["content"])["registered"][0]["concept_ids"]
             message = call("submit_to_matcher", {"concept_ids": ids})

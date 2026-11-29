@@ -11,10 +11,6 @@ PACKAGE_ROOT = Path(__file__).resolve().parent
 
 AGENT_GUIDANCE_DIR = PACKAGE_ROOT / "agent_guidance"
 
-PROMPTS_DIR = AGENT_GUIDANCE_DIR / "common_instructions"
-
-PLAYBOOKS_DIR = AGENT_GUIDANCE_DIR / "agent_skills"
-
 WORKSPACE_ROOT = REPO_ROOT.parent
 
 MOTORO_ROOT = WORKSPACE_ROOT / "motoro"

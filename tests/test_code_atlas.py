@@ -19,7 +19,7 @@ def test_excludes_secrets_artifacts_and_personal_notes():
         "src/memstara/notes.md",
     ]:
         assert not atlas.eligible(path), path
-    assert atlas.eligible("src/memstara/agent_guidance/common_instructions/board/hypothesis_agent/hypothesis.md")
+    assert atlas.eligible("src/memstara/agent_guidance/hypothesis_agent/instructions/hypothesis.md")
     assert atlas.eligible("viewer/web/src/App.tsx")
 
 

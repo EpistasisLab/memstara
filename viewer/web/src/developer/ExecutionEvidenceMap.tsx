@@ -16,7 +16,7 @@ function CodeLinks({stage,tool}:{stage:string;tool:string}) {
  if(stage.startsWith('interpret'))paths.unshift(['src/memstara/interpretation_fanout.py','expand / aggregate · interpretation branches']);
  if(stage.startsWith('report')||stage.startsWith('explanation'))paths.unshift(['src/memstara/specialist_explanation.py','prepare / execute / finish · explanation']);
  const name=tool.split(/[.:/]/).at(-1)??'';
- const files:Record<string,string>={match_concepts:'matcher',match_concept:'matcher',review_candidate:'matcher',okf_browse:'okf',okf_read:'okf',okf_search:'okf',propose_questions:'blackboard',create_task:'blackboard',submit_result:'blackboard',claim_question:'blackboard',claim_task:'blackboard',slice_columns:'data',describe_dataset:'data',train_and_score:'ml',get_ml_configuration:'ml'};
+ const files:Record<string,string>={match_concepts:'matcher',match_concept:'matcher',review_candidate:'matcher',okf_browse:'okf',okf_read:'okf',okf_search:'okf',register_concepts:'blackboard',propose_questions:'blackboard',create_task:'blackboard',submit_result:'blackboard',claim_question:'blackboard',claim_task:'blackboard',slice_columns:'data',describe_dataset:'data',train_and_score:'ml',get_ml_configuration:'ml'};
  if(files[name])paths.push([`src/memstara/mcp_servers/${files[name]}.py`,`${name} · tool implementation`]);
  return <div className="evidence-code"><p>Current source references — not a captured runtime stack. Historical code may differ. No claim that every listed function ran.</p>{paths.map(([file,label])=><a key={file} href={source(file)} target="_blank" rel="noreferrer"><Code2 size={16}/><span><b>{label}</b><code>{file}</code></span><ArrowUpRight size={14}/></a>)}</div>;
 }

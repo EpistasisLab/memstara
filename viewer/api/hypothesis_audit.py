@@ -12,9 +12,9 @@ import run_artifacts as archive
 
 VERSION = 'hypothesis_generation_audit_v1'
 CATALOG_TOOLS = {'lookup_predictor_catalog', 'describe_dataset', 'list_columns', 'search_columns'}
-SUBMISSION_TOOLS = {'propose_questions', 'claim_question', 'create_task', 'review_candidate'}
+SUBMISSION_TOOLS = {'propose_questions', 'register_concepts', 'claim_question', 'create_task', 'review_candidate'}
 MATCH_TOOLS = {'match', 'match_many', 'match_features', 'match_concepts', 'match_concept'}
-NO_KNOWLEDGE_TOOLS = {'lookup_predictor_catalog', 'propose_questions', 'create_task', 'review_candidate'}
+NO_KNOWLEDGE_TOOLS = {'lookup_predictor_catalog', 'propose_questions', 'register_concepts', 'create_task', 'review_candidate'}
 
 
 def audit_id(tag, result_id):

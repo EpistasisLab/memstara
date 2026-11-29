@@ -64,7 +64,7 @@ def specialist_dir(skill_id: str) -> Path:
     if configured:
         return Path(configured).expanduser()
     stage = SPECIALIST_SKILLS[skill_id][1]
-    return prompts.PLAYBOOKS_DIR / prompts.ROLE_FOLDERS[stage] / SPECIALIST_DOMAINS.get(skill_id, "")
+    return prompts.AGENT_GUIDANCE_DIR / prompts.ROLE_FOLDERS[stage] / "skills" / SPECIALIST_DOMAINS.get(skill_id, "")
 
 
 def specialist_skills() -> list[dict]:
@@ -100,8 +100,8 @@ def document_path(variable: str, filename: str) -> Path | None:
     if directory is not None:
         return directory / filename
     bundled = {
-        "ml-reference.md": AGENT_GUIDANCE_DIR / "reference_knowledge/ml_agent/ML Knowledge (1).md",
-        "ml-results.md": prompts.PLAYBOOKS_DIR / "legacy/ML Skill (1).md",
+        "ml-reference.md": AGENT_GUIDANCE_DIR / "ml_agent/references/scikit_learn.md",
+        "ml-results.md": prompts.AGENT_GUIDANCE_DIR / "legacy/ML Skill (1).md",
     }
     return bundled.get(filename)
 
@@ -211,6 +211,9 @@ def reference_knowledge() -> list[dict]:
     if path is None or not path.is_file():
         return []
     item = _external_entry("shared-ml-reference", path, "ml")
+    if path == AGENT_GUIDANCE_DIR / "ml_agent/references/scikit_learn.md":
+        # Frozen prompts cite the original contributor filename.
+        item["source"] = "Shared document · original (ML Knowledge (1).md)"
     return [{**item, "kind": "reference", "automatic": True}]
 
 
@@ -241,7 +244,7 @@ def resolve(name: str) -> dict:
     name = canonical_name(name)
     item = next((x for x in catalog(include_hidden=True) if x["id"] == name), {})
     if not item and name in prompts.LEGACY_PLAYBOOKS:
-        path = prompts.PLAYBOOKS_DIR / prompts.LEGACY_PLAYBOOKS[name]
+        path = prompts.AGENT_GUIDANCE_DIR / prompts.LEGACY_PLAYBOOKS[name]
         item = _entry(
             name,
             prompts._body(path.read_text(encoding="utf-8")),
