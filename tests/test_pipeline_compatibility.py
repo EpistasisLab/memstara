@@ -211,7 +211,7 @@ def test_question_failure_cancels_other_writer(monkeypatch):
     asyncio.run(scenario())
 
 
-def test_three_loop_driver_stops_on_first_rejection_and_cleans_up(isolated_board, monkeypatch):
+def test_driver_rejects_retired_dataset_writer_before_model_call_and_cleans_up(isolated_board, monkeypatch):
     from memstara.pipeline import snapshot
     from memstara import blackboard
     from memstara.pipeline.core import board_workers
@@ -238,13 +238,11 @@ def test_three_loop_driver_stops_on_first_rejection_and_cleans_up(isolated_board
               no_curator=False, stale_after=600)
     for stage in BOARD_TOOLS:
         setattr(args, f'playbook_{stage}', '')
-    with pytest.raises(PipelineExecutionFailure):
+    with pytest.raises(ValueError, match="legacy dataset question writer is retired"):
         asyncio.run(board.run(args, isolated_board))
-    assert board.execute_run.await_count == 1
-    assert [call['stage'] for call in board._CALLS] == ['question0-1']
+    board.execute_run.assert_not_awaited()
     registry.disconnect_all.assert_awaited_once()
     traces.assert_awaited_once()
-    assert visible_failure(isolated_board)['loop'] == 1
 
 
 def test_fatal_preflight_cannot_be_advertised_as_resumable(tmp_path):

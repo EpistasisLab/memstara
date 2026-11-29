@@ -373,8 +373,10 @@ def build_argv(
     from memstara.pipeline.stage_contracts import new_hypothesis_mode
 
     mode = new_hypothesis_mode(knowledge_mode, data_mode)
-    if body.get("_retry_source_run"):
-        mode = body.get("_retry_experiment_policy", {}).get("hypothesis_policy", {}).get("mode", "legacy")
+    if body.get("_retry_source_run") and data_mode == "dataset":
+        from memstara.pipeline.stage_contracts import require_dataset_exploration
+
+        require_dataset_exploration(body.get("_retry_experiment_policy", {}).get("hypothesis_policy", {}))
     if mode == "matcher_no_feedback":
         if data_mode != "dataset":
             raise ValueError("matcher_no_feedback requires a dataset")

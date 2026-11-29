@@ -63,7 +63,6 @@ python -c 'from memstara.pipeline.prompts import load_prompt; print(load_prompt(
 | [blind_exploration.md](hypothesis_agent/instructions/blind_exploration.md) | 가설 에이전트 · OKF를 사용하는 블라인드 탐색 | 근거를 찾아 고정된 예측 대상에 맞는 concept를 제안합니다. |
 | [blind_exploration_no_knowledge.md](hypothesis_agent/instructions/blind_exploration_no_knowledge.md) | 가설 에이전트 · No Knowledge 스킬 또는 LLM 지식만 사용하는 블라인드 탐색 | 모델의 일반 지식으로 concept를 제안합니다. |
 | [final_feature_review.md](hypothesis_agent/instructions/final_feature_review.md) | 가설 에이전트 · 탐색 종료 후 최종 검토가 활성화되고 매칭 후보가 있을 때 | 원래 스킬의 연구 관점으로 후보를 검토하고 최종 열 이름을 제출합니다. |
-| [question.md](hypothesis_agent/instructions/question.md) | 가설 에이전트 · 기존 실행 경로의 개념 제안 단계 | 데이터셋을 열람하지 않고 예측 개념과 근거를 제출합니다. |
 | [hypothesis.md](hypothesis_agent/instructions/hypothesis.md) | 가설 에이전트 · 근거 기반 개념을 배정받아 매핑하는 단계 | 배정된 개념을 원본 CSV 열에 연결하고 근거를 기록합니다. |
 | [hypothesis_no_knowledge.md](hypothesis_agent/instructions/hypothesis_no_knowledge.md) | 가설 에이전트 · No Knowledge 스킬로 배정된 개념을 매핑할 때 | 배정받은 concept를 유지하며 의미 매처로 열을 찾습니다. |
 | [_knowledge_reasoning.md](hypothesis_agent/instructions/_knowledge_reasoning.md) | 가설 에이전트 · 근거 기반 개념 매핑 지침에 포함될 때 | 지식 근거가 가설을 뒷받침하는지, predictor에 결과 정보가 새어 들어가는지 판단합니다. |

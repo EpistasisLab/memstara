@@ -93,7 +93,6 @@ A saved explanation connecting the hypothesis, selected predictors, model result
 ## Implementation references
 
 - [Stage inputs, outputs and tool inventory](../src/memstara/pipeline/stage_contracts.py)
-- [Question-generation instructions](../src/memstara/agent_guidance/hypothesis_agent/instructions/question.md)
 - [Data Agent instructions](../src/memstara/agent_guidance/data_agent/instructions/data.md)
 - [ML Agent instructions](../src/memstara/agent_guidance/ml_agent/instructions/ml.md)
 - [Interpretation Agent instructions](../src/memstara/agent_guidance/interpreter_agent/instructions/interpreter.md)

@@ -1241,7 +1241,7 @@ The app runs Board experiments. Each role owns the procedures in its `instructio
 
 Underscored files supply parts of a prompt. For example, Data, ML and Interpreter all include [the same task-claim procedure](src/memstara/agent_guidance/shared/_claim_preamble.md). Data-specific split rules live beside the Data instructions.
 
-New dataset experiments propose concepts directly and omit the separate question-writing stage. OKF-backed runs use retrieved evidence and LLM-only runs use pretrained knowledge with retrieval disabled. The matcher scores concepts against the dataset in both modes. Historical dataset experiments using the legacy question writer retain [its instructions](src/memstara/agent_guidance/hypothesis_agent/instructions/question.md). Concept evidence review checks each proposed concept against its recorded evidence.
+New dataset experiments propose concepts directly and omit the separate question-writing stage. OKF-backed runs use retrieved evidence and LLM-only runs use pretrained knowledge with retrieval disabled. The matcher scores concepts against the dataset in both modes. Archived runs retain their recorded prompts. Dataset executions that require the retired question writer cannot be resumed or retried. Concept evidence review checks each proposed concept against its recorded evidence.
 
 Saved run keys remain stable across file moves. For example, `board/report` resolves to `explanation_agent/instructions/report.md`. The [prompt loader](src/memstara/pipeline/prompts.py) maps the key and selected skill to the appropriate file when building a new prompt. On recovery, it reads the saved prompt when the run contains one.
 

@@ -16,7 +16,7 @@ QUESTION_INPUT_POLICY = "dataset_blind_questions_v1"
 class StageContract:
     key: str
     title: str
-    prompt: str
+    prompt: str | None
     skill_role: str | None
     inputs: tuple[str, ...]
     output: str
@@ -28,7 +28,7 @@ class StageContract:
 
 
 STAGES = (
-    StageContract("question", "Question generation", "board/question", "hypothesis",
+    StageContract("question", "Question generation (archived dataset stage)", None, "hypothesis",
                   ("fixed target", "selected hypothesis skill", "permitted knowledge"),
                   "Saved conceptual question; no CSV mappings",
                   frozenset({"okf_list_domains", "okf_search", "okf_read", "propose_questions"}),
@@ -92,6 +92,12 @@ def no_external_knowledge(plan):
 
 def new_hypothesis_mode(knowledge_mode, data_mode):
     return "matcher_no_feedback" if data_mode == "dataset" and knowledge_mode in ("okf", "llm_only") else "legacy"
+
+
+def require_dataset_exploration(policy):
+    """Reject frozen runs which would dispatch the retired question writer."""
+    if policy.get("mode") != "matcher_no_feedback" or policy.get("no_knowledge_matching") != "blind_v1":
+        raise ValueError("The legacy dataset question writer is retired. Start a new dataset experiment.")
 
 
 def hypothesis_mode(plan, wave):

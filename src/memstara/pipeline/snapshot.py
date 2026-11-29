@@ -61,25 +61,18 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
             resolved[key] = dict(stored) if stored else load_prompt(f"board/{stage}", book)
             if stage == "report" and not stored:
                 resolved[key]["system_prompt"] += instruction(explanation_words)
-    matcher_mode = ((previous or {}).get("hypothesis_policy", {}).get("mode") if previous
-                    else getattr(args, "hypothesis_mode", "legacy"))
     retry_policy = json.loads(getattr(args, "retry_experiment_policy", "") or "{}") if previous is None else {}
-    if retry_policy:
-        matcher_mode = retry_policy.get("hypothesis_policy", {}).get("mode", "legacy")
-    # Historical retries may run a legacy question-writing wave. On resume,
-    # reproduce exactly the prompt keys already recorded in the snapshot.
-    if blind_questions:
-        for book in books.get("hypothesis") or [""]:
-            key = f"board/question:{book}"
-            if previous is not None:
-                if key in previous["prompts"]:
-                    resolved[key] = dict(previous["prompts"][key])
-            elif matcher_mode != "matcher_no_feedback" or (
-                retry_policy and retry_policy.get("hypothesis_policy", {}).get("no_knowledge_matching") != "blind_v1"
-            ):
-                resolved[key] = load_prompt("board/question", book)
-    ablate_okf = bool(getattr(args, "ablate_okf", False))
     frozen_policy = (previous or retry_policy).get("hypothesis_policy", {})
+    matcher_mode = getattr(args, "hypothesis_mode", "matcher_no_feedback")
+    if previous is not None or retry_policy:
+        matcher_mode = frozen_policy.get("mode", "legacy")
+        if not getattr(args, "report_only", False):
+            from memstara.pipeline.stage_contracts import require_dataset_exploration
+
+            require_dataset_exploration(frozen_policy)
+    elif matcher_mode != "matcher_no_feedback" and not getattr(args, "report_only", False):
+        raise ValueError("The legacy dataset question writer is retired. Start a new dataset experiment.")
+    ablate_okf = bool(getattr(args, "ablate_okf", False))
     llm_only_exploration = (
         frozen_policy.get("llm_only_exploration", False) if previous or retry_policy
         else ablate_okf and matcher_mode == "matcher_no_feedback"

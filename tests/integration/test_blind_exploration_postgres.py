@@ -41,7 +41,7 @@ def scenario(tmp_path, monkeypatch):
         },
         "config_hash": "fixture",
         "comparison_policy": {"baseline_columns": []},
-        "prompts": {"board/question:": {"system_prompt": "Read evidence."}},
+        "prompts": {"board/blind_exploration:": {"system_prompt": "Read evidence."}},
         "question_input_policy": "dataset_blind_questions_v1",
         "question_concept_origin_policy": VERSION,
         "feature_context": {"features": [{"column": name} for name in ("second", "first")]},

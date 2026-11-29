@@ -59,9 +59,13 @@ def test_question_writer_snapshot_follows_execution_mode(clean_data, tmp_path, m
         y_column="outcome", evaluation="{}", trials=1, waves=1, hypothesis_mode=mode,
     )
     books = {"hypothesis": ["addiction-psychiatric"]}
+    if mode == "legacy":
+        with pytest.raises(ValueError, match="legacy dataset question writer is retired"):
+            freeze(args, tmp_path, books)
+        return
     state = freeze(args, tmp_path, books)
     prompts = state["prompts"]
-    assert ("board/question:addiction-psychiatric" in prompts) == (mode == "legacy")
+    assert "board/question:addiction-psychiatric" not in prompts
     assert ("board/blind_exploration:addiction-psychiatric" in prompts) == (mode == "matcher_no_feedback")
     assert "board/concept_evidence_review:" in prompts
     args.resume = True
@@ -79,14 +83,11 @@ def test_llm_only_dataset_question_routing_survives_resume(clean_data, tmp_path,
                            y_column="outcome", evaluation="{}", trials=1, waves=1,
                            ablate_okf=True, hypothesis_mode="legacy" if historical else mode)
     books = {"hypothesis": ["hypothesis_general"]}
-    state = freeze(args, tmp_path, books)
     if historical:
-        assert hypothesis_mode(state, 0) == "legacy"
-        assert "board/question:hypothesis_general" in state["prompts"]
-        args.resume = True
-        args.hypothesis_mode = mode
-        assert freeze(args, tmp_path, books) == state
+        with pytest.raises(ValueError, match="legacy dataset question writer is retired"):
+            freeze(args, tmp_path, books)
         return
+    state = freeze(args, tmp_path, books)
     assert hypothesis_mode(state, 0) == mode
     assert scope(state, 0)["no_knowledge_condition"]
     prompts = state["prompts"]
@@ -391,17 +392,16 @@ def test_explanation_length_is_frozen_in_custom_prompt_and_resume(clean_data, tm
     assert load_prompt('board/report', skill['id'])['system_prompt'] == prompt
 
 
-@pytest.mark.parametrize("initial,resume", [("matcher_no_feedback", "legacy"), ("legacy", "matcher_no_feedback")])
-def test_hypothesis_mode_is_frozen_per_execution(clean_data, tmp_path, initial, resume):
+def test_hypothesis_mode_is_frozen_per_execution(clean_data, tmp_path):
     from memstara.pipeline.stage_contracts import hypothesis_mode
 
     args = SimpleNamespace(run_tag="mode", question="", hypothesis_agents=1, y_column="outcome",
-                           evaluation="{}", trials=1, waves=1, hypothesis_mode=initial)
+                           evaluation="{}", trials=1, waves=1, hypothesis_mode="matcher_no_feedback")
     frozen = freeze(args, tmp_path, {})
-    assert bool(frozen["hypothesis_policy"].get("okf_topic_search")) == (initial == "matcher_no_feedback")
-    assert hypothesis_mode(frozen, 0) == initial
+    assert bool(frozen["hypothesis_policy"].get("okf_topic_search"))
+    assert hypothesis_mode(frozen, 0) == "matcher_no_feedback"
     args.resume = True
-    args.hypothesis_mode = resume
+    args.hypothesis_mode = "legacy"
     assert freeze(args, tmp_path, {}) == frozen
 
 

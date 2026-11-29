@@ -29,7 +29,7 @@ import asyncpg  # PostgreSQL async driver. Used only to query the board directly
 from memstara.env import load_env, model_environment_errors
 
 # memstara/blackboard.py — the board table's definition and connection details
-from memstara.blackboard import BoardBusy, dsn, release_questions, run_lock
+from memstara.blackboard import BoardBusy, dsn, run_lock
 from memstara.pipeline.run_ownership import (
     RunOwnershipLost,
     RunLockCleanupError,
@@ -49,10 +49,8 @@ from memstara.pipeline.core import (
     QUESTION_SERVERS,  # ...and the same two, for the hypothesis agent's other job
     question_tool_names,
     board_workers,  # the roster: worker key -> (agent name, its playbook)
-    perspective_for,  # trial number -> perspective wording
     provision_board_agents,  # creates or fetches the agents on that roster
     stage_of,  # worker key -> stage; "hypothesis#2" is not a sixth stage
-    temperature_for,  # trial number -> temperature
     tools_for,  # picks out of the registry only the tools to be used
 )
 
@@ -2048,7 +2046,6 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
     from memstara.pipeline.scheduler import StageWorkers
 
     live_workers = StageWorkers()
-    seed_task = None
     # Startup is not user-paused work and must retain a finite connection cap.
     async with asyncio.timeout(300):
         registry = await setup_tools()
@@ -2182,7 +2179,6 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             rounds,
             INSUFFICIENT_EVIDENCE,
             evidence_block,
-            wait_for_new_questions,
             write_progress,
             record_round,
             round_summary,
@@ -2194,16 +2190,15 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         ):
             from memstara.combinations import execution_label
             from memstara.pipeline.continuation_review import enabled as review_continuation, defer
-            from memstara.pipeline.continuation_review import same_item
             from memstara.pipeline.stage_contracts import hypothesis_mode
 
             wave_plan = active_plan()
             mode = hypothesis_mode(wave_plan, wave)
             if (wave_plan or {}).get("hypothesis_policy", {}).get("mode"):
                 note(f"Hypothesis mode for loop {wave + 1}: {mode}")
-            blind_exploration = mode == "matcher_no_feedback"
+            if mode != "matcher_no_feedback":
+                raise ValueError("The legacy dataset question writer is retired. Start a new dataset experiment.")
             continue_after_review = review_continuation(wave_plan)
-            repair_same_item = same_item(wave_plan)
 
             note(execution_label(wave + 1, combination_plan) + " · starting research process")
             _CURRENT_LOOP.set(wave + 1)
@@ -2229,444 +2224,44 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             if args.continuous or args.waves > 1:
                 print(f"\n{'─' * 68}\n round {wave + 1}/{'continuous' if args.continuous else args.waves}\n{'─' * 68}")
 
-            # -- (3') decide what to ask --------------------------------
-            questions: list[dict] = []
-            recycled = False
-            if blind_exploration:
-                trials = range(base, base + args.trials)
-                matcher_wave = await explore_matcher_wave(
-                    registry, run_dir, wave_plan, wave, trials,
-                    checkpoint.state.get("exploration_failures", {}).get(str(wave)),
-                )
-                checkpoint.record_exploration(wave, matcher_wave.failures)
-                for trial, error in matcher_wave.failures.items():
-                    note(f"Replicate {trial + 1}: {error['stage']} interrupted ({error['reason']})")
-                missing_trials = [i for i in missing_trials if i not in trials]
-                missing_trials.extend(i for i in trials if i not in matcher_wave.tasks)
-                if not matcher_wave.tasks:
-                    descriptions = {
-                        "no_features_selected": "The hypothesis agent selected none of the matched features.",
-                        "no_features": "Registered concepts matched no eligible dataset columns.",
-                        "insufficient_evidence": INSUFFICIENT_EVIDENCE,
-                        "turn_limit_without_proposal": "Model turn limit reached without a registered proposal.",
-                        "ended_without_proposal": "No proposal or evidence explanation after completion prompts.",
-                    }
-                    reasons = {
-                        trial: descriptions.get(reason, reason) for trial, reason in matcher_wave.no_task_reasons.items()
-                    }
-                    reasons.update(matcher_wave.no_task_details)
-                    reasons.update((trial, error["reason"]) for trial, error in matcher_wave.failures.items())
-                    detail = "; ".join(f"Replicate {trial + 1}: {reason}" for trial, reason in sorted(reasons.items()))
-                    evidence_only = not matcher_wave.failures and all(
-                        matcher_wave.no_task_reasons.get(trial) == "insufficient_evidence" for trial in trials
-                    )
-                    record_round(run_dir, wave + 1, "blocked", detail or "Exploration produced no data tasks.",
-                                 reason_code="insufficient_evidence" if evidence_only else None)
-                    waves_run += 1
-                    checkpoint.advance(wave, dry_streak=0, waves_run=waves_run,
-                                       seeded_total=seeded_total, missing_trials=missing_trials)
-                    continue
-            elif not args.no_curator:
-                step(
-                    "(3')",
-                    "decide what to ask",
-                    "the question step follows the frozen knowledge/iteration-feedback policy"
-                    + f" and makes {args.trials} questions",
-                )
-                from memstara.pipeline.question_regeneration import until_saved
-                from memstara.evaluation import active_plan
-
-                questions, recycled = await checkpoint.phase(
-                    f"{wave}:questions",
-                    lambda agents=agents, wave=wave: until_saved(
-                        lambda: questions_for_wave(
-                            registry,
-                            agents,
-                            by_stage,
-                            run_tag=args.run_tag,
-                            wave=wave,
-                            want=args.trials,
-                            skill=args.skill,
-                        ),
-                        root=run_dir,
-                        wave=wave,
-                        run_tag=args.run_tag,
-                        config_hash=(active_plan() or {}).get("config_hash"),
-                        wait=_EXECUTION_GATE.wait if _EXECUTION_GATE else None,
-                        max_attempts=3 if continue_after_review and not repair_same_item else None,
-                        pause_repeated=repair_same_item,
-                    ),
-                )
-                for q in questions:
-                    note(
-                        f"question #{q['question_id']} {q['text']}  [{'·'.join(q.get('okf_tags') or []) or 'no tags'}]"
-                    )
-                done("(3')", f"{len(questions)} questions" + (" · no executable question saved" if recycled else ""))
-
-            if blind_exploration:
-                waves_run += 1
-                expected_trials = list(matcher_wave.tasks)
-            else:
-                # A question checkpoint can complete only with verified bank entries.
-                # Keep a defensive guard for malformed/legacy saved phase results.
-                if not questions and not args.no_curator:
-                    if continue_after_review and not repair_same_item:
-                        defer(run_dir, wave, "No executable question after three generation attempts.")
-                        missing_trials.extend(i for i in range(base, base + args.trials) if i not in missing_trials)
-                        checkpoint.advance(wave, dry_streak=dry_streak, waves_run=waves_run,
-                                           seeded_total=seeded_total, missing_trials=missing_trials)
-                        continue
-                    from memstara.pipeline.question_repair import require_executable_questions
-
-                    require_executable_questions(questions, run_dir, wave)
-                dry_streak = dry_streak + 1 if recycled else 0
-                # Workspace exploration keeps searching until the configured Loop ceiling
-                # or an explicit stop; two rejected candidates must not silently end it.
-                dry_limit = 0 if args.continuous or args.pipeline_id else args.stop_after_dry
-                if dry_limit and dry_streak >= dry_limit:
-                    note(
-                        f"the questions have run dry — {dry_streak} waves in a row produced "
-                        f"no new question. Stopping without starting wave "
-                        f"{wave + 1}/{args.waves}"
-                    )
-                    break
-                if args.continuous and not questions and not args.no_curator:
-                    note("No new grounded questions; waiting before exploring again. Stop remains available.")
-                    checkpoint.advance(
-                        wave,
-                        dry_streak=dry_streak,
-                        waves_run=waves_run,
-                        seeded_total=seeded_total,
-                        missing_trials=missing_trials,
-                    )
-                    await wait_for_new_questions(run_dir, dry_streak)
-                    continue
-
-                waves_run += 1
-                if not questions and not args.no_curator:
-                    note("No grounded primary question was produced; skipping this wave without a fallback hypothesis.")
-                    checkpoint.advance(
-                        wave,
-                        dry_streak=dry_streak,
-                        waves_run=waves_run,
-                        seeded_total=seeded_total,
-                        missing_trials=missing_trials,
-                    )
-                    continue
-
-                # If question generation was explicitly switched off, fall back to the
-                # perspective list hard-coded here. It is a list that does not line up with the corpus, but that
-                # is better than the run stopping.
-                if not questions:
-                    questions = [{"question_id": 0, "text": perspective_for(base + k)} for k in range(args.trials)]
-                # Counted here rather than as waves × trials: the question step is allowed to
-                # ground fewer questions than asked for, and the loop above is allowed to
-                # stop early. Both make the multiplication a number no run actually seeded.
-                expected_trials = range(base, base + len(questions))
-
-            seeded_total += len(expected_trials)
-
-            # -- seed -------------------------------------------------------
-            # -- (4) pin the first instruction to the board -------------------
-            #
-            # The hypothesis agent is called once per trial. Each time it is given a
-            # **different perspective**, and the width of its answer is varied a little
-            # too, because three identical answers leave nothing to compare.
-            #
-            # Only by shaking the perspective does an overlap come to mean "they set out
-            # from different angles and arrived at the same place".
-            if blind_exploration:
-                step("(4)", "use matcher data tasks", f"{len(expected_trials)} replicate data tasks are ready")
-            else:
-                step(
-                    "(4)",
-                    "pin the first instruction to the board",
-                    f"call the hypothesis agent {len(questions)} times — a different question "
-                    f"each time" + (f", {args.hypothesis_agents} at a time" if args.hypothesis_agents > 1 else ""),
-                )
-
-            # Whether the question comes from the bank or from the built-in list decides
-            # how the workers are told what to ask, and the two are genuinely different.
-            #
-            #   from the bank  — the worker calls claim_question and is handed one. The
-            #       bank row records who took it, so two workers cannot set out from one
-            #       question even if this driver is not the only thing reading the bank.
-            #   the fallback   — the question step grounded nothing (questions_for_wave
-            #       returned empty) and these perspectives are not in the bank at all,
-            #       so there is nothing to claim. Worker k is handed perspectives[k] directly, which
-            #       is distinct by construction because the driver deals them out itself.
-            #
-            # The fallback keeps the old prompt exactly. It is the degraded path and it
-            # already prints a warning; giving it a second, subtly different failure mode
-            # to reason about would buy nothing.
-            from_bank = any(q["question_id"] for q in questions)
-
-            skill_note = (
-                f" The knowledge bundle is confined to {args.skill} for this run; "
-                f"okf_search and okf_read return that branch and nothing else."
-                if args.skill
-                else ""
+            trials = range(base, base + args.trials)
+            matcher_wave = await explore_matcher_wave(
+                registry, run_dir, wave_plan, wave, trials,
+                checkpoint.state.get("exploration_failures", {}).get(str(wave)),
             )
-
-            async def seed_one(
-                i: int,
-                q: dict[str, Any],
-                slot: int,
-                *,
-                from_bank: bool = from_bank,
-                skill_note: str = skill_note,
-                agents=agents,
-                wave=wave,
-            ):
-                """Call one hypothesis worker and attach what its matcher calls saw.
-
-                `slot` is the position inside the concurrent chunk, and it is what
-                chooses the agent. With one standard (or none) every slot resolves to
-                the same agent and this is the loop it always was; with several,
-                slot k carries the k-th standard for the whole run, so a column that
-                two workers agreed on is two standards agreeing rather than one
-                standard asked twice.
-                """
-                text = q["text"]
-                # Trial identity and configured-agent identity are separate. Reusing
-                # a slot in a later trial must not create another visible agent.
-                worker_key = "hypothesis" if slot == 0 else f"hypothesis#{slot + 1}"
-                writer = q.get("writer")
-                if isinstance(writer, str) and writer in agents and writer.startswith("hypothesis"):
-                    worker_key = writer
-                wid = worker_key
-                agent_id = agents.get(worker_key, agents["hypothesis"])
-                # Both branches open by naming which of the agent's two jobs this is —
-                # the counterpart of the sentence in `questions_for_wave`. The system
-                # prompt covers writing questions as well as answering them, so a call
-                # that does not say which it is leaves the agent to guess.
-                if from_bank:
-                    ask = (
-                        f"This call is the answering half of your work: investigate the "
-                        f"question you are handed and put the work on the board. "
-                        f"You are worker '{wid}'. Call claim_question with "
-                        f"run_tag='{args.run_tag}', worker='{wid}', question_id={q['question_id']} to be given your "
-                        f"question; if it hands you nothing, stop. The outcome column is "
-                        f"'{args.y_column}'. Choose the columns that will predict it from "
-                        f"the perspective of the question you were handed. Then put the "
-                        f"task on the board with run_tag='{args.run_tag}', trial={i}, "
-                        f"perspective set to that question's text, and question_id set to "
-                        f"the question_id you were handed.{skill_note}"
-                    )
-                else:
-                    # question_id travels with the task so a finished result can be traced
-                    # back to what was asked. 0 means the fallback list was used.
-                    ask = (
-                        f"This call is the answering half of your work: investigate the "
-                        f"question below and put the work on the board. "
-                        f"The outcome column is '{args.y_column}'. Choose the columns that will predict it, "
-                        f"{text}. Then put the task on the board with "
-                        f"run_tag='{args.run_tag}', trial={i}, perspective='{text}', "
-                        f"question_id={q['question_id']}.{skill_note}"
-                    )
-                from memstara.pipeline.question_contract import enabled, hypothesis_text, validate_saved
-                from memstara.evaluation import active_plan
-
-                from memstara.pipeline.feature_selection import scoped
-
-                plan = scoped(active_plan(), wave)
-                if (plan or {}).get("no_knowledge_condition"):
-                    claimed = await call_board_tool(
-                        registry,
-                        "claim_question",
-                        {"run_tag": args.run_tag, "worker": wid, "question_id": q["question_id"]},
-                    )
-                    if claimed.get("error") or claimed.get("question_id") != q["question_id"]:
-                        raise RuntimeError("Could not claim the assigned no-knowledge question")
-                    ask = (
-                        f"Map the controller-claimed question {q['question_id']} for run {args.run_tag!r}, "
-                        f"worker {wid!r}, trial {i}. Question: {text!r}. "
-                        "Use only CSV predictor metadata and general model knowledge. "
-                    )
-                from memstara.pipeline.hybrid import selected as hybrid_selected
-
-                if enabled(plan):
-                    contract = validate_saved(q.get("question_contract"), text, plan)
-                    if contract.get("source_ids"):
-                        ask += (
-                            " The question was derived from these source document IDs: "
-                            + json.dumps(contract["source_ids"])
-                            + ". Open them directly with okf_read "
-                            "section='auto' BEFORE searching. A metadata/title search returning zero hits "
-                            "does not mean a clinical entity is absent from their Instances tables. "
-                            "Use these document IDs as okf_concept_ids and source_id in feature_mapping. "
-                        )
-                    if (plan or {}).get("no_knowledge_condition"):
-                        ask += (
-                            f"Preserve perspective={text!r} and hypothesis={hypothesis_text(contract)!r}. "
-                            "Map every assigned concept to exact CSV columns. Supply feature_mapping with "
-                            'source_id="" and a general-knowledge rationale; okf_concept_ids=[] and path_uses=[]. '
-                        )
-                    elif hybrid_selected(plan, wave):
-                        ask += (
-                            f" Preserve perspective={text!r} and hypothesis={hypothesis_text(contract)!r}. "
-                            "Use the question's proposed_mapping exactly, including frozen baseline rows "
-                            'with source_id="". Read the augmentation sources; cite only those sources in '
-                            "okf_concept_ids and attribute actual paths in path_uses. The driver records "
-                            "the baseline/augmentation provenance separately. Do not remove baseline columns."
-                        )
-                    else:
-                        ask += (
-                            " Preserve the assigned question exactly. Pass perspective exactly as the question text "
-                            f"and hypothesis exactly as {hypothesis_text(contract)!r} to create_task. "
-                            "Map only the question's predictor concepts; the target cannot change. "
-                            "Supply feature_mapping entries with concept (the exact assigned name), column, "
-                            "source_id (one of okf_concept_ids), and clinical rationale. Cover every assigned "
-                            "concept and selected column. Read actual Instances and pass clinical entities "
-                            "to match_concepts, never relation labels. "
-                            "If those concepts cannot be mapped, stop without creating an unrelated task."
-                        )
-                from memstara.pipeline.feature_selection import instructions as selection_instructions
-
-                ask += selection_instructions(plan, i)
-                from memstara.pipeline.mapping_feedback import instructions as mapping_retry_instructions
-                ask += mapping_retry_instructions(plan, i, q['question_id'])
-                from memstara.pipeline.evidence_review import instructions as review_instructions
-                ask += review_instructions(plan, i, "hypothesis")
-                answer_text, call = await call_agent(
-                    agent_id,
-                    ask,
-                    tools=by_stage["hypothesis"],
-                    registry=registry,
-                    temperature=temperature_for(i),
-                    stage=f"hypothesis{i}",
-                )
-                # Has to happen here, not at the end of the run. `submit_result` copies a
-                # row from the board to the results table the moment it turns done, so a
-                # trace attached after stage (5) would land on a board row whose result had
-                # already been written without it — recorded in the place that gets cleared
-                # and missing from the place that is kept.
-                await harvest_match_trace(registry, call)
-                return answer_text
-
-            async def produce_hypotheses(
-                questions=questions, base=base, from_bank=from_bank, seed_one=seed_one, wave=wave, agents=agents
-            ):
-                # Keep each question with its author, serializing that author's
-                # calls even when question-bank order differs from slot order.
-                assignments: list[list[int]] = [[] for _ in range(args.hypothesis_agents)]
-                writer_slots = {
-                    ("hypothesis" if slot == 0 else f"hypothesis#{slot + 1}"): slot
-                    for slot in range(args.hypothesis_agents)
+            checkpoint.record_exploration(wave, matcher_wave.failures)
+            for trial, error in matcher_wave.failures.items():
+                note(f"Replicate {trial + 1}: {error['stage']} interrupted ({error['reason']})")
+            missing_trials = [i for i in missing_trials if i not in trials]
+            missing_trials.extend(i for i in trials if i not in matcher_wave.tasks)
+            if not matcher_wave.tasks:
+                descriptions = {
+                    "no_features_selected": "The hypothesis agent selected none of the matched features.",
+                    "no_features": "Registered concepts matched no eligible dataset columns.",
+                    "insufficient_evidence": INSUFFICIENT_EVIDENCE,
+                    "turn_limit_without_proposal": "Model turn limit reached without a registered proposal.",
+                    "ended_without_proposal": "No proposal or evidence explanation after completion prompts.",
                 }
-                for index, question in enumerate(questions):
-                    slot = writer_slots.get(question.get("writer"), index % args.hypothesis_agents)
-                    assignments[slot].append(index)
+                reasons = {
+                    trial: descriptions.get(reason, reason) for trial, reason in matcher_wave.no_task_reasons.items()
+                }
+                reasons.update(matcher_wave.no_task_details)
+                reasons.update((trial, error["reason"]) for trial, error in matcher_wave.failures.items())
+                detail = "; ".join(f"Replicate {trial + 1}: {reason}" for trial, reason in sorted(reasons.items()))
+                evidence_only = not matcher_wave.failures and all(
+                    matcher_wave.no_task_reasons.get(trial) == "insufficient_evidence" for trial in trials
+                )
+                record_round(run_dir, wave + 1, "blocked", detail or "Exploration produced no data tasks.",
+                             reason_code="insufficient_evidence" if evidence_only else None)
+                waves_run += 1
+                checkpoint.advance(wave, dry_streak=0, waves_run=waves_run,
+                                   seeded_total=seeded_total, missing_trials=missing_trials)
+                continue
 
-                async def produce_slot(slot, *, loop_wave, loop_agents):
-                    for index in assignments[slot]:
-                        from memstara.pipeline.recovery import ensure_artifact
-
-                        trial = base + index
-
-                        async def present(trial=trial):
-                            current = await board_state(registry, args.run_tag, state_only=True)
-                            if not isinstance(current, dict) or current.get("error") or "tasks" not in current:
-                                raise RuntimeError("Cannot verify whether hypothesis work was committed")
-                            return any(t["trial"] == trial for t in current["tasks"])
-
-                        async def invoke(attempt, trial=trial, index=index):
-                            if attempt:
-                                note(f"Retrying hypothesis trial {trial}; no task was persisted.")
-                            await seed_one(trial, questions[index], slot)
-
-                        if from_bank:
-                            from memstara.pipeline.executable_question import seed as seed_executable
-                            from memstara.pipeline.question_repair import save_feedback
-
-                            writer = questions[index].get("writer") or (
-                                "hypothesis" if slot == 0 else f"hypothesis#{slot + 1}"
-                            )
-
-                            async def answer(candidate, attempt, trial=trial):
-                                return await seed_one(trial, candidate, slot)
-
-                            async def regenerate(rejected, reason, writer=writer):
-                                save_feedback(
-                                    active_plan() or {},
-                                    loop_wave,
-                                    writer,
-                                    {
-                                        "rejected": [{"code": "unmapped_predictor_concepts", "why": reason}],
-                                    },
-                                )
-                                replacements, _ = await questions_for_wave(
-                                    registry,
-                                    {writer: loop_agents[writer]},
-                                    by_stage,
-                                    run_tag=args.run_tag,
-                                    wave=loop_wave,
-                                    want=1,
-                                    skill=args.skill,
-                                    excluded_question_ids=frozenset(rejected),
-                                    writer=writer,
-                                )
-                                return replacements[0] if replacements else None
-
-                            questions[index] = await seed_executable(
-                                questions[index],
-                                root=run_dir,
-                                identity={
-                                    "run_tag": args.run_tag,
-                                    "config_hash": (active_plan() or {}).get("config_hash"),
-                                    "trial": trial,
-                                    "wave": loop_wave,
-                                    "writer": writer,
-                                },
-                                present=present,
-                                answer=answer,
-                                regenerate=regenerate,
-                                wait=_EXECUTION_GATE.wait if _EXECUTION_GATE else None,
-                                defer_exhausted=continue_after_review,
-                                attempts=None if repair_same_item else 3,
-                            )
-                        else:
-                            ok, reason = await ensure_artifact(invoke, present)
-                            if not ok:
-                                note(f"Hypothesis trial {trial} blocked: {reason}")
-
-                async with asyncio.TaskGroup() as group:
-                    for slot in range(args.hypothesis_agents):
-                        group.create_task(produce_slot(slot, loop_wave=wave, loop_agents=agents))
-                # The presence test. One read of the board, and a trial with no row of its own
-                # has no persisted task. Submission may have been rejected or failed;
-                # absence alone does not prove that create_task was never called.
-                state = await board_state(registry, args.run_tag, state_only=True)
-                on_board = {t["trial"] for t in state["tasks"]}
-                for k in range(len(questions)):
-                    i = base + k
-                    if i not in on_board:
-                        note(f"⚠ trial {i} has no persisted task — inspect submission and validation records")
-                        missing_trials.append(i)
-
-                # Give the wave's questions back to the bank now that seeding is over. Not at
-                # the end of the run: the claim exists to keep two workers of *this* wave off
-                # one question, and the moment they have all called create_task that job is
-                # done — what they produced is on the board under its own question_id and no
-                # longer needs the bank row held. Held any longer, and because
-                # memstara_questions has no run_tag to scope a cleanup by, the questions this
-                # run used would be missing from the next run's bank.
-                if from_bank:
-                    freed = await release_questions(args.run_tag)
-                    if freed:
-                        note(f"gave {freed} question(s) back to the bank")
-
-            async def durable_seed():
-                await produce_hypotheses()
-                return list(missing_trials)
-
-            async def restore_seed(wave=wave):
-                if blind_exploration:
-                    return
-                saved_missing = await checkpoint.phase(f"{wave}:seed", durable_seed)
-                missing_trials[:] = saved_missing
-
-            seed_task = asyncio.create_task(restore_seed())
+            waves_run += 1
+            expected_trials = list(matcher_wave.tasks)
+            seeded_total += len(expected_trials)
+            step("(4)", "use matcher data tasks", f"{len(expected_trials)} replicate data tasks are ready")
             state = await board_state(registry, args.run_tag, state_only=True)
 
             # -- work it down ----------------------------------------------
@@ -2700,7 +2295,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 from memstara.pipeline.failures import ensure_tasks_not_failed
 
                 ensure_tasks_not_failed(run_dir, wave + 1, current_tasks)
-                current_stage = live_workers.progress_stage(current_tasks, seed_done=seed_task.done())
+                current_stage = live_workers.progress_stage(current_tasks, seed_done=True)
                 write_progress(run_dir, wave + 1, current_stage, current_tasks)
                 # Observe this run only.
                 counts, retried = summarise(state["tasks"])  # status · what came back
@@ -2722,10 +2317,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                             if stage == "interpreter" and isinstance(outcome, tuple) and len(outcome) == 2
                         },
                     )
-                if seed_task.done():
-                    await seed_task  # propagate producer/cleanup errors
-                # Work can arrive while hypotheses are still being generated.
-                if not counts and seed_task.done() and not live_workers.active:
+                if not counts and not live_workers.active:
                     done("(5)", f"the board is empty — after {polling_laps} laps")
                     break
 
@@ -2833,7 +2425,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
 
                 # Reclaim only when no live worker can still own a task. A busy stage
                 # does not prevent free stages from picking up newly ready work.
-                if not live_workers.active and seed_task.done() and not worked:
+                if not live_workers.active and not worked:
                     await reclaim_stalled(registry, args.run_tag, args.stale_after)
                 await live_workers.wait()
 
@@ -2883,7 +2475,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             scoped_report = bool((active_plan() or {}).get("run_tag")) and not (active_plan() or {}).get(
                 "specialist_explanation_policy"
             )
-            if blind_exploration and matcher_wave.failures:
+            if matcher_wave.failures:
                 record_round(run_dir, wave + 1, "blocked", "Hypothesis exploration interrupted; see replicate failure stages.")
             elif combination_plan or args.continuous or args.waves > 1 or scoped_report:
                 write_progress(run_dir, wave + 1, "report")
@@ -3127,9 +2719,6 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             checkpoint.finish()
         close_active_round(run_dir, "interrupted", "Stopped by the user; this attempt was not completed.")
         record_stop(run_dir, "cancelled", loop=_CURRENT_LOOP.get(), code="execution_cancelled", run_tag=args.run_tag)
-        if seed_task is not None and not seed_task.done():
-            seed_task.cancel()
-            await asyncio.gather(seed_task, return_exceptions=True)
         await live_workers.close()
         (run_dir / "pipeline_status.json").write_text(json.dumps({"status": "cancelled"}), encoding="utf-8")
         try:
@@ -3160,9 +2749,6 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         )
         raise
     finally:
-        if seed_task is not None and not seed_task.done():
-            seed_task.cancel()
-            await asyncio.gather(seed_task, return_exceptions=True)
         await live_workers.close()
         # The trace files are written **inside finally.** Even if it dies partway or is
         # cut short with Ctrl-C, the record of the runs called up to that point has to
@@ -3447,7 +3033,7 @@ async def _main() -> int:
     ap.add_argument("--combination-plan", default="", help="Frozen Cartesian skill schedule")
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--run-dir", default=None)
-    ap.add_argument("--hypothesis-mode", choices=("legacy", "matcher_no_feedback"), default="legacy")
+    ap.add_argument("--hypothesis-mode", choices=("legacy", "matcher_no_feedback"))
     ap.add_argument("--knowledge-mode", choices=("okf", "llm_only"), default="okf")
     ap.add_argument("--data-mode", choices=("dataset", "proposal"), default="dataset")
     ap.add_argument("--research-objective", default="")
@@ -3528,7 +3114,12 @@ async def _main() -> int:
     if not (args.resume or args.retry_source_run or args.report_only):
         from memstara.pipeline.stage_contracts import new_hypothesis_mode
 
-        args.hypothesis_mode = new_hypothesis_mode("llm_only" if args.ablate_okf else args.knowledge_mode, args.data_mode)
+        mode = new_hypothesis_mode("llm_only" if args.ablate_okf else args.knowledge_mode, args.data_mode)
+        if args.data_mode == "dataset" and args.hypothesis_mode == "legacy":
+            ap.error("The legacy dataset question writer is retired. Use matcher_no_feedback.")
+        args.hypothesis_mode = mode
+    elif getattr(args, "hypothesis_mode", None) is None:
+        args.hypothesis_mode = "matcher_no_feedback" if args.data_mode == "dataset" else "legacy"
     from memstara.corpus_skills import corpus_profile
 
     if args.ablate_okf or args.data_mode == "proposal" or corpus_profile() != "general":

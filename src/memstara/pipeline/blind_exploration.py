@@ -430,15 +430,9 @@ async def explore(
         books = task_books(plan, trial).get("hypothesis") or [""]
         book = books[trial % len(books)]
         definition = plan["prompts"].get(f"board/blind_exploration:{book}")
-        if definition:
-            system = definition["system_prompt"]
-        elif plan.get("no_knowledge_condition"):
-            raise ValueError("Missing frozen No Knowledge exploration prompt")
-        else:
-            system = plan["prompts"][f"board/question:{book}"]["system_prompt"] + (
-                "\nFor this exploration submit each registered concept ID to submit_to_matcher, then "
-                "continue reading OKF and registering new concepts. Finish with a text response."
-            )
+        if not definition:
+            raise ValueError("Missing frozen concept exploration prompt")
+        system = definition["system_prompt"]
         state.setdefault(
             "messages",
             [

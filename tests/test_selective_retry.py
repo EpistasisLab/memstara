@@ -101,14 +101,12 @@ def test_request_passes_server_owned_selection(monkeypatch):
     monkeypatch.setenv("MEMSTARA_HYPOTHESIS_MODEL", "test-deployment")
     from memstara.control.request import build_argv
 
-    argv = build_argv(
-        {
-            "waves": 4,
-            "_retry_from_loop": 2,
-            "_retry_source_run": "source",
-            "_retry_loops": [2, 4],
-        },
-        [],
-    )
+    request = {"waves": 4, "_retry_from_loop": 2, "_retry_source_run": "source", "_retry_loops": [2, 4]}
+    with pytest.raises(ValueError, match="legacy dataset question writer is retired"):
+        build_argv(request, [])
+    request["_retry_experiment_policy"] = {
+        "hypothesis_policy": {"mode": "matcher_no_feedback", "no_knowledge_matching": "blind_v1"}
+    }
+    argv = build_argv(request, [])
     assert json.loads(argv[argv.index("--retry-loops") + 1]) == [2, 4]
     assert argv[argv.index("--start-loop") + 1] == "2"

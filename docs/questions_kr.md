@@ -93,7 +93,6 @@
 ## 구현 근거
 
 - [단계별 입력·출력 및 도구 목록](../src/memstara/pipeline/stage_contracts.py)
-- [질문 생성 지시문](../src/memstara/agent_guidance/hypothesis_agent/instructions/question.md)
 - [데이터 에이전트 지시문](../src/memstara/agent_guidance/data_agent/instructions/data.md)
 - [ML 에이전트 지시문](../src/memstara/agent_guidance/ml_agent/instructions/ml.md)
 - [Interpretation 에이전트 지시문](../src/memstara/agent_guidance/interpreter_agent/instructions/interpreter.md)

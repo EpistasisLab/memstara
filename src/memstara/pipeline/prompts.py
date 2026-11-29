@@ -205,7 +205,6 @@ BOARD_FOLDERS = {
     "hypothesis_no_knowledge": "hypothesis_agent",
     "interpreter": "interpreter_agent",
     "ml": "ml_agent",
-    "question": "hypothesis_agent",
     "concept_evidence_review": "concept_evidence_review",
     "report": "explanation_agent",
 }
