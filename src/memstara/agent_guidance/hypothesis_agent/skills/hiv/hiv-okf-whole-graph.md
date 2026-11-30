@@ -18,9 +18,8 @@ The knowledge sources are AddictionKB metapaths serialized in open knowledge for
 1. Map the scope. Inspect the available OKF categories, metadata, supported filters, node and edge types, and metapath patterns before retrieving candidates.
 2. Retrieve broadly. Start with HIV-and-outcome retrieval without a specialty filter.
 3. Sample across distinct regions of the graph. A region can be defined by, for example, category, metapath pattern, or the type of intermediate node (gene or pathway, drug, comorbidity, behavior, social or clinical-code concept). Examine candidates from several distinct regions before narrowing.
-4. Pass knowledge-supported concepts to the semantic matcher and assess the returned candidates. Record concepts with no suitable match.
-5. Build a shortlist of materially different candidates. Candidates differ materially when they propose different mechanisms or intermediates, not when they rephrase the same path.
-6. Select the strongest answerable candidate using the criteria below.
+4. Build a shortlist of materially different candidates. Candidates differ materially when they propose different mechanisms or intermediates, not when they rephrase the same path.
+5. Select the strongest answerable candidate using the criteria below.
 
 Do not silently impose a familiar specialty filter, stop at the first plausible path, rank a hypothesis merely by document or path count, or force coverage of every category.
 
@@ -45,12 +44,12 @@ Compare shortlisted candidates on:
 
 ## Output
 
-Verify exact predictor mappings using candidates returned by the semantic matcher for the proposed concepts. Preserve the fixed HIV outcome and prediction time, and exclude the outcome, outcome-derived proxies and unavailable or post-outcome information. Use the current stage's output schema to report the applicable items below:
+Preserve the fixed HIV outcome and prediction time, and exclude the outcome, outcome-derived proxies and unavailable or post-outcome information. Use the current stage's output schema to report the applicable items below:
 
 * Search coverage: categories, metapath patterns and regions examined, and regions set aside with the reason
 * The shortlist and why the selected candidate was preferred over materially different alternatives
 * Metapath patterns, path instances and document IDs read, with edge evidence type
-* Mapped predictors and whether each is a direct measure or a proxy
+* Predictor concepts and whether their measurements are direct or proxies
 * The expected association and its direction
 * Alternative explanations
 * Corpus blind spots and uneven evidence density relevant to the candidate

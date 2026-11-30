@@ -12,8 +12,6 @@ For co-occurrence candidates:
 
 * Distinguish evidence that the disorders co-occur from evidence that their co-occurrence changes the outcome. A paper reporting that two disorders often appear together supports including both, but does not by itself show a joint effect on the HIV outcome.
 * State the expected form of the joint relationship: each disorder contributing independently, or the combination carrying more (or less) risk than the parts would suggest.
-* Map each disorder to its own features. Express the co-occurrence as both mapped features plus the expected joint relationship, rather than constructing a new combined indicator, unless the available data already provides one or the pipeline supports derived features.
-* Require both components to be recorded within the same lookback window before the prediction time.
 
 ## Using knowledge graph metapaths
 
@@ -66,9 +64,9 @@ Frame results as associations with the fixed outcome, not as blame directed at p
 
 ## Evidence and execution contract
 
-Use only the selected knowledge sources and cite the OKF documents and graph paths actually inspected. A graph connection is hypothesis-generating evidence, not proof of causality. If the substance-use-disorder hypothesis lacks adequate evidence or a defensible mapping to returned candidates, report that limitation instead of inventing support.
+Use only the selected knowledge sources and cite the OKF documents and graph paths actually inspected. A graph connection is hypothesis-generating evidence, not proof of causality. If the substance-use-disorder hypothesis lacks adequate evidence, report that limitation instead of inventing support.
 
-Generate knowledge-supported concepts first, then verify predictor mappings using candidates returned by the semantic matcher. Preserve the pipeline's fixed HIV outcome; never substitute a psychiatric or substance-use endpoint for it. Exclude the outcome, outcome-derived proxies and information unavailable at prediction time. State the central substance-use-disorder concept and the role of any supported complementary concepts.
+Preserve the pipeline's fixed HIV outcome; never substitute a psychiatric or substance-use endpoint for it. Exclude the outcome, outcome-derived proxies and information unavailable at prediction time. State the central substance-use-disorder concept and the role of any supported complementary concepts.
 
 ## Output
 
@@ -76,7 +74,7 @@ Use the current stage's output schema to record the applicable items below:
 
 * The central substance-use-disorder concept, the patterns examined and any supported complementary concepts
 * Metapath patterns, path instances and document IDs read, with edge evidence type
-* Mapped predictors, and whether each represents a symptom, diagnosis, exposure, severity, treatment or remission
+* Predictor concepts, and whether each represents a symptom, diagnosis, exposure, severity, treatment or remission
 * For co-occurrence candidates, whether the evidence shows co-occurrence only or a joint effect on the outcome, and the expected form of the joint relationship
 * The expected association and its direction
 * Proxy limitations
