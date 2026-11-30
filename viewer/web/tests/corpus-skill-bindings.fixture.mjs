@@ -4,10 +4,10 @@ export const corpusSkillBindings={
     "hiv": {
       "label": "HIV / Addiction knowledge corpus",
       "hypothesis": [
-        "hiv-psychiatric-or-substance-use",
-        "addiction-sdoh",
-        "hiv-okf-whole-graph",
-        "hiv-no-knowledge"
+        "addiction-psychiatric-substance-use-v2-AI",
+        "addiction-sdoh-v2-AI",
+        "hiv-all-domains-v2-AI",
+        "hiv-immunology-medication-v2-AI"
       ],
       "report": [
         "shared-hiv",

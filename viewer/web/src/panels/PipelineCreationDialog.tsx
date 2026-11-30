@@ -29,7 +29,7 @@ const guidance = {
   report: 'Choose how findings are compared and useful hypotheses are recommended.',
 };
 const field = 'w-full rounded-lg border border-paper-line bg-white px-3 py-2 text-sm text-ink';
-const addictionSkills = new Set(['addiction-substance-use', 'addiction-sdoh', 'addiction-psychiatric']);
+const addictionSkills = new Set(['addiction-psychiatric-substance-use-v2-AI', 'addiction-sdoh-v2-AI']);
 
 export default function PipelineCreationDialog() {
   const open = usePipelines(s => s.creationOpen);

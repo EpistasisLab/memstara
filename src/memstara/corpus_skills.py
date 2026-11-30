@@ -13,6 +13,11 @@ PROFILES = {
     "hiv": {
         "label": "HIV / Addiction knowledge corpus",
         "hypothesis": [
+            "addiction-psychiatric-substance-use-v2-AI",
+            "addiction-sdoh-v2-AI",
+            "hiv-all-domains-v2-AI",
+            "hiv-immunology-medication-v2-AI",
+            # Preserve identifiers from previously saved designs.
             "addiction-psychiatric",
             "addiction-sdoh",
             "hiv-psychiatric-or-substance-use",

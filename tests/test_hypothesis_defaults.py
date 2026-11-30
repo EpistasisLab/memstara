@@ -19,7 +19,7 @@ def choices(hypothesis):
             'ml': [], 'interpreter': ['shared-shap'], 'report': ['shared-hiv']}
 
 
-@pytest.mark.parametrize('scope,expected', [('heart_failure',NEW),('hiv','addiction-psychiatric'),('general','hypothesis_general')])
+@pytest.mark.parametrize('scope,expected', [('heart_failure',NEW),('hiv','addiction-psychiatric-substance-use-v2-AI'),('general','hypothesis_general')])
 def test_empty_selection_is_saved_and_launched_with_matching_default(monkeypatch, scope, expected):
     from memstara import research_inputs
     index = next((h for h,p in corpus_skills.INDEX_PROFILES.items() if p==scope), 'unknown')

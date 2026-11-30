@@ -11,8 +11,8 @@ from memstara.pipeline import prompts
 def test_catalog_contains_both_corpus_profiles_and_general_choice(tmp_path, monkeypatch):
     monkeypatch.setenv('MEMSTARA_USER_SKILLS_DIR', str(tmp_path))
     ids = {i['id'] for i in catalog.catalog() if i['stage'] == 'hypothesis'}
-    assert ids == {'addiction-psychiatric', 'addiction-substance-use',
-                   'hiv-okf-whole-graph', 'hiv-no-knowledge', 'hiv-medication-treatment-pathways',
+    assert ids == {'addiction-psychiatric-substance-use-v2-AI', 'addiction-sdoh-v2-AI',
+                   'hiv-all-domains-v2-AI', 'hiv-immunology-medication-v2-AI',
                    'heart-failure-cardiovascular', 'heart-failure-metabolic-renal',
                    'heart-failure-lifestyle-social', 'heart-failure-all-categories', 'hypothesis_general'}
     for name in ids:
@@ -58,15 +58,14 @@ def test_disabled_hypothesis_cannot_reach_execution(tmp_path, combination):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_hiv_menu_hides_v3_and_keeps_existing_approved_skills(tmp_path, monkeypatch):
+def test_hiv_menu_offers_four_active_skills(tmp_path, monkeypatch):
     from memstara import corpus_skills, research_inputs
     monkeypatch.setenv('MEMSTARA_USER_SKILLS_DIR', str(tmp_path))
     monkeypatch.setattr(research_inputs, 'visible_inputs', lambda: [])
-    expected = ['addiction-psychiatric', 'addiction-substance-use', 'hiv-okf-whole-graph',
-                'hiv-no-knowledge', 'hiv-medication-treatment-pathways']
+    expected = ['addiction-psychiatric-substance-use-v2-AI', 'addiction-sdoh-v2-AI', 'hiv-all-domains-v2-AI', 'hiv-immunology-medication-v2-AI']
     offered = corpus_skills.menu_bindings()['profiles']['hiv']['hypothesis']
     assert offered == expected
-    hiv_folder = prompts.AGENT_GUIDANCE_DIR / "hypothesis_agent/skills/hiv/archived_skills"
+    hiv_folder = prompts.AGENT_GUIDANCE_DIR / "hypothesis_agent/skills/hiv"
     assert {path.stem for path in hiv_folder.glob("*.md") if not path.name.endswith("_KR.md")} == set(offered)
     visible = {item['id']: item for item in catalog.catalog()}
     for name in offered:

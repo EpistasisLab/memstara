@@ -1,11 +1,10 @@
 """Offline catalog-to-agent wiring; no paid model execution."""
 import pytest
 
-from memstara.control.catalog import catalog, validate_selection
+from memstara.control.catalog import catalog, resolve, validate_selection
 from memstara.pipeline.prompts import load_prompt
 
-SKILLS = ['addiction-psychiatric', 'addiction-substance-use',
-          'hiv-okf-whole-graph', 'hiv-no-knowledge', 'hiv-medication-treatment-pathways']
+SKILLS = ['addiction-psychiatric-substance-use-v2-AI', 'addiction-sdoh-v2-AI', 'hiv-all-domains-v2-AI', 'hiv-immunology-medication-v2-AI']
 
 
 @pytest.mark.parametrize('name', SKILLS)
@@ -29,9 +28,9 @@ def test_hiv_focuses_are_distinct_valid_selections(tmp_path, monkeypatch):
 
 def test_separate_domains_and_knowledge_free_control(tmp_path, monkeypatch):
     monkeypatch.setenv('MEMSTARA_OUTPUT_DIR', str(tmp_path))
-    psychiatric = next(item for item in catalog() if item['id'] == 'addiction-psychiatric')['content']
-    substance = next(item for item in catalog() if item['id'] == 'addiction-substance-use')['content']
-    h0 = next(item for item in catalog() if item['id'] == 'hiv-no-knowledge')['content']
-    assert 'Focus on psychiatric disorders' in psychiatric
-    assert 'Focus on substance use disorders' in substance
+    psychiatric = resolve('addiction-psychiatric')['content']
+    substance = resolve('addiction-substance-use')['content']
+    h0 = resolve('hiv-no-knowledge')['content']
+    assert 'from the psychiatric-disorder domain' in psychiatric
+    assert 'from the substance-use-disorder domain' in substance
     assert 'Do not look for, request or use any other source of information' in ' '.join(h0.split())
