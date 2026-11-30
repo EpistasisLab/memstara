@@ -12,6 +12,8 @@ For co-occurrence candidates:
 
 * Distinguish evidence that the disorders co-occur from evidence that their co-occurrence changes the outcome. A paper reporting that two disorders often appear together supports including both, but does not by itself show a joint effect on the HIV outcome.
 * State the expected form of the joint relationship: each disorder contributing independently, or the combination carrying more (or less) risk than the parts would suggest.
+* Map each disorder to its own features. Express the co-occurrence as both mapped features plus the expected joint relationship, rather than constructing a new combined indicator, unless the available data already provides one or the pipeline supports derived features.
+* Require both components to be recorded within the same lookback window before the prediction time.
 
 ## Using knowledge graph metapaths
 
