@@ -122,7 +122,7 @@ def verified_report(snapshot, directory, loop):
 
 def report_index(snapshot, run_root):
     sources = lineage(snapshot, run_root)
-    from memstara.pipeline.exploration import evidence_block
+    from memstara.pipeline.exploration import report_block_reason
 
     reports, attempts, blocked = {}, [], {}
     for config, directory in sources:
@@ -135,8 +135,9 @@ def report_index(snapshot, run_root):
         for loop in selected:
             blocked.pop(loop, None)
             row = journal.get(str(loop), {})
-            if evidence_block(row, loop, config.get("trials", 1)):
-                blocked[loop] = {"loop": loop, "run_tag": config["run_tag"], "reason": row["reason"]}
+            reason_code = report_block_reason(row, loop, config.get("trials", 1))
+            if reason_code:
+                blocked[loop] = {"loop": loop, "run_tag": config["run_tag"], "reason": row["reason"], "reason_code": reason_code}
             report = verified_report(config, directory, loop)
             if report:
                 # Last verified attempt wins by lineage order, never by AUROC.

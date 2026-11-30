@@ -83,13 +83,14 @@ async def execute(plan, loop, run_dir, args, kwargs, invoke, read):
                 complete = False
             if not complete:
                 missing.append(row["result_id"])
-        from memstara.pipeline.exploration import evidence_block
+        from memstara.pipeline.exploration import report_block_reason
 
         journal_path = Path(run_dir) / "iteration_outcomes.json"
         journal = json.loads(journal_path.read_text()) if journal_path.exists() else {}
-        blocked = {k: row["reason"] for k, row in journal.items() if evidence_block(row, int(k), trials)}
-        only_evidence_blocks = bool(blocked) and len(blocked) == len(journal)
-        if missing or (not rows and not only_evidence_blocks):
+        block_reasons = {k: code for k, row in journal.items() if (code := report_block_reason(row, int(k), trials))}
+        blocked = {k: journal[k]["reason"] for k in block_reasons}
+        only_recorded_blocks = bool(blocked) and len(blocked) == len(journal)
+        if missing or (not rows and not only_recorded_blocks):
             return "", {
                 "status": "failed",
                 "error": "Missing completed per-result explanations",
@@ -130,7 +131,8 @@ async def execute(plan, loop, run_dir, args, kwargs, invoke, read):
             directory / "comparison.json",
             {
                 "run_tag": plan["run_tag"],
-                "blocked_insufficient_evidence": blocked,
+                "blocked_insufficient_evidence": {k: blocked[k] for k in blocked if block_reasons[k] == "insufficient_evidence"},
+                "blocked_no_features_selected": {k: blocked[k] for k in blocked if block_reasons[k] == "no_features_selected"},
                 "results": [{k: r.get(k) for k in ("result_id", "trial", "model", "auc")} for r in rows],
             },
         )

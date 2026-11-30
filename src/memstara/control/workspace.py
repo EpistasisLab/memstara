@@ -437,7 +437,8 @@ class PipelineWorkspace:
                 raise ValueError("This pipeline is already running; pause or resume its current execution")
             history = manager.finished()
             latest = history[0] if history else None
-            retry_modes = ("retry", "retry_incomplete", "retry_updated_skills", "retry_updated_data_skills")
+            retry_modes = ("retry", "retry_incomplete", "retry_updated_skills", "retry_updated_data_skills",
+                           "retry_empty_feature_selections")
             if mode not in ("initial", "additional", "fresh", *retry_modes):
                 raise ValueError("Invalid execution mode")
             if latest and mode == "initial":
@@ -480,7 +481,8 @@ class PipelineWorkspace:
                     latest,
                     configuration,
                     key,
-                    incomplete=mode in ("retry_incomplete", "retry_updated_data_skills"),
+                    incomplete=mode in ("retry_incomplete", "retry_updated_data_skills", "retry_empty_feature_selections"),
+                    updated_feature_review=mode == "retry_empty_feature_selections",
                     updated_data_skills=mode == "retry_updated_data_skills",
                     updated_skills=mode == "retry_updated_skills",
                 )

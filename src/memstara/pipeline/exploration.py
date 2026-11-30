@@ -2,6 +2,7 @@
 
 import asyncio
 import itertools
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 from contextvars import ContextVar
@@ -78,6 +79,25 @@ def evidence_block(row, loop, trials=1):
     return row.get("reason") == "; ".join(
         f"Replicate {trial}: {INSUFFICIENT_EVIDENCE}" for trial in range(first, first + trials)
     )
+
+
+def report_block_reason(row, loop, trials=1):
+    """Classify recorded scientific outcomes without hiding technical failures."""
+    if evidence_block(row, loop, trials):
+        return "insufficient_evidence"
+    if row.get("outcome") != "blocked":
+        return None
+    if row.get("reason_code"):
+        return "no_features_selected" if row["reason_code"] == "no_features_selected" else None
+    # Older runs stored the controller's count prefix followed by free-form model text.
+    parts = re.split(r"; (?=Replicate [0-9]+: )", row.get("reason") or "")
+    first = (loop - 1) * trials + 1
+    if len(parts) == trials and all(
+        re.match(rf"Replicate {first + offset}: Selected 0 of [1-9][0-9]* candidate features\.(?: |$)", part)
+        for offset, part in enumerate(parts)
+    ):
+        return "no_features_selected"
+    return None
 
 
 def record_round(run_dir, iteration, outcome, reason="", *, reason_code=None):

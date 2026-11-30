@@ -205,7 +205,10 @@ def rebuild(root, *, recover_final_board=False):
                 "recovery_receipt": "report_rebuild.json",
                 "logical_experiment_id": index["id"],
                 "code": "report_rebuilt",
-                "blocked_insufficient_evidence": [row["loop"] for row in index["blocked_loops"]],
+                "blocked_insufficient_evidence": [row["loop"] for row in index["blocked_loops"]
+                                                  if row["reason_code"] == "insufficient_evidence"],
+                "blocked_no_features_selected": [row["loop"] for row in index["blocked_loops"]
+                                                 if row["reason_code"] == "no_features_selected"],
                 "message": "Final report assembled from verified analyses and recorded exploration outcomes.",
             },
         )

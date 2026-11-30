@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 
-def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=False, updated_skills=False, updated_data_skills=False):
+def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=False, updated_skills=False, updated_data_skills=False, updated_feature_review=False):
     if updated_data_skills and (not incomplete or updated_skills):
         raise ValueError("Updated data skills require a selective data-only retry")
     root = Path(record["run_dir"])
@@ -36,13 +36,21 @@ def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=Fa
     end = saved.get("waves")
     selection = None
     if incomplete:
-        if failure.get("status") not in ("failed", "interrupted", "cancelled", "incomplete", "completed_with_skips"):
+        if (failure.get("status") not in ("failed", "interrupted", "cancelled", "incomplete", "completed_with_skips")
+                and not (updated_feature_review and failure.get("status") == "completed")):
             raise ValueError("No unfinished execution is available for selective retry")
         if not frozen.get("combination_plan") or frozen["combination_plan"]["total_loops"] != end:
             raise ValueError("Selective retry requires the original complete combination schedule")
         from memstara.pipeline.retry_selection import pending_loops
 
         selection = pending_loops(outcomes, end, saved)
+        if updated_feature_review:
+            from memstara.pipeline.exploration import report_block_reason
+            selection = [i for i in selection if report_block_reason(
+                outcomes.get(str(i), {}), i, saved.get("trials", 1)
+            ) == "no_features_selected"]
+            if not selection:
+                raise ValueError("No recorded empty feature selection is available for retry")
         loop = selection[0]
     else:
         loop = failure.get("loop")
@@ -102,6 +110,12 @@ def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=Fa
         for key in ("experiment_policy", "hypothesis_policy", "dataset_sha256", "y_column")
         if key in frozen
     }
+    if updated_feature_review:
+        from memstara.pipeline.prompts import load_prompt
+        review = result["_retry_experiment_policy"].get("hypothesis_policy", {}).get("final_feature_review")
+        if not isinstance(review, dict) or review.get("version") != "hypothesis_agent_v1":
+            raise ValueError("This execution has no compatible final feature review")
+        review["prompt"] = load_prompt("board/final_feature_review")["system_prompt"]
     plan = frozen.get("combination_plan")
     if plan:
         from memstara.combinations import validate_plan

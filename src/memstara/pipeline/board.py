@@ -2178,7 +2178,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         from memstara.pipeline.exploration import (
             rounds,
             INSUFFICIENT_EVIDENCE,
-            evidence_block,
+            report_block_reason,
             write_progress,
             record_round,
             round_summary,
@@ -2248,11 +2248,14 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 reasons.update(matcher_wave.no_task_details)
                 reasons.update((trial, error["reason"]) for trial, error in matcher_wave.failures.items())
                 detail = "; ".join(f"Replicate {trial + 1}: {reason}" for trial, reason in sorted(reasons.items()))
-                evidence_only = not matcher_wave.failures and all(
-                    matcher_wave.no_task_reasons.get(trial) == "insufficient_evidence" for trial in trials
-                )
+                outcomes = {matcher_wave.no_task_reasons.get(trial) for trial in trials}
+                reason_code = None
+                if not matcher_wave.failures and len(outcomes) == 1:
+                    reason = outcomes.pop()
+                    if reason in {"insufficient_evidence", "no_features_selected"}:
+                        reason_code = reason
                 record_round(run_dir, wave + 1, "blocked", detail or "Exploration produced no data tasks.",
-                             reason_code="insufficient_evidence" if evidence_only else None)
+                             reason_code=reason_code)
                 waves_run += 1
                 checkpoint.advance(wave, dry_streak=0, waves_run=waves_run,
                                    seeded_total=seeded_total, missing_trials=missing_trials)
@@ -2540,8 +2543,9 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             return 1
         journal_path = run_dir / "iteration_outcomes.json"
         journal = json.loads(journal_path.read_text()) if journal_path.exists() else {}
-        evidence_loops = {int(k) for k, row in journal.items() if evidence_block(row, int(k), args.trials)}
-        unresolved_trials = [trial for trial in missing_trials if trial // args.trials + 1 not in evidence_loops]
+        block_reasons = {int(k): reason for k, row in journal.items()
+                         if (reason := report_block_reason(row, int(k), args.trials))}
+        unresolved_trials = [trial for trial in missing_trials if trial // args.trials + 1 not in block_reasons]
         if not seeded_total and unresolved_trials and "matcher_recovery" in checkpoint.state:
             atomic_json(run_dir / "pipeline_status.json", {"status": "incomplete", "missing_trials": missing_trials,
                         "exploration": summary, "report_completed": False})
@@ -2657,15 +2661,15 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         if not report_ok:
             note("Report failed; see report_status.json. Completed analysis results are preserved.")
         validation_ok = final_validation is None or final_validation.get("status") == "completed"
-        if not task_count and evidence_loops and (final_validation or {}).get("status") == "not_run":
+        if not task_count and block_reasons and (final_validation or {}).get("status") == "not_run":
             validation_ok = True
         successful_analyses = (
             report_ok
             and validation_ok
-            and (task_count > 0 or bool(evidence_loops))
+            and (task_count > 0 or bool(block_reasons))
             and not unfinished
             and not unresolved_trials
-            and (summary or {}).get("blocked", 0) == len(evidence_loops)
+            and (summary or {}).get("blocked", 0) == len(block_reasons)
         )
         skipped = (summary or {}).get("skipped", 0)
         complete = successful_analyses and not skipped
@@ -2684,7 +2688,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                     else "incomplete",
                     "exploration": summary,
                     "report_completed": report_ok,
-                    "blocked_insufficient_evidence": sorted(evidence_loops),
+                    "blocked_insufficient_evidence": sorted(k for k, v in block_reasons.items() if v == "insufficient_evidence"),
+                    "blocked_no_features_selected": sorted(k for k, v in block_reasons.items() if v == "no_features_selected"),
                     "feature_audit": audit_status,
                     "unfinished_task_ids": unfinished,
                     "missing_trials": sorted(set(missing_trials)),

@@ -194,3 +194,33 @@ def test_evidence_block_finishes_report_and_is_excluded_from_retry(experiment):
     assert not recovered(roots[-1])
     assert pending_loops(outcomes, 29, {}) == [25, 29]
     assert report_index(configs[-1], roots[-1])[0]["missing_loops"] == [25]
+
+
+@pytest.mark.parametrize("code", [None, "no_features_selected"])
+def test_empty_feature_selection_rebuilds_as_blocked(experiment, code):
+    configs, roots = experiment
+    root = roots[0]
+    (root / "explanation_io/loop-25.json").unlink()
+    path = root / "iteration_outcomes.json"
+    outcomes = json.loads(path.read_text())
+    row = {"outcome": "blocked", "reason": "Replicate 25: Selected 0 of 10 candidate features. Rationale."}
+    if code:
+        row["reason_code"] = code
+    outcomes["25"] = row
+    path.write_text(json.dumps(outcomes))
+    assert rebuild(roots[-1])["combinations"] == 63
+    status = json.loads((roots[-1] / "pipeline_status.json").read_text())
+    assert status["blocked_no_features_selected"] == [25]
+    assert status["blocked_insufficient_evidence"] == []
+    assert recovered(roots[-1])
+
+
+def test_partial_or_technical_block_remains_missing():
+    from memstara.pipeline.exploration import report_block_reason
+
+    row = {"outcome": "blocked", "reason": "Replicate 3: Selected 0 of 4 candidate features. None."}
+    assert report_block_reason(row, 2, 2) is None
+    row["reason"] += "; Replicate 4: Matching interrupted"
+    assert report_block_reason(row, 2, 2) is None
+    row["reason_code"] = "matcher_error"
+    assert report_block_reason(row, 3) is None
