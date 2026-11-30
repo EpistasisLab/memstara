@@ -1243,7 +1243,7 @@ Saved run keys remain stable across file moves. For example, `board/report` reso
 
 | Agent | Skill sources |
 |---|---|
-| Hypothesis | [Current HIV choices](src/memstara/agent_guidance/hypothesis_agent/skills/hiv/), [heart failure](src/memstara/agent_guidance/hypothesis_agent/skills/heart_failure/), and other skills in the role's `not_used/` folders |
+| Hypothesis | [Current HIV choices](src/memstara/agent_guidance/hypothesis_agent/skills/hiv/archived_skills/), [heart failure](src/memstara/agent_guidance/hypothesis_agent/skills/heart_failure/), and other skills in the role's `not_used/` folders |
 | Data | [Data allocation](src/memstara/agent_guidance/data_agent/skills/) |
 | ML | [Model training](src/memstara/agent_guidance/ml_agent/skills/) |
 | Interpreter | [SHAP and LIME](src/memstara/agent_guidance/interpreter_agent/skills/) |

@@ -21,6 +21,7 @@ CLAUDE.md
 BACKLOG.md
 # Keep every filename containing kr local, regardless of case.
 *[kK][rR]*
+/src/memstara/agent_guidance/hypothesis_agent/skills/hiv/**/*.docx
 scripts/backlog_to_issues.py
 /docs/
 daily_log/
