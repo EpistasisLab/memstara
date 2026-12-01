@@ -162,7 +162,10 @@ def project_playbooks():
 
     specialists = {filename for filename, _, _ in SPECIALIST_SKILLS.values()}
     for stage, folder in ROLE_FOLDERS.items():
-        for path in sorted((AGENT_GUIDANCE_DIR / folder / "skills").rglob("*.md")):
+        skills_dir = AGENT_GUIDANCE_DIR / folder / "skills"
+        for path in sorted(skills_dir.rglob("*.md")):
+            if "originals" in path.relative_to(skills_dir).parts[:-1]:
+                continue
             if path.name not in specialists and not path.name.endswith("_KR.md"):
                 yield stage, path
 

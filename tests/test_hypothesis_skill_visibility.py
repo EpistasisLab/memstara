@@ -67,6 +67,10 @@ def test_hiv_menu_offers_four_active_skills(tmp_path, monkeypatch):
     assert offered == expected
     hiv_folder = prompts.AGENT_GUIDANCE_DIR / "hypothesis_agent/skills/hiv"
     assert {path.stem for path in hiv_folder.glob("*.md") if not path.name.endswith("_KR.md")} == set(offered)
+    # Baseline copies must never shadow the editable prompts or create duplicate IDs.
+    discovered = [path for stage, path in prompts.project_playbooks()
+                  if stage == "hypothesis" and path.stem in offered]
+    assert sorted(discovered) == sorted(hiv_folder / (name + ".md") for name in offered)
     visible = {item['id']: item for item in catalog.catalog()}
     for name in offered:
         assert visible[name]['stage'] == 'hypothesis'
