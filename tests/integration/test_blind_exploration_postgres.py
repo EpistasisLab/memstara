@@ -121,14 +121,15 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
         turns.append(messages[-1].copy())
         if len(turns) == 1:
             return call("register_concepts", {"proposals": [proposal]})
-        if len(turns) == 2:
-            ids = json.loads(turns[-1]["content"])["registered"][0]["concept_ids"]
-            return call("submit_to_matcher", {"concept_ids": ids})
-        assert json.loads(turns[-1]["content"]) == {"accepted": True}
+        assert json.loads(turns[-1]["content"])["registered"][0]["concept_ids"]
+        assert not scored
         assert "first" not in json.dumps(messages[1:]) and "second" not in json.dumps(messages[1:])
         return {"role": "assistant", "content": "Done"}
 
+    scored = []
+
     def score(concept, allowed):
+        scored.append(concept)
         return dict(list({"first": 0.85, "second": 0.92}.items())[:match_count])
 
     async def run(conn):
@@ -140,7 +141,8 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
     finally:
         await second.close()
     assert len(review_calls) == int(bool(match_count))
-    assert len(turns) == 3 and a == b
+    assert len(turns) == 2 and a == b
+    assert sorted(scored) == sorted(proposal["predictor_concepts"])
     assert await database.fetchval("SELECT count(*) FROM memstara_hypothesis_feature_matches") == 2 * match_count
     if match_count:
         row = await database.fetchrow("SELECT * FROM memstara_blackboard")
@@ -379,7 +381,7 @@ async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypa
     async def completion(**kwargs):
         messages = kwargs["messages"]
         requests.append(messages[-1])
-        assert {t["function"]["name"] for t in kwargs["tools"]} == {"okf_list_domains", "okf_browse", registration, "submit_to_matcher"}
+        assert {t["function"]["name"] for t in kwargs["tools"]} == {"okf_list_domains", "okf_browse", registration}
         fn = next(t["function"] for t in kwargs["tools"] if t["function"]["name"] == registration)
         assert fn["parameters"]["required"] == [field]
         if len(requests) == 1:
@@ -391,11 +393,8 @@ async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypa
         elif len(requests) == 3:
             assert messages[-1]["role"] == "user" and field in messages[-1]["content"]
             message = call(registration, {field: [proposal]})
-        elif len(requests) == 4:
-            ids = json.loads(requests[-1]["content"])["registered"][0]["concept_ids"]
-            message = call("submit_to_matcher", {"concept_ids": ids})
         else:
-            assert json.loads(requests[-1]["content"]) == {"accepted": True}
+            assert json.loads(requests[-1]["content"])["registered"][0]["concept_ids"]
             message = {"role": "assistant", "content": "Complete"}
         return ModelResponse(
             model="gpt-4o-mini",
@@ -404,14 +403,14 @@ async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypa
 
     monkeypatch.setattr(llm_service, "_acompletion", completion)
     task = await explore(database, tmp_path, plan, 0, 0, score=lambda c, a: {"second": 0.72})
-    assert task and len(requests) == 5
+    assert task and len(requests) == 4
     assert (
         len(
             json.loads(await database.fetchval("SELECT resume_state FROM memstara_hypothesis_explorations"))[
                 "model_calls"
             ]
         )
-        == 5
+        == 4
     )
 
 

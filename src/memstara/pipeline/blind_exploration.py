@@ -131,9 +131,7 @@ def proposal_tool(schema, instructions, name="register_concepts", field="proposa
 
 
 PROPOSE = proposal_tool(PROPOSAL, "Register one or more source-grounded concept proposals.")
-SUBMIT = tool("submit_to_matcher", "Submit registered concepts for matching. Returns a receipt.",
-              {"concept_ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1}}, ["concept_ids"])
-TOOLS = [LIST_DOMAINS, tool("okf_browse", "Read and cite OKF source packets.", BROWSE_ARGUMENTS), PROPOSE, SUBMIT]
+TOOLS = [LIST_DOMAINS, tool("okf_browse", "Read and cite OKF source packets.", BROWSE_ARGUMENTS), PROPOSE]
 SEARCHABLE_OKF_TOOLS = [
     LIST_DOMAINS,
     tool("okf_search", "Find OKF documents by clinical topic in titles, descriptions and tags. "
@@ -142,7 +140,7 @@ SEARCHABLE_OKF_TOOLS = [
     tool("okf_browse", "Read an exact source_id from search or page through a domain. "
          "Use its packet_id and exact source text as proposal evidence.",
          {**BROWSE_ARGUMENTS, "source_id": TEXT}),
-    PROPOSE, SUBMIT,
+    PROPOSE,
 ]
 
 
@@ -178,7 +176,6 @@ GENERAL_KNOWLEDGE_PROPOSAL = {
 }
 GENERAL_KNOWLEDGE_TOOLS = [
     proposal_tool(GENERAL_KNOWLEDGE_PROPOSAL, "Register concepts with a general-knowledge rationale."),
-    SUBMIT,
 ]
 
 
@@ -267,19 +264,6 @@ async def dispatch(conn, run, plan, wave, name, args, read_okf):
     registration, field = proposal_contract(plan)
     if name == registration:
         return await register_proposals(conn, plan, wave, str(run["registration_writer"]), args[field])
-    if name == "submit_to_matcher":
-        ids = args["concept_ids"]
-        if not ids or any(type(i) is not int for i in ids):
-            return {"error": "Supply registered concept IDs"}
-        found = await conn.fetch(
-            """UPDATE memstara_hypothesis_concepts SET match_requested=TRUE
-            WHERE exploration_id=$1 AND concept_id=ANY($2::bigint[]) RETURNING concept_id""",
-            run["exploration_id"],
-            ids,
-        )
-        if {r["concept_id"] for r in found} != set(ids):
-            raise ValueError("Unknown concept ID for this replicate")
-        return {"accepted": True}
     return {"error": "Unknown exploration tool"}
 
 
@@ -304,8 +288,6 @@ async def process_tool(conn, run, state, plan, wave, read_okf):
             result = {"error": "Invalid arguments or concept reference for this exploration"}
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})
         pending.pop(0)
-        if fn["name"] == "submit_to_matcher" and result.get("accepted"):
-            state["requested_work"] = True
         await save_state(conn, run["exploration_id"], state)
 
 
@@ -459,12 +441,6 @@ async def explore(
         while not run["exploration_finished"]:
             if wait:
                 await wait()
-            if state.get("requested_work"):
-                if not await process_pending(conn, eid, allowed, requested_only=True, resume=recover_errors, score=scorer):
-                    raise ExplorationInterrupted("matcher", "Matching interrupted before the next model turn")
-                recover_errors = False
-                del state["requested_work"]
-                await save_state(conn, eid, state)
             pending = state.get("pending", [])
             if pending:
                 await process_tool(conn, run, state, plan, wave, read_okf)

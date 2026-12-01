@@ -44,14 +44,13 @@ async def record_error(conn, exploration, concept, attempts, reason, terminal):
         )
 
 
-async def process_pending(conn, exploration, allowed, *, score=score_concept, resume=False, requested_only=False):
+async def process_pending(conn, exploration, allowed, *, score=score_concept, resume=False):
     """Reserve attempts before computing. The caller holds the exploration session lock."""
     concepts = await conn.fetch(
         """SELECT concept_id, concept_name, attempts, status FROM memstara_hypothesis_concepts
-           WHERE exploration_id=$1 AND status <> 'completed' AND (NOT $2 OR match_requested)
+           WHERE exploration_id=$1 AND status <> 'completed'
            ORDER BY concept_id""",
         exploration,
-        requested_only,
     )
     for concept in concepts:
         cid = concept["concept_id"]
