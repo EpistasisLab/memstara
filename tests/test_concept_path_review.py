@@ -111,3 +111,25 @@ def test_prediction_review_only_for_new_runs_with_prediction_tables():
     literature = {"hypothesis_policy": {}, "knowledge_hashes": {"papers/study.md": "hash"}}
     freeze(literature, args)
     assert "prediction_edge_review" not in literature["hypothesis_policy"]
+
+
+def test_graph_document_and_row_results_both_remain_openable():
+    from memstara.pipeline.source_discovery import record_followup, search_read_gaps
+
+    progress = {"existing_graph": {"row_reviews": {}}}
+    doc = "addiction-kb/mechanisms/alcohol-use-disorder"
+    row = "addiction-kb/mechanisms/comorbidity"
+    record_followup(progress, "okf_search_addiction_kb", {
+        "results": [{"matched": 1, "hits": [{"id": doc}]}],
+        "row_results": [{"total": 1, "hits": [{"source_id": row, "path_id": "line-27"}]}],
+    })
+    assert "line-27" in search_read_gaps(progress)[0]
+    def read(source):
+        record_followup(progress, "okf_read_graph_path", {
+            "packet_id": "passage", "documents": [{"id": source, "text_offset": 0,
+                "text": "Document introduction", "visible_paths": [], "evidence_unit": "document_text"}]})
+    read(row)
+    assert search_read_gaps(progress)
+    read(doc)
+    assert not search_read_gaps(progress)
+    assert progress["existing_graph"]["row_reviews"] == {}

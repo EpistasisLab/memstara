@@ -77,7 +77,7 @@ def begin(state, system, plan, group, turns):
                 instructions += (
                     " Send each independent topic as one array entry. Select a literature hit by source_id "
                     "and text_offset, a graph path or predicted edge by source_id and path_id from row_results. "
-                    "If no row matches, you can read document prose at a passage offset. A row receipt links "
+                    "For existing graph document hits, read the returned source and passage offset. For predicted edge hits, inspect the returned row. A row receipt links "
                     "its exact path automatically to each concept registered from it. For each specifically read "
                     "row that yields no concept, call record_unused_row with its packet_id and your reason. "
                     "Batch independent calls early. Do not cite a reviewed but unused row as evidence."
@@ -128,7 +128,10 @@ def record_followup(progress, name, result):
         queries = result.get("document_results", result.get("results", []))
         row_groups = result.get("row_results", [])
         rows = result.get("hits", []) + [hit for q in row_groups for hit in q["hits"]]
-        hits = rows or [hit for query in queries for hit in query["hits"]]
+        documents = [hit for query in queries for hit in query["hits"]]
+        # Existing-graph search returns both document and row hits. A read at
+        # either returned position counts, with its original evidence type.
+        hits = rows + documents if group == "existing_graph" else (rows or documents)
         entry["searched"] = True
         entry["had_matches"] = bool(entry.get("had_matches") or result.get("total") or any(q["total"] for q in row_groups)
                                     or any(query["matched"] for query in queries))
@@ -167,7 +170,16 @@ def search_read_gaps(progress):
             gaps.append("Search with " + SEARCH[group])
         elif entry.get("had_matches") and not entry.get("opened"):
             reader = READ[group] if "row_reviews" in entry else "okf_browse"
-            gaps.append("Open a returned " + group + " hit at its matching position with " + reader)
+            message = "Open a returned " + group + " hit at its matching position with " + reader
+            if targets := entry.get("targets"):
+                target = targets[0]
+                args = {"source_id": target["source_id"]}
+                if target["path_id"]:
+                    args["path_id"] = target["path_id"]
+                else:
+                    args["text_offset"] = target["offset"]
+                message += "; one exact call is " + reader + "(" + json.dumps(args) + ")"
+            gaps.append(message)
     return gaps
 
 
