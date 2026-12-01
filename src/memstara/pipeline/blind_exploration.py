@@ -144,7 +144,7 @@ SEARCHABLE_OKF_TOOLS = [
 ]
 
 
-def path_citation_tools():
+def path_citation_tools(*, review=False):
     from copy import deepcopy
 
     schema = deepcopy(PROPOSAL)
@@ -154,14 +154,33 @@ def path_citation_tools():
         "type": "array", "items": {"type": "object", "properties": dict.fromkeys(fields, TEXT), "required": fields}
     }
     origin["required"].append("path_citations")
-    propose = proposal_tool(schema, "Register concept proposals. Cite each KG path you used from "
-                           "visible_paths in okf_browse with its packet_id, source_id, path_id and reason. "
-                           "Include all cited source IDs in source_ids. Supply an empty path_citations "
-                           "array if you used only the source text.")
+    instructions = (
+        "Register concept proposals. Cite each KG path you used from "
+        "visible_paths in okf_browse with its packet_id, source_id, path_id and reason. "
+        "Include all cited source IDs in source_ids. Supply an empty path_citations "
+        "array if you used only the source text."
+    )
+    if review:
+        group = {"packet_id": TEXT, "source_id": TEXT, "path_ids": STRINGS, "reason": TEXT}
+        origin["properties"]["path_review"] = {
+            "type": "object", "required": ["declaration", "excluded"],
+            "properties": {
+                "declaration": {"type": "string", "enum": ["reviewed", "none_reviewed"]},
+                "excluded": {"type": "array", "items": {"type": "object", "properties": group, "required": list(group)}},
+            },
+        }
+        origin["required"].append("path_review")
+        instructions += (" For each concept explicitly declare none_reviewed if you did not assess any paths "
+                         "(including when none were offered). Otherwise declare reviewed and record each "
+                         "assessed path as cited or excluded. Group excluded path IDs from one packet and "
+                         "source by their shared reason. Do not guess reasons for unassessed paths or "
+                         "include exclusion-only documents in source_ids.")
+    propose = proposal_tool(schema, instructions)
     return [propose if t is PROPOSE else t for t in SEARCHABLE_OKF_TOOLS]
 
 
 PATH_CITATION_TOOLS = path_citation_tools()
+PATH_REVIEW_TOOLS = path_citation_tools(review=True)
 FINAL_FEATURE_TOOL = tool(
     "submit_final_features", "Submit the final input columns. When columns is empty, explain why in exclusion_reason.",
     {"columns": STRINGS, "exclusion_reason": TEXT}, ["columns"],
@@ -183,6 +202,8 @@ def exploration_tools(plan):
     policy = plan.get("hypothesis_policy", {})
     if plan.get("no_knowledge_condition"):
         tools = GENERAL_KNOWLEDGE_TOOLS
+    elif policy.get("concept_path_review"):
+        tools = PATH_REVIEW_TOOLS
     elif policy.get("concept_path_citations"):
         tools = PATH_CITATION_TOOLS
     elif policy.get("okf_topic_search"):

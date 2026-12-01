@@ -12,6 +12,18 @@ class PathCitation(TypedDict):
     reason: str
 
 
+class PathExclusion(TypedDict):
+    packet_id: str
+    source_id: str
+    path_ids: list[str]
+    reason: str
+
+
+class PathReview(TypedDict):
+    declaration: str
+    excluded: list[PathExclusion]
+
+
 class ConceptOrigin(TypedDict):
     """One source-first concept copied from an actual OKF browse receipt."""
     concept: str
@@ -19,6 +31,7 @@ class ConceptOrigin(TypedDict):
     source_id: str
     evidence_quote: str
     path_citations: NotRequired[list[PathCitation]]
+    path_review: NotRequired[PathReview]
 
 
 class QuestionProposal(TypedDict):
@@ -268,7 +281,7 @@ def hypothesis_text(contract):
 def validate_saved(contract, text, plan):
     if not isinstance(contract, dict) or contract.get("version") != VERSION:
         raise ValueError("Question has no verified fixed-target contract; generate a new question")
-    rebuilt = make_contract({**contract, "text": text}, plan)
+    rebuilt = make_contract({**contract, "text": text}, {**plan, "_revalidate_saved_review": True})
     if rebuilt != contract:
         raise ValueError("Question contract is inconsistent")
     return contract

@@ -72,7 +72,7 @@ async def register_proposals(conn, plan, wave, writer, proposals):
     rejected = []
     async with conn.transaction():
         run = await conn.fetchrow(
-            """SELECT exploration_id, pipeline_number, replicate FROM memstara_hypothesis_explorations
+            """SELECT exploration_id, pipeline_number, replicate, resume_state FROM memstara_hypothesis_explorations
                WHERE run_tag = $1 AND registration_writer::text = $2
                  AND NOT exploration_finished FOR UPDATE""",
             plan["run_tag"], writer,
@@ -87,6 +87,11 @@ async def register_proposals(conn, plan, wave, writer, proposals):
             belongs = (run["replicate"] - 1) // plan["trials"] == wave
         if not belongs:
             raise ValueError("Proposal wave differs from the assigned exploration")
+        if plan.get("hypothesis_policy", {}).get("concept_path_review") and not plan.get("no_knowledge_condition"):
+            from memstara.pipeline.concept_path_review import offered_paths
+
+            messages = json.loads(run["resume_state"]).get("messages", [])
+            plan = {**plan, "offered_review_paths": offered_paths(messages)}
         for index, item in enumerate(proposals):
             try:
                 if not isinstance(item, dict):

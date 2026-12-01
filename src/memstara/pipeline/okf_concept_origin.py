@@ -46,8 +46,7 @@ def validate(item, plan):
     root = Path(config).resolve().parent / 'question_source_packets'
     cache, checked = {}, []
 
-    def document(entry):
-        packet = entry.get('packet_id', '')
+    def load_packet(packet):
         if not isinstance(packet, str) or not re.fullmatch('[a-f0-9]{32}', packet):
             raise ValueError('Copy packet_id from the actual okf_browse response')
         if packet not in cache:
@@ -62,6 +61,10 @@ def validate(item, plan):
         if (record.get('version') != VERSION or record.get('run_tag') != plan.get('run_tag')
                 or record.get('origin_wave') != item.get('origin_wave')):
             raise ValueError('Source packet must belong to this run and Pipeline/Replicate position')
+        return record
+
+    def document(entry):
+        record = load_packet(entry.get('packet_id', ''))
         source = entry.get('source_id')
         docs = [d for d in record.get('documents', []) if d.get('id') == source and not d.get('error')]
         if len(docs) != 1 or source not in (item.get('source_ids') or []):
@@ -91,6 +94,23 @@ def validate(item, plan):
                 parts = source.split('/')
                 origin['source_category'] = parts[1] if domain == 'addiction-kb' and len(parts) > 2 else domain
             origin['path_citations'] = verified_paths(refs, document)
+            if plan["hypothesis_policy"].get("concept_path_review"):
+                from memstara.pipeline.concept_path_review import validate_review
+
+                offered = plan.get("offered_review_paths", {})
+                if plan.get("_revalidate_saved_review"):
+                    offered = {}
+                    review = entry.get("path_review")
+                    if not isinstance(review, dict) or not isinstance(review.get("offered_packets"), list):
+                        raise ValueError("Saved path review is missing its packet inventory")
+                    for identifier in review["offered_packets"]:
+                        offered[identifier] = {
+                            (d["id"], path["path_id"]) for d in load_packet(identifier)["documents"]
+                            if not d.get("error") for path in d.get("visible_paths", [])
+                        }
+                if packet not in offered:
+                    raise ValueError("Concept origin was not offered to this writer before submission")
+                origin["path_review"] = validate_review(entry.get("path_review"), origin["path_citations"], offered)
         checked.append(origin)
     return checked
 

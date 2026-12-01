@@ -111,6 +111,18 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
         assert set(data) == {"objective", "target", "hypothesis_skill", "candidates"}
         return call("submit_final_features", {"columns": data["candidates"]})
 
+    if not general:
+        packet_id = proposal["concept_origins"][0]["packet_id"]
+        packet = json.loads((tmp_path / "question_source_packets" / f"{packet_id}.json").read_text())
+        for entry in proposal["concept_origins"]:
+            excluded = [] if entry["path_citations"] else [
+                dict(packet_id=packet_id, source_id="doc", path_ids=["line-4"], reason="Different exposure")]
+            entry["path_review"] = dict(declaration="reviewed", excluded=excluded)
+
+    async def browse(name, args):
+        assert name == "okf_browse"
+        return {"documents": packet["documents"], "packet_id": packet_id}
+
     turns = []
 
     async def ask(plan, messages):
@@ -119,7 +131,9 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
             assert plan["no_knowledge_condition"]
             assert "Procedure for this blind replicate" in messages[0]["content"]
         turns.append(messages[-1].copy())
-        if len(turns) == 1:
+        if not general and len(turns) == 1:
+            return call("okf_browse", {})
+        if len(turns) == (1 if general else 2):
             return call("register_concepts", {"proposals": [proposal]})
         assert json.loads(turns[-1]["content"])["registered"][0]["concept_ids"]
         assert not scored
@@ -133,7 +147,7 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
         return dict(list({"first": 0.85, "second": 0.92}.items())[:match_count])
 
     async def run(conn):
-        return await explore(conn, tmp_path, plan, 0, 0, ask=ask, score=score, select_features=choose)
+        return await explore(conn, tmp_path, plan, 0, 0, ask=ask, read_okf=browse, score=score, select_features=choose)
 
     second = await asyncpg.connect(blackboard.dsn())
     try:
@@ -141,7 +155,7 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
     finally:
         await second.close()
     assert len(review_calls) == int(bool(match_count))
-    assert len(turns) == 2 and a == b
+    assert len(turns) == (2 if general else 3) and a == b
     assert sorted(scored) == sorted(proposal["predictor_concepts"])
     assert await database.fetchval("SELECT count(*) FROM memstara_hypothesis_feature_matches") == 2 * match_count
     if match_count:
@@ -152,6 +166,10 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
             assert all(not m["concept_origin"] and not m["source_id"] for m in mappings)
         else:
             mappings = json.loads(row["evaluation"])["feature_mapping"]
+            from memstara.path_reporting import VERSION, handoff
+            report = handoff({**plan, "path_reporting_policy": VERSION}, dict(row))
+            assert "documented exclusions" in report["instructions"]
+            assert all(o["path_review"]["offered_count"] == 1 for o in report["evidence"]["concept_origins"])
             for mapping in mappings:
                 paths = mapping["concept_origin"]["path_citations"]
                 if mapping["concept"] == "Fatigue":
@@ -178,7 +196,8 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
             ml_task = json.loads(await claim_task("ml", plan["run_tag"], "ml-worker"))
             measured = json.loads(train_and_score(ml_task["subset_path"], "Y"))
             assert measured.get("features") == columns, measured
-            assert json.loads(await submit_result(a, worker="ml-worker"))["ok"]
+            reply = json.loads(await submit_result(a, worker="ml-worker"))
+            assert reply.get("ok"), reply
             assert json.loads(await claim_task("interpret", plan["run_tag"], "interpreter"))["task_id"] == a
             assert json.loads(await submit_result(a, interpretation="Synthetic result", worker="interpreter"))["ok"]
             output = json.loads(await read_results(plan["run_tag"]))["results"][0]
@@ -778,3 +797,96 @@ def test_review_budget_counts_complete_messages_and_tool_schema(monkeypatch):
     monkeypatch.setattr(litellm, "token_counter", count)
     with pytest.raises(ReviewInputTooLarge):
         check_input_size(model, messages, tools)
+
+
+@pytest.mark.parametrize("citation_mode", ["predicted", "text_only", "invalid_id"])
+async def test_forced_okf_prediction_reaches_selected_column(database, scenario, tmp_path, monkeypatch, citation_mode):
+    """Replay one fixed concept and column; vary only the graph citation."""
+    import os
+    from pathlib import Path
+    from memstara import path_reporting
+    from memstara.mcp_servers import okf
+    from memstara.pipeline.experiment_policy import freeze
+
+    plan, _ = scenario
+    source = "addiction-kb/predictions/edges/diseaseassociateswithdisease-p9"
+    column = "DX__F31.9__Bipolar disorder, unspecified"
+    concept = "Bipolar disorder"
+    # Optional read-only copy of the actual input document; CI uses its test row.
+    graph = tmp_path / "okf" / (source + ".md")
+    graph.parent.mkdir(parents=True)
+    corpus = os.environ.get("MEMSTARA_TEST_PREDICTION_OKF")
+    if corpus:
+        graph.write_bytes((Path(corpus) / (source + ".md")).read_bytes())
+    else:
+        graph.write_text("---\ntitle: Test predictions\ntype: Predicted Edges\n---\n"
+                         "| overall rank | source | target |\n|---|---|---|\n"
+                         "| 1490 | bipolar disorder | Bipolar disorder in partial remission |\n")
+    monkeypatch.setattr(okf, "_bundle_root", lambda: tmp_path / "okf")
+    monkeypatch.delenv("MEMSTARA_OKF_FIELDS", raising=False)
+    plan["feature_context"]["features"] = [{"column": column}]
+    plan["path_reporting_policy"] = path_reporting.VERSION
+    freeze(plan, SimpleNamespace(hypothesis_mode="matcher_no_feedback"))
+    (tmp_path / "config.json").write_text(json.dumps(plan))
+    reference = {}
+
+    async def browse(name, args):
+        assert name == "okf_browse"
+        return json.loads(okf.okf_browse(**args))
+
+    async def ask(plan, messages):
+        last = messages[-1]
+        if last["role"] == "user":
+            return call("okf_browse", {"source_id": source})
+        reply = json.loads(last["content"])
+        if "documents" in reply:
+            doc, = reply["documents"]
+            path, = [p for p in doc["visible_paths"] if p["row"]["overall rank"] == "1490"]
+            assert path["status"] == "predicted" and concept.lower() in path["row"]["source"].lower()
+            quote = next(line for line in doc["text"].splitlines() if line.startswith("| 1490 |"))
+            reference.update(packet_id=reply["packet_id"], source_id=source, path_id=path["path_id"],
+                             reason="The candidate diagnosis occurs in this predicted disease association.")
+            used = citation_mode != "text_only"
+            citation = {**reference, "path_id": "absent-row"} if citation_mode == "invalid_id" else reference
+            origin = dict(concept=concept, packet_id=reply["packet_id"], source_id=source,
+                          evidence_quote=quote, path_citations=[citation] if used else [],
+                          path_review={"declaration": "reviewed" if used else "none_reviewed", "excluded": []})
+            proposal = dict(predictor_concepts=[concept], rationale="Test diagnosis coding",
+                            source_ids=[source], okf_tags=["diagnosis"], concept_origins=[origin])
+            return call("register_concepts", {"proposals": [proposal]})
+        if "registered" in reply:
+            if citation_mode == "invalid_id":
+                assert not reply["registered"] and "path_id" in reply["rejected"][0]["reason"]
+                return {"role": "assistant", "content": "INSUFFICIENT_EVIDENCE: invalid reference"}
+        assert reply["registered"][0]["concept_ids"]
+        return {"role": "assistant", "content": "Done"}
+
+    def replay_match(name, allowed):
+        assert name == concept and column in allowed
+        # Fixed match from experiment 31, pipeline 1. Isolate attribution from embedding variability.
+        return {column: 0.9323092699050903}
+
+    async def select(plan, messages, *, tools):
+        assert json.loads(messages[-1]["content"])["candidates"] == [column]
+        return call("submit_final_features", {"columns": [column]})
+
+    task = await explore(database, tmp_path, plan, 0, 0, ask=ask, read_okf=browse,
+                         score=replay_match, select_features=select)
+    if citation_mode == "invalid_id":
+        assert task is None
+        assert await database.fetchval("SELECT count(*) FROM memstara_hypothesis_concepts") == 0
+        return
+
+    row = dict(await database.fetchrow("SELECT * FROM memstara_blackboard WHERE task_id=$1", task))
+    mapping, = json.loads(row["evaluation"])["feature_mapping"]
+    assert (mapping["column"], mapping["concept"]) == (column, concept)
+    evidence = path_reporting.handoff(plan, row)["evidence"]
+    origin, = evidence["concept_origins"]
+    assert origin == mapping["concept_origin"]
+    assert evidence["disclosure_required"] == (citation_mode == "predicted")
+    if citation_mode == "predicted":
+        saved, = origin["path_citations"]
+        assert saved["source_id"] == source and saved["path_id"] == reference["path_id"]
+        assert saved["status"] == "predicted"
+    else:
+        assert origin["path_citations"] == []

@@ -124,3 +124,16 @@ def test_real_mcp_argument_validation_preserves_concept_origins(receipt,monkeypa
     assert len(captured)==1, 'MCP validation must retain origins before preflight'
     assert captured[0]['concept_origins'][0]['packet_id']==item['concept_origins'][0]['packet_id']
     assert captured[0]['concept_origins'][0]['evidence_quote']==item['concept_origins'][0]['evidence_quote']
+
+
+def test_saved_review_revalidates_from_original_packets(receipt):
+    plan, item = receipt
+    entry = item["concept_origins"][0]
+    plan["hypothesis_policy"] = {"concept_path_citations": True, "concept_path_review": "concept_path_review_v1"}
+    visible = {entry["packet_id"]: set()}
+    entry.update(path_citations=[], path_review={"declaration": "none_reviewed", "excluded": []})
+    checked = origin.validate(item, {**plan, "offered_review_paths": visible})
+    assert checked[0]["path_review"]["status"] == "no_paths_offered"
+    assert origin.validate({**item, "concept_origins": checked}, {**plan, "_revalidate_saved_review": True}) == checked
+    with pytest.raises(ValueError, match="not offered"):
+        origin.validate(item, {**plan, "offered_review_paths": {}})

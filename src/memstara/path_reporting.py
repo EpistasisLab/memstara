@@ -170,9 +170,14 @@ def handoff(plan, task):
             if evidence["status"] == "unavailable":
                 evidence["status"] = "concept_origins_recorded"
             evidence["evidence_sha256"] = digest({k: v for k, v in evidence.items() if k != "evidence_sha256"})
+    instructions = INSTRUCTIONS
+    if any("path_review" in origin for origin in evidence.get("concept_origins", [])):
+        instructions += (" For each relevant concept distinguish no paths offered, explicitly none reviewed, "
+                         "used paths, documented exclusions and unconfirmed review. Explain exclusions only "
+                         "from the recorded reasons. Excluded paths are not evidence of use or novelty.")
     return {"version": VERSION, "run_tag": task["run_tag"], "trial": trial,
             "source_task_id": obj(evaluation.get("interpretation_branch")).get("source_task_id", task["task_id"]),
-            "question_id": task.get("question_id"), "evidence": evidence, "instructions": INSTRUCTIONS}
+            "question_id": task.get("question_id"), "evidence": evidence, "instructions": instructions}
 
 
 def audit(handoff_record, text):
