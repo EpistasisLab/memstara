@@ -35,7 +35,7 @@ def save_packet(config, wave, payload):
 
 
 def validate(item, plan):
-    """Each exact extracted concept must occur in its actual returned source quote."""
+    """Verify each concept’s source packet and quoted evidence."""
     origins = item.get('concept_origins')
     concepts = item['predictor_concepts']
     if not isinstance(origins, list) or len(origins) != len(concepts):
@@ -78,10 +78,16 @@ def validate(item, plan):
         source, packet, quote = entry['source_id'], entry['packet_id'], entry.get('evidence_quote')
         if not isinstance(quote, str) or not 1 <= len(quote) <= 2000:
             raise ValueError('Copy a bounded evidence_quote and source_id from the returned source packet')
-        if quote not in doc.get('text', '') or concept.casefold() not in quote.casefold():
-            raise ValueError('Extract the concept name from the quoted OKF text; do not add an unmentioned qualifier or retrospectively search for a proposed concept')
+        from memstara.pipeline.source_discovery import AGENT_LABEL
+
+        agent_label = plan.get("hypothesis_policy", {}).get("concept_label_policy") == AGENT_LABEL
+        if quote not in doc.get('text', ''):
+            raise ValueError("Copy evidence_quote exactly from the opened source packet")
+        literal = concept.casefold() in quote.casefold()
         origin = {'concept': concept, 'packet_id': packet, 'source_id': source,
                   'evidence_quote': quote, 'source_text_sha256': hashlib.sha256(doc['text'].encode()).hexdigest()}
+        if agent_label or not literal:
+            origin["concept_label_basis"] = "in_quote" if literal else "agent_interpretation"
         if plan.get('hypothesis_policy', {}).get('concept_path_citations'):
             refs = entry.get('path_citations')
             if not isinstance(refs, list):
@@ -93,8 +99,52 @@ def validate(item, plan):
                 origin['domain'] = domain
                 parts = source.split('/')
                 origin['source_category'] = parts[1] if domain == 'addiction-kb' and len(parts) > 2 else domain
+            from memstara.pipeline import source_discovery
+            if (plan["hypothesis_policy"].get("source_followup") == source_discovery.TYPED_READ
+                    and plan["hypothesis_policy"].get("source_discovery") in source_discovery.SHARED):
+                paths = doc.get("visible_paths", [])
+                if paths:
+                    if len(paths) != 1:
+                        raise ValueError("Choose a single graph row with the source-specific reader")
+                    required = (packet, source, paths[0]["path_id"])
+                    if refs and any((r.get("packet_id"), r.get("source_id"), r.get("path_id")) != required for r in refs if isinstance(r, dict)):
+                        raise ValueError("The cited row must match the selected row receipt")
+                    if not refs:
+                        refs = [{"packet_id": packet, "source_id": source, "path_id": paths[0]["path_id"],
+                                 "reason": item["rationale"]}]
+                elif refs:
+                    raise ValueError("A passage receipt supports document text only")
+                origin["evidence_unit"] = doc.get("evidence_unit") or (
+                    ("predicted_edge" if paths[0]["status"] == "predicted" else "graph_path") if paths
+                    else "literature_passage")
+                origin["text_offset"] = doc.get("text_offset", paths[0].get("text_offset", 0) if paths else 0)
             origin['path_citations'] = verified_paths(refs, document)
-            if plan["hypothesis_policy"].get("concept_path_review"):
+            if plan["hypothesis_policy"].get("source_discovery") in (source_discovery.VERSION, *source_discovery.SHARED):
+                group = source_discovery.classify(source, doc.get("document_type", ""))
+                expected = (entry.get("discovery_source") if plan.get("_revalidate_saved_review")
+                            else plan.get("_discovery_group"))
+                if not group or expected not in (group, "all"):
+                    raise ValueError("Use a source from the active discovery collection")
+                status = entry.get("outcome_evidence_status", "not_established")
+                if status not in source_discovery.OUTCOME_EVIDENCE:
+                    raise ValueError("Supply an outcome_evidence_status or omit it for not_established")
+                visible_packets = (entry.get("discovery_packets", []) if plan.get("_revalidate_saved_review")
+                                   else list(plan.get("offered_review_paths", {})))
+                if packet not in visible_packets:
+                    raise ValueError("Open the discovery document before registration")
+                for ref in refs:
+                    cited = document(ref)
+                    if (ref["packet_id"] not in visible_packets or
+                            source_discovery.classify(cited["id"], cited.get("document_type", "")) != group):
+                        raise ValueError("Cite only rows opened by this discovery session")
+                if plan["hypothesis_policy"].get("random_read") in (source_discovery.RANDOM_READ, *source_discovery.SHARED):
+                    draw = load_packet(packet).get("random_draw")
+                    origin["read_method"] = "random_draw" if draw else "browse"
+                    if draw:
+                        origin["draw_number"] = draw["draw_number"]
+                origin.update(discovery_source=group, outcome_evidence_status=status,
+                              discovery_packets=sorted({packet, *(ref["packet_id"] for ref in refs)}))
+            elif plan["hypothesis_policy"].get("concept_path_review"):
                 from memstara.pipeline.concept_path_review import validate_review
 
                 offered = plan.get("offered_review_paths", {})
@@ -110,7 +160,10 @@ def validate(item, plan):
                         }
                 if packet not in offered:
                     raise ValueError("Concept origin was not offered to this writer before submission")
-                origin["path_review"] = validate_review(entry.get("path_review"), origin["path_citations"], offered)
+                origin["path_review"] = validate_review(
+                    entry.get("path_review"), origin["path_citations"], offered,
+                    version=plan["hypothesis_policy"]["concept_path_review"],
+                )
         checked.append(origin)
     return checked
 
@@ -140,11 +193,11 @@ Browse the actual OKF before choosing predictor concepts. Use okf_list_domains f
 its existing categories, then okf_browse to read documents in catalog order. The
 question stage has no keyword search, arbitrary document lookup, CSV or matcher.
 Do not start from a self-proposed clinical concept and search for supporting text.
-Extract each predictor_concept as a concrete clinical entity/measurement phrase
-present in the returned text. Do not add an unmentioned subtype, timing or history.
+Name each predictor_concept as a concrete clinical entity or measurement motivated
+by the returned text. Do not add an unmentioned subtype, timing or history.
 The study target and selected skill guide the research scope, not extra predictors.
 For each question submit concept_origins in predictor_concepts order, each with
-concept, packet_id, source_id and an exact evidence_quote containing that concept.
+concept, packet_id, source_id and an exact evidence_quote from the packet.
 Include those sources in source_ids. Explain the source relationship and inferential
 limits in rationale. A lexical occurrence is not proof of a mechanism or causality.
 Use returned next_offset to browse other documents and text_offset to read later

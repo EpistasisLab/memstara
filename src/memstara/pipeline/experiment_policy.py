@@ -43,6 +43,18 @@ def freeze(state, args: Any, previous=None):
 
             state["hypothesis_policy"]["concept_path_citations"] = True
             state["hypothesis_policy"]["concept_path_review"] = review_version
+            state["hypothesis_policy"]["prediction_edge_search"] = True
+            if any(name.startswith("addiction-kb/predictions/edges/") and not name.endswith("/index.md")
+                   for name in state.get("knowledge_hashes", {})):
+                state["hypothesis_policy"]["prediction_edge_review"] = "search_and_review_v1"
+            if any(name.startswith(("hiv-suppression/", "addiction-kb/")) for name in state.get("knowledge_hashes", {})):
+                state["hypothesis_policy"]["source_specific_search"] = True
+                from memstara.pipeline.source_discovery import AGENT_LABEL, EXPLORATORY, PER_SOURCE, TYPED_READ
+                state["hypothesis_policy"].update(
+                    random_read=PER_SOURCE, source_discovery=PER_SOURCE, source_followup=TYPED_READ,
+                    candidate_retention=EXPLORATORY, concept_label_policy=AGENT_LABEL,
+                    read_each_before_registration=True
+                )
         state["hypothesis_policy"]["minimum_cosine_similarity"] = MATCH_COSINE_MINIMUM
         state["hypothesis_policy"]["max_matches_per_concept"] = MAX_MATCHES_PER_CONCEPT
         from memstara.pipeline.prompts import load_prompt

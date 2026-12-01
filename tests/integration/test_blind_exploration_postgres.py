@@ -850,7 +850,9 @@ async def test_forced_okf_prediction_reaches_selected_column(database, scenario,
             citation = {**reference, "path_id": "absent-row"} if citation_mode == "invalid_id" else reference
             origin = dict(concept=concept, packet_id=reply["packet_id"], source_id=source,
                           evidence_quote=quote, path_citations=[citation] if used else [],
-                          path_review={"declaration": "reviewed" if used else "none_reviewed", "excluded": []})
+                          path_review={"declaration": "reviewed", "excluded": [] if used else [{
+                              "packet_id": reply["packet_id"], "source_id": source, "path_ids": [path["path_id"]],
+                              "reason": "Only the diagnosis label was used, independently of this relationship."}]})
             proposal = dict(predictor_concepts=[concept], rationale="Test diagnosis coding",
                             source_ids=[source], okf_tags=["diagnosis"], concept_origins=[origin])
             return call("register_concepts", {"proposals": [proposal]})

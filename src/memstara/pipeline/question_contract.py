@@ -25,13 +25,16 @@ class PathReview(TypedDict):
 
 
 class ConceptOrigin(TypedDict):
-    """One source-first concept copied from an actual OKF browse receipt."""
+    """One source-first concept linked to an actual OKF reading receipt."""
     concept: str
     packet_id: str
     source_id: str
     evidence_quote: str
     path_citations: NotRequired[list[PathCitation]]
     path_review: NotRequired[PathReview]
+    discovery_source: NotRequired[str]
+    outcome_evidence_status: NotRequired[str]
+    discovery_packets: NotRequired[list[str]]
 
 
 class QuestionProposal(TypedDict):

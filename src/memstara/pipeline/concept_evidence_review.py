@@ -82,7 +82,8 @@ def receipt_evidence(root, call, question_id):
                 item.get("question_id") == question_id for item in result.get("added", [])
             ):
                 return evidence
-            if name in {"okf_read", "okf_browse"}:
+            if name in {"okf_read", "okf_browse", "okf_read_random", "okf_read_literature_passage",
+                                                      "okf_read_graph_path", "okf_read_predicted_edge"}:
                 for doc in result.get("documents", []):
                     if isinstance(doc, dict) and isinstance(doc.get("text"), str) and doc.get("id") and not doc.get("error"):
                         evidence.append({"source_id": doc["id"], "text": doc["text"],

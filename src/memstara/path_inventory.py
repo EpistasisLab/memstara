@@ -88,7 +88,7 @@ def path_inventory(body: str, fields: dict[str, Any] | None = None) -> dict[str,
     }
 
 
-def visible_paths(body, fields, start, end):
+def visible_paths(body, fields, start, end, *, include_offset=False):
     """Return addressable KG table rows fully contained in this browse window."""
     kind = str(fields.get("type", "")).casefold()
     if kind not in {"metapath evidence", "metapath schema", "predicted edges"}:
@@ -125,6 +125,8 @@ def visible_paths(body, fields, start, end):
             if observed_instances and not edge:
                 status = "observed"
         path = {"path_id": f"line-{number}", "status": status, "row": row}
+        if include_offset:
+            path["text_offset"] = line_start
         for field in ("relations", "relation_type", "terminus"):
             if fields.get(field):
                 path[field] = fields[field]

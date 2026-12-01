@@ -334,3 +334,195 @@ def test_metapath_source_semantics_and_document_local_ids(fields, expected):
         assert [p["path_id"] for p in paths] == ["line-4", "line-5"]
         assert all(p["status"] == expected for p in paths)
         assert visible_paths(body, fields, body.index("Alpha"), len(body) - 3) == []
+
+
+def test_prediction_endpoint_search_returns_browsable_row(bundle, monkeypatch):
+    from memstara.pipeline.okf_concept_origin import VERSION
+
+    (bundle / "beta/two.md").write_text(
+        "---\ntitle: Predictions\nbranch: b\ntype: Predicted Edges\n---\n" + "background " * 850
+        + "\n| overall rank | source | target |\n|---|---|---|\n"
+        "| 10 | Beta | Target term |\n| 2 | Target term | Gamma |\n"
+    )
+    plan = {"run_tag": "edge-test", "question_concept_origin_policy": VERSION,
+            "hypothesis_policy": {"okf_topic_search": True, "concept_path_citations": True}}
+    config = bundle / "config.json"
+    config.write_text(json.dumps(plan))
+    monkeypatch.setenv("MEMSTARA_RUN_CONFIG", str(config))
+    hits = json.loads(okf.okf_search_prediction_edges("TARGET term"))["hits"]
+    assert [hit["row"]["overall rank"] for hit in hits] == ["2", "10"]
+    for hit in hits:
+        assert hit["text_offset"] > 8000
+        packet = json.loads(okf.okf_browse(0, source_id=hit["source_id"], text_offset=hit["text_offset"]))
+        path = packet["documents"][0]["visible_paths"][0]
+        assert (path["path_id"], path["row"], path["status"]) == (hit["path_id"], hit["row"], "predicted")
+    monkeypatch.setenv("MEMSTARA_OKF_FIELDS", "branch=a")
+    assert json.loads(okf.okf_search_prediction_edges("Target term"))["total"] == 0
+
+
+def test_source_specific_search_separates_identically_titled_documents(bundle, monkeypatch):
+    from memstara.pipeline.blind_exploration import exploration_tools
+    from memstara.pipeline.concept_path_review import VERSION
+
+    paper = "papers/paper"
+    graph = "addiction-kb/mechanisms/graph"
+    prediction = "addiction-kb/predictions/edges/page"
+    for source, kind in [(paper, "Literature Evidence"), (graph, "Metapath Schema"),
+                         (prediction, "Predicted Edges"), ("external/edges", "Predicted Edges")]:
+        f = bundle / (source + ".md")
+        f.parent.mkdir(exist_ok=True, parents=True)
+        f.write_text(f"---\ntitle: Shared topic\ntype: {kind}\nbranch: a\n---\n"
+                     "| overall rank | source | target |\n|---|---|---|\n| 1 | Shared topic | beta |\n")
+    def sources(reply):
+        return [h["id"] for h in reply[0]["hits"]]
+
+    assert sources(json.loads(okf.okf_search_literature("Shared topic"))["results"]) == [paper]
+    assert sources(json.loads(okf.okf_search_addiction_kb("Shared topic"))["results"]) == [graph]
+    edges = json.loads(okf.okf_search_link_predictions("Shared topic"))
+    assert sources(edges["document_results"]) == [prediction]
+    assert [h["source_id"] for h in edges["hits"]] == [prediction]
+    partial = json.loads(okf.okf_search_link_predictions("shared unrelated words"))
+    assert partial["match_mode"] == "partial_endpoint_terms"
+    assert partial["hits"][0]["matched_terms"] == ["shared"]
+    policy = {"concept_path_review": VERSION, "source_specific_search": True,
+              "concept_registration_tool": "register_concepts"}
+    names = {t["function"]["name"] for t in exploration_tools({"hypothesis_policy": policy})}
+    assert "okf_search" not in names
+    assert {"okf_search_literature", "okf_search_addiction_kb", "okf_search_link_predictions", "okf_browse"} <= names
+    monkeypatch.setenv("MEMSTARA_OKF_FIELDS", "branch=b")
+    assert not sources(json.loads(okf.okf_search_literature("Shared topic"))["results"])
+    assert not json.loads(okf.okf_search_link_predictions("Shared topic"))["hits"]
+
+
+def test_full_text_search_reaches_every_document_and_table_page(bundle):
+    locations = {"papers": "Literature Evidence", "addiction-kb/paths": "Metapath Schema",
+                 "addiction-kb/predictions/edges": "Predicted Edges"}
+    for folder, kind in locations.items():
+        for i in range(11):
+            path = bundle / folder / f"doc-{i:02}.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"---\ntitle: Document {i}\ntype: {kind}\n---\n" + "background " * 900
+                            + "\n| overall rank | source | target |\n|---|---|---|\n"
+                            + f"| {i + 1} | Needle | Entity |\n")
+    for folder, search in zip(locations, [okf.okf_search_literature, okf.okf_search_addiction_kb,
+                                         okf.okf_search_link_predictions]):
+        found = []
+        offset = 0
+        while offset is not None:
+            if folder.endswith("edges"):
+                reply = json.loads(search("needle", document_offset=offset))
+                page, = reply["document_results"]
+                assert reply["next_offset"] == 8
+            else:
+                page, = json.loads(search("needle", offset))["results"]
+            assert page["matched"] == 11
+            assert all("Needle" in hit["excerpt"] and hit["text_offset"] > 8000 for hit in page["hits"])
+            found.extend(hit["id"] for hit in page["hits"])
+            offset = page["next_offset"]
+        assert found == [f"{folder}/doc-{i:02}" for i in range(11)]
+    assert "error" in json.loads(okf.okf_search_link_predictions("needle", document_offset=-1))
+
+
+def test_first_search_overview_includes_actual_material_from_each_permitted_source(bundle, monkeypatch):
+    for source, kind, body in [
+        ("papers/study", "Literature Evidence", "Clinical study excerpt."),
+        ("addiction-kb/mechanisms/graph", "Metapath Schema",
+         "| # | path | evidence |\n|---|---|---|\n| 1 | A to B | observed |"),
+        ("addiction-kb/predictions/edges/page", "Predicted Edges",
+         "| overall rank | source | target |\n|---|---|---|\n| 1 | C | D |"),
+    ]:
+        path = bundle / (source + ".md")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"---\ntitle: Evidence\ntype: {kind}\nbranch: visible\n---\n{body}\n")
+    sources = json.loads(okf.okf_source_overview("clinical"))["sources"]
+    assert "Clinical study excerpt." in sources["literature"]["examples"][0]["excerpt"]
+    assert sources["existing_graph"]["examples"][0]["row"]["path"] == "A to B"
+    assert sources["predicted_edges"]["examples"][0]["status"] == "predicted"
+    monkeypatch.setenv("MEMSTARA_OKF_FIELDS", "branch=hidden")
+    hidden = json.loads(okf.okf_source_overview("clinical"))["sources"]
+    assert all(group == {"examples": [], "available_documents": 0} for group in hidden.values())
+
+
+def test_random_batches_cover_topics_replay_and_exhaust_without_repeats(bundle, monkeypatch):
+    from memstara.pipeline.okf_concept_origin import VERSION
+    from memstara.pipeline.source_discovery import RANDOM_READ
+
+    config = bundle / "config.json"
+    config.write_text(json.dumps({"run_tag": "draw-test", "question_concept_origin_policy": VERSION,
+                                 "hypothesis_policy": {"random_read": RANDOM_READ}}))
+    monkeypatch.setenv("MEMSTARA_RUN_CONFIG", str(config))
+    monkeypatch.setenv("MEMSTARA_OKF_FIELDS", "branch=a")
+    for topic in ("mental-health", "care", "adherence", "treatment", "other"):
+        for i in range(2):
+            path = bundle / "literature" / topic / f"paper{i}.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("---\ntitle: Study\ntype: Literature Evidence\nbranch: a\n---\n# Results\nStudy.")
+    def draw(rep, number=0, seen=(), count=None):
+        return json.loads(okf.okf_read_random(0, "literature", 1, rep, number, list(seen), count))
+
+    first = draw(1)
+    batch = first["random_draw"]
+    assert 2 <= batch["requested"] == batch["returned"] <= 5
+    assert len({item["group"] for item in batch["items"]}) == batch["returned"]
+    assert all(doc["sections"][0]["title"] == "# Results" for doc in first["documents"])
+    assert draw(1)["random_draw"] == batch
+    assert draw(2)["random_draw"]["seed"] != batch["seed"]
+    assert "error" in draw(1, count=3)
+    seen = {item["id"] for item in batch["items"]}
+    for number in range(1, 4):
+        batch = draw(1, number, seen, 5)["random_draw"]
+        ids = {item["id"] for item in batch["items"]}
+        assert seen.isdisjoint(ids)
+        seen.update(ids)
+        assert batch["remaining"] == 10 - len(seen)
+    assert len(seen) == 10 and batch["returned"] == 0
+
+
+def test_one_per_source_does_not_replace_missing_collections(bundle, monkeypatch):
+    from memstara.pipeline.okf_concept_origin import VERSION
+    from memstara.pipeline.source_discovery import PER_SOURCE
+
+    config = bundle / "config.json"
+    config.write_text(json.dumps({"run_tag": "partial-corpus", "question_concept_origin_policy": VERSION,
+                                 "hypothesis_policy": {"random_read": PER_SOURCE}}))
+    monkeypatch.setenv("MEMSTARA_RUN_CONFIG", str(config))
+    (bundle / "papers").mkdir()
+    for name in ("first", "second"):
+        (bundle / "papers" / f"{name}.md").write_text("---\ntitle: Study\ntype: Literature Evidence\n---\nResults.\n")
+
+    seen = []
+    for turn in range(3):
+        batch = json.loads(okf.okf_read_random(0, "all", 1, 1, turn, seen))["random_draw"]
+        assert batch["requested"] == 3
+        assert batch["returned"] == (1 if turn < 2 else 0)
+        for item in batch["items"]:
+            assert item["collection"] == "literature" and item["id"] not in seen
+            seen.append(item["id"])
+
+
+def test_typed_prediction_read_separates_prose_from_a_row(bundle, monkeypatch):
+    from memstara.pipeline.okf_concept_origin import VERSION
+    from memstara.pipeline.source_discovery import TYPED_READ
+
+    source = "addiction-kb/predictions/edges/sample"
+    path = bundle / (source + ".md")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("---\ntitle: Sample\ntype: Predicted Edges\nrelation_type: treats\n---\n"
+                    "Description of the model.\n| rank | source | target | score |\n|---|---|---|---|\n"
+                    "| 1 | Example drug | Example condition | 0.93 |\n")
+    config = bundle / "config.json"
+    config.write_text(json.dumps({"run_tag": "typed-read", "question_concept_origin_policy": VERSION,
+                                 "hypothesis_policy": {"okf_topic_search": True, "source_followup": TYPED_READ}}))
+    monkeypatch.setenv("MEMSTARA_RUN_CONFIG", str(config))
+    searches = json.loads(okf.okf_search_link_predictions(["Example drug", "nothingzz"]))
+    first, empty = searches["row_results"]
+    assert empty["total"] == 0
+    row, = first["hits"]
+    doc, = json.loads(okf.okf_read_predicted_edge(0, source, row["path_id"]))["documents"]
+    assert doc["evidence_unit"] == "predicted_edge" and doc["visible_paths"][0]["row"]["score"] == "0.93"
+    assert doc["visible_paths"][0]["relation_type"] == "treats"
+    prose, = json.loads(okf.okf_read_predicted_edge(0, source))["documents"]
+    assert prose["evidence_unit"] == "document_text" and "Example drug" not in prose["text"]
+    assert not prose["visible_paths"]
+    assert "error" in json.loads(okf.okf_read_graph_path(0, source, row["path_id"]))
+    assert "error" in json.loads(okf.okf_read_predicted_edge(0, source, "line-999"))

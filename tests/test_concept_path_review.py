@@ -1,6 +1,6 @@
 import pytest
 
-from memstara.pipeline.concept_path_review import validate_review
+from memstara.pipeline.concept_path_review import PREVIOUS_VERSION, VERSION, validate_review
 
 offered = {"packet": {("graph", "one"), ("graph", "two"), ("graph", "three")}}
 used = [{"packet_id": "packet", "source_id": "graph", "path_id": "one"}]
@@ -12,18 +12,20 @@ def review(ids=(), declaration="reviewed", reason="Different measurement"):
 
 
 def test_partial_grouped_and_explicit_no_review():
-    assert validate_review(review(["two"]), used, offered)["unconfirmed_count"] == 1
-    assert validate_review(review(["two", "three"]), used, offered)["unconfirmed_count"] == 0
+    assert validate_review(review(["two"]), used, offered, version=VERSION)["unconfirmed_count"] == 1
+    assert validate_review(review(["two", "three"]), used, offered, version=VERSION)["unconfirmed_count"] == 0
     none = review(declaration="none_reviewed")
-    assert validate_review(none, [], offered)["status"] == "none_reviewed"
-    assert validate_review(none, [], {})["status"] == "no_paths_offered"
+    assert validate_review(none, [], offered, version=PREVIOUS_VERSION)["status"] == "none_reviewed"
+    with pytest.raises(ValueError, match="Assess a visible graph row"):
+        validate_review(none, [], offered, version=VERSION)
+    assert validate_review(none, [], {}, version=VERSION)["status"] == "no_paths_offered"
 
 
 @pytest.mark.parametrize("decision", [review(["one"]), review(["missing"]), review(["two", "two"]),
                                        review(["two"], reason=" "), review(declaration="none_reviewed")])
 def test_invalid_or_contradictory_declaration(decision):
     with pytest.raises(ValueError):
-        validate_review(decision, used, offered)
+        validate_review(decision, used, offered, version=VERSION)
 
 
 def test_review_inventory_ends_before_the_proposal_turn():
@@ -62,3 +64,50 @@ def test_resumed_exploration_uses_frozen_submission_schema():
     current = {"hypothesis_policy": {}}
     freeze(current, SimpleNamespace(hypothesis_mode="matcher_no_feedback"))
     assert "path_review" in fields(current)
+
+
+def test_prediction_review_checks_visible_hits_without_forcing_citation():
+    from memstara.pipeline.concept_path_review import prediction_review_gap
+    import json
+
+    def call(name):
+        return {"role": "assistant", "tool_calls": [{"id": name, "function": {"name": name}}]}
+
+    def reply(name, data):
+        return {"role": "tool", "tool_call_id": name, "content": json.dumps(data)}
+
+    search, browse = "okf_search_prediction_edges", "okf_browse"
+    decide = call("register_concepts")
+    assert "Search prediction" in prediction_review_gap([decide])
+    assert "Search prediction" in prediction_review_gap([call(search), reply(search, {"error": "retry"}), decide])
+    assert not prediction_review_gap([call(search), reply(search, {"total": 0, "hits": []}), decide])
+    assert "Search prediction" in prediction_review_gap([call(search), reply(search, {"total": 10, "hits": []}), decide])
+    hit = {"source_id": "graph", "path_id": "line-20"}
+    history = [call(search), reply(search, {"total": 1, "hits": [hit]})]
+    assert "Open a returned" in prediction_review_gap([*history, decide])
+    history.extend([call(browse), reply(browse, {"packet_id": "packet", "documents": [
+        {"id": "graph", "visible_paths": [{"path_id": "line-20"}]}]})])
+    history.append(decide)
+    assert not prediction_review_gap(history)
+    for origin in [{"path_citations": [hit]}, {"path_review": {"excluded": [
+            {"source_id": "graph", "path_ids": ["line-20"], "reason": "Different exposure"}]}}]:
+        assert not prediction_review_gap(history, [origin])
+    assert "Assess a returned" in prediction_review_gap(history, [{"path_citations": []}])
+
+
+def test_prediction_review_only_for_new_runs_with_prediction_tables():
+    from types import SimpleNamespace
+    from memstara.pipeline.experiment_policy import freeze
+
+    args = SimpleNamespace(hypothesis_mode="matcher_no_feedback")
+    inventory = {"addiction-kb/predictions/edges/page1.md": "hash"}
+    current = {"hypothesis_policy": {}, "knowledge_hashes": inventory}
+    freeze(current, args)
+    assert current["hypothesis_policy"]["prediction_edge_review"] == "search_and_review_v1"
+    prior = {"hypothesis_policy": {"okf_topic_search": True}}
+    resumed = {"knowledge_hashes": inventory}
+    freeze(resumed, args, prior)
+    assert "prediction_edge_review" not in resumed["hypothesis_policy"]
+    literature = {"hypothesis_policy": {}, "knowledge_hashes": {"papers/study.md": "hash"}}
+    freeze(literature, args)
+    assert "prediction_edge_review" not in literature["hypothesis_policy"]

@@ -8,6 +8,7 @@ import json  # every tool returns a JSON string
 import math  # the word weight (idf) uses a logarithm
 import os  # one variable is read: the branch a run is confined to
 import pathlib  # file paths. Used in place of os.path
+import random
 import re  # used for splitting words and for frontmatter patterns
 from typing import Any, Literal
 
@@ -577,17 +578,33 @@ def okf_search(
         tags, journal, published, strength, n, pmid) with a score, ordered best first.
         Open the promising ones with okf_read.
     """
+    return _search_documents(queries, k, domain, tags, fields, filters)
+
+
+def _search_documents(queries, k, domain="", tags="", fields="", filters=None, *, collection=None, offset=0):
+    if type(offset) is not int or offset < 0:
+        return json.dumps({"error": "offset must be a nonnegative integer"})
     try:
         root = _bundle_root()
         docs, _ = _load(root)
         locked = _locked_filter()
         accessible = [doc for doc in docs if matches(doc.fields, locked)]
+        if collection == "literature":
+            accessible = [d for d in accessible if _text(d.fields.get("type")).casefold() == "literature evidence"]
+        elif collection == "addiction_kb":
+            accessible = [d for d in accessible if d.domain == "addiction-kb"
+                          and not d.address.startswith("addiction-kb/predictions/")]
+        elif collection == "predictions":
+            accessible = [d for d in accessible if d.address.startswith("addiction-kb/predictions/")]
     except OKFError as e:
         return json.dumps({"error": str(e)})
 
-    wanted = _split(queries)
+    wanted = queries if isinstance(queries, list) else _split(queries)
     if not wanted:
         return json.dumps({"error": "queries must not be empty"})
+
+    if collection and not accessible:
+        return json.dumps({"results": [{"query": q, "matched": 0, "hits": [], "next_offset": None} for q in wanted], "searched": 0})
 
     # Anything below 1 is pushed up to 1, anything above 20 is pushed down to 20.
     limit = max(1, min(int(k), _MAX_K))
@@ -674,14 +691,24 @@ def okf_search(
     for query in wanted:
         q = _tokens(query)  # the query is split into words exactly as a document is
         scored = []
+        body_pattern = re.compile(re.escape(query), re.IGNORECASE) if collection else None
         for doc in pool:
             score = 0.0
             for field, weight in _FIELD_WEIGHTS.items():
                 hits = q & doc.field_tokens[field]  # the words in common
                 if hits:
                     score += weight * sum(idf.get(t, 0.0) for t in hits)
+            location = {}
+            if body_pattern:
+                match = body_pattern.search(doc.body)
+                if match:
+                    start = max(doc.body.rfind("\n", 0, match.start()) + 1, match.start() - 120)
+                    location = {"text_offset": start, "excerpt": doc.body[start:match.end() + 120]}
+                    score += 1.0
+                if any(body_pattern.search(str(value)) for value in doc.fields.values()):
+                    score += 1.0
             if score > 0.0:
-                scored.append((score, doc))
+                scored.append((score, doc, location))
         # Highest score first. Ties break on the address — a second criterion, so that
         # the same input always comes out in the same order (reproducibly).
         scored.sort(key=lambda pair: (-pair[0], pair[1].address))
@@ -691,7 +718,9 @@ def okf_search(
                 # How many matched (matched) and how many are actually shown (hits) are
                 # different numbers. A large matched is a sign the query is too broad.
                 "matched": len(scored),
-                "hits": [{**doc.summary, "score": round(score, 3)} for score, doc in scored[:limit]],
+                "hits": [{**doc.summary, **location, "score": round(score, 3)}
+                         for score, doc, location in scored[offset:offset + limit]],
+                **({"next_offset": offset + limit if offset + limit < len(scored) else None} if collection else {}),
             }
         )
 
@@ -877,8 +906,303 @@ def okf_read(refs: str, section: str = "", max_chars: int = 0) -> str:
     return result
 
 
+def _draw_units(docs, collection, seen, count, rng, *, uniform=False):
+    """Keep a uniform reservoir within each topic, then alternate distinct topics."""
+    from memstara.path_inventory import visible_paths
+    from memstara.pipeline.source_discovery import classify
+
+    pools, totals = {}, {}
+    for doc in sorted(docs, key=lambda d: d.address):
+        kind = _text(doc.fields.get("type"))
+        source = classify(doc.address, kind)
+        if source is None or collection not in ("all", source):
+            continue
+        parts = doc.address.split("/")
+        if source == "literature":
+            topic = "/".join(parts[:-1])
+            paths = [None] if doc.body.strip() else []
+        else:
+            if source == "predicted_edges" and kind.casefold() != "predicted edges":
+                continue
+            topic = (_text(doc.fields.get("relation_type")) if source == "predicted_edges"
+                     else "/".join(parts[:3]))
+            topic = topic or "/".join(parts[:-1])
+            paths = visible_paths(doc.body, doc.fields, 0, len(doc.body), include_offset=True)
+        for path in paths:
+            if source == "predicted_edges" and path["status"] != "predicted":
+                continue
+            unit = doc.address if path is None else doc.address + "#" + path["path_id"]
+            if unit in seen:
+                continue
+            bucket = "all" if uniform or collection == "all" else topic
+            pool = pools.setdefault(bucket, [])
+            totals[bucket] = totals.get(bucket, 0) + 1
+            entry = (unit, topic, doc, path)
+            if len(pool) < count:
+                pool.append(entry)
+            else:
+                slot = rng.randrange(totals[bucket])
+                if slot < count:
+                    pool[slot] = entry
+    for pool in pools.values():
+        rng.shuffle(pool)
+    selected = []
+    while pools and len(selected) < count:
+        topics = list(pools)
+        rng.shuffle(topics)
+        for topic in topics:
+            selected.append(pools[topic].pop())
+            if not pools[topic]:
+                del pools[topic]
+            if len(selected) == count:
+                break
+    return selected, sum(totals.values())
+
+
 @mcp.tool()
-def okf_browse(origin_wave: int, domain: str = "", offset: int = 0, text_offset: int = 0, source_id: str = "") -> str:
+def okf_read_random(origin_wave: int, collection: str, pipeline: int, replicate: int,
+                    draw_number: int, seen: list[str], count: int | None = None) -> str:
+    """Draw a replayable batch of distinct source units, with no query or relevance ranking."""
+    from memstara.pipeline import source_discovery
+    from memstara.pipeline.evidence_review import record_reads
+    from memstara.pipeline.no_knowledge import scope
+    from memstara.pipeline.okf_concept_origin import enabled, save_packet
+
+    config = os.environ.get("MEMSTARA_RUN_CONFIG")
+    if not config or collection not in (*source_discovery.SEARCH, "all"):
+        return json.dumps({"error": "Missing execution or invalid collection"})
+    if draw_number < 0 or origin_wave < 0 or min(pipeline, replicate) < 1:
+        return json.dumps({"error": "Invalid random read position"})
+    plan = scope(json.loads(pathlib.Path(config).read_text()), origin_wave)
+    version = plan.get("hypothesis_policy", {}).get("random_read")
+    pooled = version in source_discovery.SHARED
+    if not enabled(plan) or version not in (source_discovery.RANDOM_READ, *source_discovery.SHARED):
+        return json.dumps({"error": "Random reading is unavailable for this condition"})
+    if pooled != (collection == "all"):
+        return json.dumps({"error": "Collection differs from the frozen sampling policy"})
+    if pooled and count not in (None, 1):
+        return json.dumps({"error": "The sampling policy fixes the draw size"})
+    if not pooled and count is not None and (draw_number == 0 or not 1 <= count <= 5):
+        return json.dumps({"error": "Specify count (1 to 5) only on a subsequent draw"})
+    seed = json.dumps([version, plan["run_tag"], pipeline, replicate, origin_wave, collection, draw_number])
+    rng = random.Random(seed)
+    size = 1 if pooled else (count if count is not None else rng.randint(2, 5))
+    docs, _ = _load(_bundle_root())
+    locked = _locked_filter()
+    eligible = [d for d in docs if matches(d.fields, locked)]
+    excluded = set(seen)
+    if version == source_discovery.PER_SOURCE:
+        selected, available = [], 0
+        size = len(source_discovery.SEARCH)
+        for group in source_discovery.SEARCH:
+            group_rng = random.Random(json.dumps([seed, group]))
+            drawn, remaining = _draw_units(eligible, group, excluded, 1, group_rng, uniform=True)
+            selected.extend(drawn)
+            available += remaining
+    else:
+        selected, available = _draw_units(eligible, collection, excluded, size, rng)
+    pages, units = {}, []
+    for unit, topic, doc, path in selected:
+        page = pages.setdefault(doc.address, {"id": doc.address, "domain": doc.domain,
+            "title": doc.summary["title"], "document_type": _text(doc.fields.get("type")),
+            "visible_paths": [], "text": "", "truncated": True})
+        if path is None:
+            page["text"] = doc.body[:900]
+            page["truncated"] = len(doc.body) > 900
+            page["sections"] = [{"title": m.group().strip(), "text_offset": m.start()}
+                                for m in re.finditer(r"^#{1,6} [^\n]+", doc.body, re.M)]
+        else:
+            start = path["text_offset"]
+            end = doc.body.find("\n", start)
+            line = doc.body[start:end if end >= 0 else len(doc.body)]
+            page["text"] += line + "\n"
+            page["visible_paths"].append(path)
+        item = {"id": unit, "group": topic}
+        if version == source_discovery.PER_SOURCE:
+            item["collection"] = source_discovery.classify(doc.address, page["document_type"])
+        units.append(item)
+    payload = {"documents": list(pages.values()), "random_draw": {"seed": seed, "collection": collection,
+               "draw_number": draw_number, "requested": size, "returned": len(units),
+               "remaining": available - len(units), "items": units}}
+    packet = save_packet(config, origin_wave, payload)
+    record_reads(config, payload["documents"])
+    return json.dumps({**payload, "packet_id": packet}, ensure_ascii=False)
+
+
+@mcp.tool()
+def okf_source_overview(focus: str) -> str:
+    """Provide a bounded, source-balanced reading before the first model search."""
+    from memstara.path_inventory import visible_paths
+
+    try:
+        docs, _ = _load(_bundle_root())
+        locked = _locked_filter()
+    except (OKFError, ValueError) as exc:
+        return json.dumps({"error": str(exc)})
+    terms = _tokens(focus)
+    groups = {"literature": [], "existing_graph": [], "predicted_edges": []}
+    for doc in docs:
+        if not matches(doc.fields, locked):
+            continue
+        kind = _text(doc.fields.get("type")).casefold()
+        example = {"source_id": doc.address, "title": doc.summary["title"]}
+        topic_words = set().union(*doc.field_tokens.values())
+        score = len(terms & topic_words)
+        if kind == "literature evidence" and doc.body.strip():
+            group = "literature"
+            example.update(text_offset=0, excerpt=doc.body[:900])
+        else:
+            if doc.address.startswith("addiction-kb/predictions/edges/") and kind == "predicted edges":
+                group = "predicted_edges"
+            elif doc.address.startswith("addiction-kb/mechanisms/"):
+                group = "existing_graph"
+            else:
+                continue
+            paths = visible_paths(doc.body, doc.fields, 0, len(doc.body), include_offset=True)
+            if not paths:
+                continue
+            def row_overlap(path):
+                return len(terms & _tokens(" ".join(path["row"].values())))
+            row = max(paths, key=row_overlap)
+            score += row_overlap(row)
+            example.update(row)
+        groups[group].append((score, doc.address, example))
+    return json.dumps({"sources": {
+        group: {"available_documents": len(entries),
+                "examples": [example for _, _, example in sorted(entries, key=lambda e: (-e[0], e[1]))[:2]]}
+        for group, entries in groups.items()
+    }}, ensure_ascii=False)
+
+
+def _topics(values):
+    if not isinstance(values, list) or not values or any(not isinstance(v, str) or not v.strip() for v in values):
+        raise ValueError("Provide a nonempty list of nonempty search topics")
+    return [v.strip() for v in values]
+
+
+def _graph_row_results(query, offset):
+    from memstara.path_inventory import visible_paths
+
+    terms = _tokens(query)
+    docs, _ = _load(_bundle_root())
+    locked = _locked_filter()
+    ranked = []
+    for doc in docs:
+        if doc.domain != "addiction-kb" or doc.address.startswith("addiction-kb/predictions/") or not matches(doc.fields, locked):
+            continue
+        context = _tokens(doc.address + " " + _text(doc.fields.get("title")))
+        for path in visible_paths(doc.body, doc.fields, 0, len(doc.body), include_offset=True):
+            label = " ".join(path["row"].values())
+            row_overlap = len(terms & _tokens(label))
+            score = 2 * row_overlap + len(terms & context)
+            if score:
+                ranked.append((score, doc.address, path))
+    ranked.sort(key=lambda r: (-r[0], r[1], r[2]["text_offset"]))
+    end = offset + _DEFAULT_K
+    return {"query": query, "total": len(ranked), "next_offset": end if end < len(ranked) else None,
+            "hits": [{"source_id": source, **path} for _, source, path in ranked[offset:end]]}
+
+
+@mcp.tool()
+def okf_search_literature(queries: str | list[str], offset: int = 0) -> str:
+    """Find published-study evidence documents in the permitted OKF corpus."""
+    if isinstance(queries, list):
+        queries = _topics(queries)
+    return _search_documents(queries, _DEFAULT_K, collection="literature", offset=offset)
+
+
+@mcp.tool()
+def okf_search_addiction_kb(queries: str | list[str], offset: int = 0) -> str:
+    """Find AddictionKB documents outside its link-prediction collection."""
+    if isinstance(queries, list):
+        topics = _topics(queries)
+        result = json.loads(_search_documents(topics, _DEFAULT_K, collection="addiction_kb", offset=offset))
+        if "error" not in result:
+            result["row_results"] = [_graph_row_results(topic, offset) for topic in topics]
+        return json.dumps(result, ensure_ascii=False)
+    return _search_documents(queries, _DEFAULT_K, collection="addiction_kb", offset=offset)
+
+
+@mcp.tool()
+def okf_search_link_predictions(query: str | list[str], offset: int = 0, document_offset: int = 0) -> str:
+    """Find predicted endpoint rows and topic-matched documents in the predictions collection."""
+    if isinstance(query, list):
+        rows, documents = [], []
+        for topic in _topics(query):
+            group = json.loads(_prediction_edge_results(topic, offset, addiction_only=True))
+            docs = json.loads(_search_documents([topic], _DEFAULT_K, collection="predictions", offset=document_offset))
+            if "error" in group or "error" in docs:
+                return json.dumps(group if "error" in group else docs)
+            rows.append(group)
+            documents.extend(docs["results"])
+        return json.dumps({"row_results": rows, "document_results": documents}, ensure_ascii=False)
+    rows = json.loads(_prediction_edge_results(query, offset, addiction_only=True))
+    if "error" not in rows:
+        documents = json.loads(_search_documents(query, _DEFAULT_K, collection="predictions", offset=document_offset))
+        if "error" in documents:
+            return json.dumps(documents)
+        rows["document_results"] = documents["results"]
+    return json.dumps(rows, ensure_ascii=False)
+
+
+@mcp.tool()
+def okf_search_prediction_edges(query: str, offset: int = 0) -> str:
+    """Find a literal topic phrase in either endpoint of a Predicted Edges row."""
+    return _prediction_edge_results(query, offset, addiction_only=False)
+
+
+def _prediction_edge_results(query, offset, *, addiction_only):
+    from memstara.path_inventory import visible_paths
+
+    if not isinstance(query, str) or not query.strip():
+        return json.dumps({"error": "Supply a nonempty endpoint phrase"})
+    if type(offset) is not int or offset < 0:
+        return json.dumps({"error": "offset must be a nonnegative integer"})
+    try:
+        docs, _ = _load(_bundle_root())
+        locked = _locked_filter()
+    except (OKFError, ValueError) as exc:
+        return json.dumps({"error": str(exc)})
+    phrase = query.strip().casefold()
+    hits = []
+    partial = []
+    tokens = _tokens(phrase) if addiction_only else frozenset()
+    for doc in docs:
+        if addiction_only and not doc.address.startswith("addiction-kb/predictions/"):
+            continue
+        if _text(doc.fields.get("type")).casefold() != "predicted edges" or not matches(doc.fields, locked):
+            continue
+        for path in visible_paths(doc.body, doc.fields, 0, len(doc.body), include_offset=True):
+            row = path["row"]
+            if path["status"] != "predicted":
+                continue
+            labels = [row.get(key, "").casefold() for key in ("source", "target")]
+            hit = {"source_id": doc.address, **path}
+            if any(phrase in label for label in labels):
+                hits.append(hit)
+            elif len(tokens) > 1:
+                overlap = max((tokens & _tokens(label) for label in labels), key=len)
+                if overlap:
+                    partial.append({**hit, "matched_terms": sorted(overlap)})
+
+    match_mode = "literal_endpoint"
+    if not hits and partial:
+        hits = partial
+        match_mode = "partial_endpoint_terms"
+
+    def sort_key(hit):
+        rank = hit["row"].get("overall rank", "").replace(",", "")
+        return (-len(hit.get("matched_terms", [])), int(rank) if rank.isdecimal() else float("inf"),
+                hit["source_id"], hit["text_offset"])
+
+    hits.sort(key=sort_key)
+    end = offset + _DEFAULT_K
+    return json.dumps({"query": query, "match_mode": match_mode, "total": len(hits), "hits": hits[offset:end],
+                       "next_offset": end if end < len(hits) else None}, ensure_ascii=False)
+
+
+@mcp.tool()
+def okf_browse(origin_wave: int, domain: str = "", offset: int = 0, text_offset: int = 0, source_id: str = "", collection: str = "") -> str:
     """Read a page in catalog order or open a permitted document by its full source_id.
 
     domain: exact slug from okf_list_domains, or empty for all permitted domains.
@@ -887,6 +1211,31 @@ def okf_browse(origin_wave: int, domain: str = "", offset: int = 0, text_offset:
     origin_wave: controller-supplied zero-based Pipeline/Replicate position.
     Cite returned packet_id and exact source text in concept_origins at submission.
     """
+    return _browse(origin_wave, domain, offset, text_offset, source_id, collection)
+
+
+@mcp.tool()
+def okf_read_literature_passage(origin_wave: int, source_id: str, text_offset: int = 0) -> str:
+    """Read a bounded passage of a literature review at a search hit."""
+    return _browse(origin_wave, "", 0, text_offset, source_id, "literature", typed=True)
+
+
+@mcp.tool()
+def okf_read_graph_path(origin_wave: int, source_id: str, path_id: str = "", text_offset: int = 0) -> str:
+    """Read one identified existing-graph path, or a narrative passage when no row is specified."""
+    return _browse(origin_wave, "", 0, text_offset, source_id, "existing_graph", typed=True, path_id=path_id)
+
+
+@mcp.tool()
+def okf_read_predicted_edge(origin_wave: int, source_id: str, path_id: str = "", text_offset: int = 0) -> str:
+    """Read one identified predicted edge, or prediction-document prose when no row is specified."""
+    return _browse(origin_wave, "", 0, text_offset, source_id, "predicted_edges", typed=True, path_id=path_id)
+
+
+def _browse(origin_wave, domain, offset, text_offset, source_id, collection, *, typed=False, path_id=""):
+    from memstara.pipeline.source_discovery import TYPED_READ
+    from memstara.path_inventory import visible_paths
+
     config = os.environ.get('MEMSTARA_RUN_CONFIG', '')
     if not config:
         return json.dumps({'error': 'Source-first browsing requires an execution configuration'})
@@ -900,6 +1249,16 @@ def okf_browse(origin_wave: int, domain: str = "", offset: int = 0, text_offset:
             return json.dumps({'error': 'Source-first OKF browsing is not enabled for this condition'})
         docs, skipped = _load(_bundle_root())
         docs = [doc for doc in docs if matches(doc.fields, _locked_filter())]
+        if collection:
+            from memstara.pipeline.source_discovery import SEARCH, classify
+
+            if collection not in (*SEARCH, "all"):
+                return json.dumps({"error": "Unknown discovery collection"})
+            skipped = []  # Unparsed files cannot be assigned to a discovery session.
+            docs = [d for d in docs if classify(d.address, _text(d.fields.get("type"))) in
+                    (SEARCH if collection == "all" else (collection,))]
+        if typed and (not source_id or plan.get("hypothesis_policy", {}).get("source_followup") != TYPED_READ):
+            return json.dumps({"error": "Source-specific reading requires a source ID and the typed reading policy"})
         domains = sorted({doc.domain for doc in docs})
         if domain and domain not in domains:
             return json.dumps({'error': 'Use an existing domain slug', 'domains': domains})
@@ -919,9 +1278,33 @@ def okf_browse(origin_wave: int, domain: str = "", offset: int = 0, text_offset:
                          'text': text, 'text_offset': text_offset, 'truncated': text_offset > 0 or text_offset + len(text) < len(doc.body),
                          'next_text_offset': text_offset + len(text) if text_offset + len(text) < len(doc.body) else None})
             if plan.get("hypothesis_policy", {}).get("concept_path_citations"):
-                from memstara.path_inventory import visible_paths
                 page[-1]["document_type"] = _text(doc.fields.get("type"))
                 page[-1]["visible_paths"] = visible_paths(doc.body, doc.fields, text_offset, text_offset + len(text))
+            if typed:
+                if path_id:
+                    selected = [p for p in visible_paths(doc.body, doc.fields, 0, len(doc.body), include_offset=True)
+                                if p["path_id"] == path_id]
+                    if not selected or (collection == "predicted_edges" and selected[0]["status"] != "predicted"):
+                        return json.dumps({"error": "Select a valid row ID returned for this source and collection"})
+                    start = selected[0]["text_offset"]
+                    text = doc.body[start:].splitlines()[0]
+                    kind = "predicted_edge" if collection == "predicted_edges" else "graph_path"
+                else:
+                    start = text_offset
+                    text = doc.body[start:start + 2000]
+                    if collection != "literature":
+                        # Graph text receipts contain prose only, never a table row relabeled as prose.
+                        if doc.body[doc.body.rfind("\n", 0, start) + 1:start].lstrip().startswith("|"):
+                            return json.dumps({"error": "Use a path_id to read a table row"})
+                        text = re.split(r"(?m)^\s*\|", text, maxsplit=1)[0]
+                    if not text.strip():
+                        return json.dumps({"error": "No narrative passage here; select a row ID or another passage"})
+                    selected = []
+                    kind = "literature_passage" if collection == "literature" else "document_text"
+                end = start + len(text)
+                page[-1].update(text=text, text_offset=start, visible_paths=selected, evidence_unit=kind,
+                                truncated=start > 0 or end < len(doc.body),
+                                next_text_offset=end if end < len(doc.body) and not path_id else None)
         payload = {'documents': page, 'offset': offset, 'next_offset': offset + 2 if offset + 2 < len(docs) else None,
                    'total_documents': len(docs), 'domain': domain, 'ordering': 'source_id_not_relevance', 'skipped': skipped}
         packet = save_packet(config, origin_wave, payload)

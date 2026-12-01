@@ -43,11 +43,13 @@ def test_unreturned_sources_and_added_concepts_are_rejected(receipt,change):
     with pytest.raises(ValueError):origin.validate(item,plan)
 
 
-def test_unsupported_qualifier_cannot_be_added_even_with_a_real_source(receipt):
+def test_older_plan_accepts_interpreted_label_and_preserves_original_quote(receipt):
     plan,item=receipt
     item['predictor_concepts']=['Condition Alpha history']
     item['concept_origins'][0]['concept']='Condition Alpha history'
-    with pytest.raises(ValueError,match='Extract'):origin.validate(item,plan)
+    checked, = origin.validate(item, plan)
+    assert checked['concept_label_basis'] == 'agent_interpretation'
+    assert checked['evidence_quote'] == 'Condition Alpha is linked to Condition Beta.'
 
 
 def test_new_stage_cannot_search_or_read_arbitrary_ids_and_nk_unchanged(receipt):
@@ -137,3 +139,19 @@ def test_saved_review_revalidates_from_original_packets(receipt):
     assert origin.validate({**item, "concept_origins": checked}, {**plan, "_revalidate_saved_review": True}) == checked
     with pytest.raises(ValueError, match="not offered"):
         origin.validate(item, {**plan, "offered_review_paths": {}})
+
+
+def test_interpreted_label_keeps_verified_quote_and_roundtrips(receipt):
+    from memstara.pipeline.source_discovery import AGENT_LABEL
+
+    plan, item = receipt
+    plan["hypothesis_policy"] = {"concept_label_policy": AGENT_LABEL}
+    item["predictor_concepts"] = ["Alpha symptoms"]
+    item["concept_origins"][0]["concept"] = "Alpha symptoms"
+    checked = origin.validate(item, plan)
+    assert checked[0]["concept_label_basis"] == "agent_interpretation"
+    assert checked[0]["evidence_quote"] == item["concept_origins"][0]["evidence_quote"]
+    assert origin.validate({**item, "concept_origins": checked}, plan) == checked
+    item["concept_origins"][0]["evidence_quote"] = "Unreported claim."
+    with pytest.raises(ValueError, match="exactly"):
+        origin.validate(item, plan)

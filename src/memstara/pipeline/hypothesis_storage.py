@@ -90,7 +90,15 @@ async def register_proposals(conn, plan, wave, writer, proposals):
         if plan.get("hypothesis_policy", {}).get("concept_path_review") and not plan.get("no_knowledge_condition"):
             from memstara.pipeline.concept_path_review import offered_paths
 
-            messages = json.loads(run["resume_state"]).get("messages", [])
+            state = json.loads(run["resume_state"])
+            messages = state.get("messages", [])[state.get("source_start", 0):]
+            if plan["hypothesis_policy"].get("source_discovery"):
+                from memstara.pipeline.source_discovery import SEARCH, SHARED
+
+                groups = ("all",) if plan["hypothesis_policy"]["source_discovery"] in SHARED else SEARCH
+                if state.get("source_group") not in groups:
+                    raise ValueError("No active source discovery session")
+                plan = {**plan, "_discovery_group": state["source_group"]}
             plan = {**plan, "offered_review_paths": offered_paths(messages)}
         for index, item in enumerate(proposals):
             try:
@@ -108,7 +116,14 @@ async def register_proposals(conn, plan, wave, writer, proposals):
                     if "concept_origins" not in contract:
                         contract["concept_origins"] = validate_origins(item, plan)
                     origins = contract["concept_origins"]
-                    tags = item.get("okf_tags")
+                    if not plan.get("_discovery_group") and plan.get("hypothesis_policy", {}).get("prediction_edge_review"):
+                        from memstara.pipeline.concept_path_review import prediction_review_gap
+
+                        gap = prediction_review_gap(messages, origins)
+                        if gap:
+                            raise ValueError(gap)
+                    tags = ([o["discovery_source"] for o in origins] if plan.get("_discovery_group") == "all"
+                            else item.get("okf_tags"))
                     if not isinstance(tags, list) or not tags or any(not isinstance(t, str) or not t.strip() for t in tags):
                         raise ValueError("Supply nonempty OKF tags")
             except ValueError as exc:
@@ -117,6 +132,11 @@ async def register_proposals(conn, plan, wave, writer, proposals):
             text = question_text(contract)
             digest = hashlib.sha256(json.dumps(contract["predictor_concepts"], ensure_ascii=False).encode()).hexdigest()
             key = f"exploration:{run['exploration_id']}:{digest}"
+            if group := plan.get("_discovery_group"):
+                evidence = [(o["source_id"], o["evidence_quote"], [r["path_id"] for r in o["path_citations"]])
+                            for o in origins]
+                citation_key = hashlib.sha256(json.dumps(evidence, ensure_ascii=False).encode()).hexdigest()
+                key += f":{group}:{citation_key}"
             qid = await conn.fetchval(
                 """INSERT INTO memstara_questions AS q
                        (text, text_key, okf_tags, rationale, origin_run, origin_wave, writer, question_contract)

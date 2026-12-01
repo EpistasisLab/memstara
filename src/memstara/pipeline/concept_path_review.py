@@ -1,7 +1,21 @@
 """Per-concept review of graph paths returned to the hypothesis writer."""
 import json
 
-VERSION = "concept_path_review_v1"
+PREVIOUS_VERSION = "concept_path_review_v1"
+VERSION = "concept_path_review_v2"
+
+GRAPH_EXPLORATION = (
+    "Search the available OKF sections for leads relevant to the research perspective. When both "
+    "literature and a knowledge graph are available, browse relevant literature and graph sources, "
+    "including prediction rows when available, before registering concepts. Consider a measurable "
+    "concept suggested by a graph relationship even when the outcome is absent from the row or no "
+    "paper has tested the relationship. Explain why the concept is relevant and identify the link "
+    "to the study outcome as a hypothesis. Cite the exact row when it inspired the concept, including "
+    "when literature also supports it. Keep observed and predicted relations distinct. For each "
+    "concept, assess at least one available row if any were returned and record the rows actually "
+    "used or excluded. A weak or unrelated row may be excluded with its specific reason. "
+    "No source type has a citation quota."
+)
 
 
 def offered_paths(messages):
@@ -12,7 +26,8 @@ def offered_paths(messages):
     for message in messages[:last_turn]:
         if message["role"] == "assistant":
             browse_calls = {c["id"] for c in message.get("tool_calls", [])
-                            if c["function"]["name"] == "okf_browse"}
+                            if c["function"]["name"] in {"okf_browse", "okf_read_random", "okf_read_literature_passage",
+                                                      "okf_read_graph_path", "okf_read_predicted_edge"}}
         elif message["role"] == "tool" and message.get("tool_call_id") in browse_calls:
             reply = json.loads(message["content"])
             if reply.get("packet_id") and not reply.get("error"):
@@ -23,7 +38,7 @@ def offered_paths(messages):
     return offered
 
 
-def validate_review(review, used, offered):
+def validate_review(review, used, offered, *, version):
     if not isinstance(review, dict) or review.get("declaration") not in ("reviewed", "none_reviewed"):
         raise ValueError("Declare reviewed or none_reviewed for each concept")
     groups = review.get("excluded")
@@ -57,7 +72,42 @@ def validate_review(review, used, offered):
     if reviewed != bool(accounted):
         raise ValueError("Declare reviewed only with cited or excluded paths; otherwise declare none_reviewed")
     available = set().union(*offered.values())
-    return {"version": VERSION, "declaration": review["declaration"], "excluded": excluded,
+    if version == VERSION and available and not reviewed:
+        raise ValueError("Assess a visible graph row for this concept. Cite it if used or record its path ID and exclusion reason.")
+    return {"version": version, "declaration": review["declaration"], "excluded": excluded,
             "offered_packets": sorted(offered), "offered_count": len(available),
             "status": review["declaration"] if available else "no_paths_offered",
             "unconfirmed_count": len(available - accounted) if reviewed else 0}
+
+
+def prediction_review_gap(messages, origins=()):
+    """Check completed searches and reads visible before this decision."""
+    searched = False
+    hits = set()
+    calls = {}
+    last = max((i for i, message in enumerate(messages) if message["role"] == "assistant"), default=0)
+    for message in messages[:last]:
+        if message["role"] == "assistant":
+            calls = {c["id"]: c["function"]["name"] for c in message.get("tool_calls", [])}
+        elif message["role"] == "tool" and calls.get(message["tool_call_id"]) in {
+                "okf_search_prediction_edges", "okf_search_link_predictions"}:
+            reply = json.loads(message["content"])
+            if "error" not in reply and isinstance(reply.get("hits"), list):
+                if reply.get("total") == 0 or reply["hits"]:
+                    searched = True
+                hits.update((h["source_id"], h["path_id"]) for h in reply["hits"])
+    if not searched:
+        return "Search prediction edges using a relevant endpoint phrase before deciding."
+    if not hits:
+        return ""
+    visible = set().union(*offered_paths(messages).values()) & hits
+    if not visible:
+        return "Open a returned prediction row with okf_browse using its source_id and text_offset before deciding."
+    for origin in origins:
+        decisions = {(r.get("source_id"), r.get("path_id")) for r in origin.get("path_citations", [])}
+        for group in origin.get("path_review", {}).get("excluded", []):
+            decisions.update((group.get("source_id"), path) for path in group.get("path_ids", []))
+        if not decisions & visible:
+            return ("Assess a returned prediction row for this concept. Cite it if it inspired or "
+                    "supports the concept, or give its specific exclusion reason in path_review.")
+    return ""

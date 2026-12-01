@@ -17,7 +17,8 @@ UNK = "addiction-kb/mechanisms/treatment-toxicity/mp004-treatment-toxicity-psych
 DOC_MIX = "addiction-kb/predictions/metapaths/shared-pharmacology/pmp001-shared-pharmacology-psychiatric/bipolar-disorder"
 CASES = {"free": [], "literature": [PAPER], "observed": [OBS], "predicted": [PRED],
          "unknown": [UNK], "mixed_document": [DOC_MIX], "combined": [PAPER, PRED]}
-TOOLS = ("okf_search", "okf_list_domains", "okf_browse")
+TOOLS = ("okf_read_random", "okf_source_overview", "okf_search", "okf_list_domains", "okf_browse", "okf_search_prediction_edges",
+         "okf_search_literature", "okf_search_addiction_kb", "okf_search_link_predictions")
 
 
 def write(path, data):
@@ -28,6 +29,8 @@ def write(path, data):
 
 async def main():
     case, directory, source_config = sys.argv[1:]
+    if case not in CASES:
+        raise ValueError(f"Unknown test condition: {case}")
     root = Path(directory)
     plan = json.loads(Path(source_config).read_text())
     dsn = os.environ["OKF_PROBE_TEST_DSN"]
@@ -64,10 +67,16 @@ async def main():
     from memstara.pipeline.concept_path_review import VERSION
     from memstara.mcp_servers import okf
 
-    plan.pop("combination_plan", None)
     plan.update(run_tag=tag, trials=1, knowledge_path=str(corpus))
     plan["books"]["hypothesis"] = [SKILL]
     plan["hypothesis_policy"]["concept_path_review"] = VERSION
+    plan["hypothesis_policy"]["source_specific_search"] = True
+    plan["hypothesis_policy"]["pre_search_overview"] = "three_sources_v1"
+    from memstara.pipeline import source_discovery
+    plan["hypothesis_policy"]["random_read"] = source_discovery.PER_SOURCE
+    plan["hypothesis_policy"]["source_discovery"] = source_discovery.PER_SOURCE
+    plan["hypothesis_policy"]["prediction_edge_search"] = True
+    plan["hypothesis_policy"]["prediction_edge_review"] = "search_and_review_v1"
     # The source set varies; no concept, path or predictor is prescribed.
     if sources:
         definition = plan["prompts"]["board/blind_exploration:" + SKILL]
@@ -109,16 +118,37 @@ async def main():
         types = set()
         with (root / "mappings.csv").open("w",newline="") as stream:
             w=csv.writer(stream);w.writerow(["concept_id","concept","origin_document","quote","candidate","cosine",
-                "selected","path_source","path_id","path_status","use_reason","review_declaration","excluded","offered_count","unconfirmed_count"])
+                "selected","path_source","path_id","path_status","use_reason","review_declaration","excluded","offered_count","unconfirmed_count","discovery_source","outcome_evidence_status"])
             for c in records:
-                o=json.loads(c["okf_evidence"]);review=o["path_review"]
+                o=json.loads(c["okf_evidence"]);review=o.get("path_review", {})
                 for p in o["path_citations"] or [{}]:
                     types.add(p.get("status","text_only"))
                     for m in [m for m in matches if m["concept_id"]==c["concept_id"]] or [{}]:
                         w.writerow([c["concept_id"],c["concept_name"],o["source_id"],o["evidence_quote"],
                              m.get("feature_name"),m.get("cosine_similarity"),m.get("feature_name") in selected,
-                             p.get("source_id"),p.get("path_id"),p.get("status"),p.get("reason"),review["status"],
-                             json.dumps(review["excluded"]),review["offered_count"],review["unconfirmed_count"]])
+                             p.get("source_id"),p.get("path_id"),p.get("status"),p.get("reason"),review.get("status"),
+                             json.dumps(review.get("excluded", [])),review.get("offered_count"),review.get("unconfirmed_count"),
+                             o.get("discovery_source"),o.get("outcome_evidence_status")])
+        state = json.loads(exp["resume_state"])
+        write(root/"source-results.json", state.get("source_results", {}))
+        transcript = state["messages"]
+        write(root/"first-turn.json", {"input": json.loads(transcript[1]["content"]),
+                                      "response": {k: v for k, v in transcript[2].items() if k != "usage_record"}})
+        audit = []
+        for message in transcript:
+            if message["role"] == "assistant":
+                for call in message.get("tool_calls", []):
+                    audit.append({"tool": call["function"]["name"]})
+            if message["role"] == "tool":
+                result = json.loads(message["content"])
+                if result.get("rejected") or result.get("error"):
+                    audit.append({"issue": result.get("rejected") or result.get("error")})
+                if "query" in result and "hits" in result:
+                    audit.append({"query": result["query"], "total": result["total"]})
+                if "documents" in result:
+                    audit.append({"opened": [d["id"] for d in result["documents"] if not d.get("error")]})
+        write(root/"prediction-search-audit.json", audit)
+        write(root/"last-agent-message.json", {"text": transcript[-1].get("content", "")})
         info=dict(case=case,concepts=len(records),matches=len(matches),selected=len(selected),types=sorted(types),
                   disclosure=handoff.get("evidence",{}).get("disclosure_required"),stop=exp["stop_reason"],
                   model_turns=exp["model_turns"])

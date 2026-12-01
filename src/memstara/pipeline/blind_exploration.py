@@ -8,6 +8,7 @@ from functools import partial
 import asyncpg
 
 from memstara.combinations import task_books
+from memstara.pipeline import concept_path_review, source_discovery
 from memstara.pipeline.blind_matching import handoff, process_pending, score_concept
 from memstara.pipeline.final_feature_review import check_input_size, review_candidates
 from memstara.pipeline.failures import PipelineExecutionFailure
@@ -144,7 +145,7 @@ SEARCHABLE_OKF_TOOLS = [
 ]
 
 
-def path_citation_tools(*, review=False):
+def path_citation_tools(*, review=False, require_assessment=False):
     from copy import deepcopy
 
     schema = deepcopy(PROPOSAL)
@@ -170,8 +171,11 @@ def path_citation_tools(*, review=False):
             },
         }
         origin["required"].append("path_review")
-        instructions += (" For each concept explicitly declare none_reviewed if you did not assess any paths "
-                         "(including when none were offered). Otherwise declare reviewed and record each "
+        if require_assessment:
+            instructions += " Declare none_reviewed only when no visible paths were offered."
+        else:
+            instructions += " Declare none_reviewed if you did not assess any paths."
+        instructions += (" Otherwise declare reviewed and record each "
                          "assessed path as cited or excluded. Group excluded path IDs from one packet and "
                          "source by their shared reason. Do not guess reasons for unassessed paths or "
                          "include exclusion-only documents in source_ids.")
@@ -181,6 +185,51 @@ def path_citation_tools(*, review=False):
 
 PATH_CITATION_TOOLS = path_citation_tools()
 PATH_REVIEW_TOOLS = path_citation_tools(review=True)
+GRAPH_ASSESSMENT_TOOLS = path_citation_tools(review=True, require_assessment=True)
+PREDICTION_EDGE_SEARCH = tool(
+    "okf_search_prediction_edges",
+    "Find a phrase in source or target labels of predicted edges. Results include source_id, path_id "
+    "and text_offset. Open a relevant hit with okf_browse before citing it.",
+    {"query": TEXT, "offset": {"type": "integer"}}, ["query"],
+)
+SOURCE_SEARCH_TOOLS = [
+    tool("okf_search_literature", "Search study metadata and full text including tables. Page through "
+         "each query with its next_offset. Open a hit at its text_offset with okf_browse.",
+         {"queries": TEXT, "offset": {"type": "integer"}}, ["queries"]),
+    tool("okf_search_addiction_kb", "Search existing AddictionKB metadata, full text and path tables. "
+         "Page through each query with its next_offset; browse a hit at its text_offset.",
+         {"queries": TEXT, "offset": {"type": "integer"}}, ["queries"]),
+    tool("okf_search_link_predictions", "Search predicted edge endpoints (hits) and prediction documents "
+         "(document_results, including full text and tables). Use offset for row pages and document_offset "
+         "for document pages, following each list's next_offset. Open relevant hits with okf_browse.",
+         {"query": TEXT, "offset": {"type": "integer"}, "document_offset": {"type": "integer"}}, ["query"]),
+]
+
+
+def typed_source_tools(policy):
+    tools = []
+    for group, name in source_discovery.SEARCH.items():
+        key = "query" if group == "predicted_edges" else "queries"
+        fields = {key: {"type": "array", "items": TEXT, "minItems": 1}, "offset": {"type": "integer"}}
+        if group == "predicted_edges":
+            fields["document_offset"] = {"type": "integer"}
+        tools.append(tool(name, "Search this collection separately for each topic. Page using next_offset. "
+                          "Graph row_results include source_id, path_id and row contents.", fields, [key]))
+        fields = {"source_id": TEXT, "text_offset": {"type": "integer"}}
+        if group != "literature":
+            fields["path_id"] = TEXT
+        tools.append(tool(source_discovery.READ[group], "Open a search hit from this collection. "
+                          "For a graph row supply path_id; use text_offset for a passage.", fields, ["source_id"]))
+    fields = {"packet_id": TEXT, "reason": TEXT}
+    if policy.get("candidate_retention") == source_discovery.EXPLORATORY:
+        fields["reason_code"] = {"type": "string", "enum": list(source_discovery.UNUSED_REASONS)}
+    tools.append(tool("record_unused_row", "Explain why this row has no new eligible candidate. "
+                      "Register plausible candidates even when their outcome relationship is unknown.",
+                      fields, list(fields)))
+    return tools
+
+
+SOURCE_SEARCH_NAMES = {t["function"]["name"] for t in SOURCE_SEARCH_TOOLS}
 FINAL_FEATURE_TOOL = tool(
     "submit_final_features", "Submit the final input columns. When columns is empty, explain why in exclusion_reason.",
     {"columns": STRINGS, "exclusion_reason": TEXT}, ["columns"],
@@ -202,6 +251,44 @@ def exploration_tools(plan):
     policy = plan.get("hypothesis_policy", {})
     if plan.get("no_knowledge_condition"):
         tools = GENERAL_KNOWLEDGE_TOOLS
+    elif group := plan.get("_discovery_group"):
+        browse = next(t for t in SEARCHABLE_OKF_TOOLS if t["function"]["name"] == "okf_browse")
+        searches = [t for t in SOURCE_SEARCH_TOOLS if group == "all" or t["function"]["name"] == source_discovery.SEARCH[group]]
+        schema = {
+            "type": "object",
+            "properties": {**dict.fromkeys(("concept", "packet_id", "source_id", "rationale", "evidence_quote"), TEXT),
+                           "path_ids": STRINGS, "outcome_evidence_status": {"type": "string",
+                           "enum": list(source_discovery.OUTCOME_EVIDENCE)}},
+            "required": ["concept", "packet_id", "source_id", "rationale"],
+        }
+        registration = proposal_tool(schema, "Register a candidate using a concise agent-chosen label. "
+            "Include an exact evidence_quote from the opened packet when the label differs from the text. "
+            "Explain how the source motivated the candidate in rationale. Cite any row used.")
+        tools = [browse, *searches, registration]
+        if policy.get("source_followup") == source_discovery.TYPED_READ:
+            tools = typed_source_tools(policy)
+            if not plan.get("_registration_gaps"):
+                tools.append(registration)
+        if group == "all":
+            description = ("Draw one unseen paper, one existing graph path and one predicted edge."
+                           if policy.get("random_read") == source_discovery.PER_SOURCE
+                           else "Draw one unseen item uniformly from the combined three sources.")
+            draw = tool("okf_read_random", description, {})
+            tools = [*tools, draw] if plan.get("_draw_number") else [draw]
+            if plan.get("_registration_decision"):
+                tools = [registration]
+        elif policy.get("random_read") == source_discovery.RANDOM_READ:
+            first = not plan.get("_draw_number")
+            draw = tool("okf_read_random", "Draw unseen items from diverse topics or relation types. "
+                        "First batch size is random. Subsequent draws may specify count.",
+                        {} if first else {"count": {"type": "integer", "minimum": 1, "maximum": 5}})
+            tools = [draw] if first else [*tools, draw]
+    elif policy.get("concept_path_review") == concept_path_review.VERSION:
+        tools = GRAPH_ASSESSMENT_TOOLS
+        if policy.get("source_specific_search"):
+            tools = [t for t in tools if t["function"]["name"] != "okf_search"] + SOURCE_SEARCH_TOOLS
+        elif policy.get("prediction_edge_search"):
+            tools = [*tools, PREDICTION_EDGE_SEARCH]
     elif policy.get("concept_path_review"):
         tools = PATH_REVIEW_TOOLS
     elif policy.get("concept_path_citations"):
@@ -267,9 +354,77 @@ async def model_turn(plan, messages, *, tools=None):
 
 
 async def dispatch(conn, run, plan, wave, name, args, read_okf):
-    if name in {"okf_list_domains", "okf_browse", "okf_search"}:
+    random_session = (plan.get("_discovery_group") and not plan.get("no_knowledge_condition")
+                      and plan["hypothesis_policy"].get("random_read") in (source_discovery.RANDOM_READ, *source_discovery.SHARED))
+    if random_session and not plan["_draw_number"] and name != "okf_read_random":
+        return {"error": "Begin with okf_read_random"}
+    if name == "okf_read_random":
+        if not random_session:
+            return {"error": "Random reading is unavailable for this exploration"}
+        if plan["_discovery_group"] == "all" and args:
+            return {"error": "Use okf_read_random() with no arguments under the frozen sampling policy"}
+        if set(args) - ({"count"} if plan["_draw_number"] else set()):
+            return {"error": "The first draw has no arguments; later draws accept only count"}
+        try:
+            return await read_okf(name, {**args, "collection": plan["_discovery_group"], "origin_wave": wave,
+                                  "pipeline": run["pipeline_number"], "replicate": run["replicate"],
+                                  "draw_number": plan["_draw_number"], "seen": plan["_read_items"]})
+        except (PipelineExecutionFailure, RunOwnershipLost):
+            raise
+        except Exception as exc:
+            raise ExplorationInterrupted("okf", "Random OKF read failed") from exc
+    typed = (random_session and plan["_discovery_group"] == "all"
+             and plan["hypothesis_policy"].get("source_followup") == source_discovery.TYPED_READ)
+    if name == "record_unused_row" and typed:
+        packet = args.get("packet_id")
+        reason = args.get("reason")
+        if packet not in plan["_review_rows"] or not isinstance(reason, str) or not reason.strip():
+            return {"error": "Copy a packet_id from an opened row and supply your reason.",
+                    "open_rows": [{"packet_id": key, "source_id": row["source_id"], "path_id": row["path_id"]}
+                                  for key, row in plan["_review_rows"].items()
+                                  if not row.get("concept_ids") and not row.get("unused_reason")]}
+        if plan["_review_rows"][packet].get("concept_ids"):
+            return {"error": "This row already has a registered concept"}
+        decision = {"packet_id": packet, "unused_reason": reason.strip()}
+        if plan["hypothesis_policy"].get("candidate_retention") == source_discovery.EXPLORATORY:
+            code = args.get("reason_code")
+            if code not in source_discovery.UNUSED_REASONS:
+                return {"error": "Register plausible named candidates with outcome_evidence_status=not_established "
+                                 "when uncertain. To skip, supply an eligibility reason_code and explain it."}
+            decision["reason_code"] = code
+        return decision
+    if name in source_discovery.READ.values():
+        if not typed:
+            return {"error": "This execution does not enable source-specific reads"}
+        try:
+            return await read_okf(name, {**args, "origin_wave": wave})
+        except (PipelineExecutionFailure, RunOwnershipLost):
+            raise
+        except Exception as exc:
+            raise ExplorationInterrupted("okf", f"{name} failed ({type(exc).__name__})") from exc
+    if typed and name == "okf_browse":
+        return {"error": "Use the source-specific reader"}
+    if typed and name in SOURCE_SEARCH_NAMES:
+        topics = args.get("query" if name == source_discovery.SEARCH["predicted_edges"] else "queries")
+        if not isinstance(topics, list) or not topics or any(not isinstance(t, str) or not t.strip() for t in topics):
+            return {"error": "Supply one nonempty list with one topic per entry"}
+    if name in SOURCE_SEARCH_NAMES or name in {"okf_list_domains", "okf_browse", "okf_search", "okf_search_prediction_edges"}:
         if plan.get("no_knowledge_condition"):
             return {"error": "OKF tools are unavailable for this replicate"}
+        group = plan.get("_discovery_group")
+        if group:
+            allowed = SOURCE_SEARCH_NAMES if group == "all" else {source_discovery.SEARCH[group]}
+            if name != "okf_browse" and name not in allowed:
+                return {"error": "Search only the collection assigned to this session"}
+            if name == "okf_browse":
+                args = {**args, "collection": group}
+        separate = plan.get("hypothesis_policy", {}).get("source_specific_search")
+        if name in SOURCE_SEARCH_NAMES and not separate:
+            return {"error": "Source-specific searches are unavailable for this frozen exploration"}
+        if separate and name in {"okf_search", "okf_search_prediction_edges"}:
+            return {"error": "Use the source-specific search for literature, existing AddictionKB or link predictions"}
+        if name == "okf_search_prediction_edges" and not plan.get("hypothesis_policy", {}).get("prediction_edge_search"):
+            return {"error": "Prediction edge search is unavailable for this frozen exploration"}
         if (name == "okf_search" or "source_id" in args) and not plan.get("hypothesis_policy", {}).get("okf_topic_search"):
             return {"error": "Topic search and direct lookup are unavailable for this frozen exploration"}
         if name == "okf_search" and (not isinstance(args.get("queries"), str) or not args["queries"].strip()):
@@ -284,7 +439,12 @@ async def dispatch(conn, run, plan, wave, name, args, read_okf):
             raise ExplorationInterrupted("okf", f"{name} failed ({type(exc).__name__})") from exc
     registration, field = proposal_contract(plan)
     if name == registration:
-        return await register_proposals(conn, plan, wave, str(run["registration_writer"]), args[field])
+        if gaps := plan.get("_registration_gaps"):
+            return {"error": "Finish source reading before registering concepts.", "remaining": gaps}
+        proposals = args[field]
+        if group := plan.get("_discovery_group"):
+            proposals = [source_discovery.proposal(entry, group) for entry in proposals]
+        return await register_proposals(conn, plan, wave, str(run["registration_writer"]), proposals)
     return {"error": "Unknown exploration tool"}
 
 
@@ -308,6 +468,36 @@ async def process_tool(conn, run, state, plan, wave, read_okf):
         except (ValueError, KeyError, TypeError):
             result = {"error": "Invalid arguments or concept reference for this exploration"}
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})
+        if "draw_number" in state and "packet_id" in result and fn["name"] in {"okf_browse", "okf_read_random", *source_discovery.READ.values()}:
+            seen = set(state["read_items"])
+            for doc in result["documents"]:
+                if source_discovery.classify(doc["id"], doc.get("document_type", "")) == "literature":
+                    seen.add(doc["id"])
+                else:
+                    seen.update(doc["id"] + "#" + path["path_id"] for path in doc["visible_paths"])
+            state["read_items"] = sorted(seen)
+            if fn["name"] == "okf_read_random":
+                state["draw_number"] += 1
+        if "source_followup" in state:
+            source_discovery.record_followup(state["source_followup"], fn["name"], result)
+        if (plan["hypothesis_policy"].get("read_each_before_registration") and fn["name"] == "register_concepts"
+                and result.get("registered")):
+            state["first_registration_complete"] = True
+            state.pop("registration_decision", None)
+        review_rows = plan.get("_review_rows", {})
+        if fn["name"] == "record_unused_row" and "unused_reason" in result:
+            row = review_rows[result["packet_id"]]
+            row["unused_reason"] = result["unused_reason"]
+            if "reason_code" in result:
+                row["reason_code"] = result["reason_code"]
+        if review_rows and fn["name"] == "register_concepts" and result.get("registered"):
+            proposals = json.loads(fn["arguments"])["proposals"]
+            for accepted in result["registered"]:
+                row = review_rows.get(proposals[accepted["proposal_index"]].get("packet_id"))
+                if row is not None:
+                    row.pop("unused_reason", None)
+                    row.pop("reason_code", None)
+                    row["concept_ids"] = sorted(set(row.get("concept_ids", [])) | set(accepted["concept_ids"]))
         pending.pop(0)
         await save_state(conn, run["exploration_id"], state)
 
@@ -325,7 +515,7 @@ async def process_model_turn(conn, eid, state, turns, plan, ask):
         json.dumps(state),
     )
     try:
-        response = await ask(plan, messages)
+        response = await ask(plan, messages[state.get("source_start", 0):])
     except Exception as exc:
         from memstara.pipeline.failures import retryable_model_error, provider_error_details
 
@@ -372,6 +562,15 @@ async def completion_reason(conn, eid, state, turns, plan):
     messages = state["messages"]
     last = messages[-1]
     content = (last.get("content") or "").strip()
+    if not plan.get("no_knowledge_condition") and plan.get("hypothesis_policy", {}).get("prediction_edge_review"):
+        gap = concept_path_review.prediction_review_gap(messages)
+        if gap:
+            if turns >= 15:
+                return "turn_limit_without_proposal"
+            messages.append({"role": "user", "content": gap})
+            state["finished"] = False
+            await save_state(conn, eid, state)
+            return None
     prefix = "INSUFFICIENT_EVIDENCE:"
     if last["role"] == "assistant" and content.startswith(prefix) and content[len(prefix):].strip():
         return "insufficient_evidence"
@@ -436,19 +635,58 @@ async def explore(
         if not definition:
             raise ValueError("Missing frozen concept exploration prompt")
         system = definition["system_prompt"]
-        state.setdefault(
-            "messages",
-            [
-                {
-                    "role": "system",
-                    "content": system,
-                },
-                {
-                    "role": "user",
-                    "content": json.dumps({"target": plan["y_column"], "objective": plan.get("question")}),
-                },
-            ],
-        )
+        pooled = plan["hypothesis_policy"].get("source_discovery") in source_discovery.SHARED
+        independent = (not plan.get("no_knowledge_condition") and
+                       plan.get("hypothesis_policy", {}).get("source_discovery") in (source_discovery.VERSION, *source_discovery.SHARED))
+        if (not independent and not plan.get("no_knowledge_condition")
+                and plan["hypothesis_policy"].get("concept_path_review") == concept_path_review.VERSION):
+            system += "\n\n" + concept_path_review.GRAPH_EXPLORATION
+            if plan["hypothesis_policy"].get("prediction_edge_search"):
+                system += (" Before registering concepts, search prediction edges for relevant endpoint "
+                           "phrases, one topic per call. Open a relevant hit with okf_browse using its "
+                           "source_id and text_offset. If none match, continue with available evidence.")
+            if plan["hypothesis_policy"].get("prediction_edge_review"):
+                system += (" Explore predictions early, before settling on paper-derived concepts. Search a "
+                           "topic from the skill and consider both endpoints of a returned edge: does either "
+                           "suggest a measurable candidate or a relationship the papers did not propose? "
+                           "Judge its relevance to the objective and explain the untested step. Absence of "
+                           "the outcome from an edge alone is insufficient to discard a plausible lead. "
+                           "Register a justified graph-inspired concept with its row as the origin. "
+                           "For a nonempty search inspect at least one hit before deciding. Record an "
+                           "inspected hit as used or excluded for each concept, with a specific reason. "
+                           "Group independent searches in one turn. Submit a small proposal promptly once "
+                           "grounded; one relevant prediction decision per concept suffices. No citation quota.")
+            if plan["hypothesis_policy"].get("source_specific_search"):
+                system += (" Use okf_search_literature for studies, okf_search_addiction_kb for existing KG "
+                           "material, and okf_search_link_predictions for predicted rows or paths. Read original "
+                           "documents with okf_browse. Distinguish document matches from endpoint row hits.")
+        if independent and "messages" not in state:
+            state.update(messages=[], source_results={})
+            if not pooled and plan["hypothesis_policy"].get("random_read") != source_discovery.RANDOM_READ:
+                focus = " ".join([book, plan["y_column"], plan.get("question") or ""])
+                overview = await read_okf("okf_source_overview", {"focus": focus})
+                if not all(k in overview.get("sources", {}) for k in source_discovery.SEARCH):
+                    raise ExplorationInterrupted("okf", "Could not load independent discovery sources")
+                state["source_overview"] = overview["sources"]
+            source_discovery.begin(state, system, plan, "all" if pooled else next(iter(source_discovery.SEARCH)), turns)
+            await save_state(conn, eid, state)
+        if "messages" not in state:
+            initial = {"target": plan["y_column"], "objective": plan.get("question")}
+            if (not plan.get("no_knowledge_condition")
+                    and plan.get("hypothesis_policy", {}).get("pre_search_overview") == "three_sources_v1"):
+                focus = " ".join([book, plan["y_column"], plan.get("question") or ""])
+                overview = await read_okf("okf_source_overview", {"focus": focus})
+                if not isinstance(overview.get("sources"), dict):
+                    raise ExplorationInterrupted("okf", "Could not load the pre-search OKF sources")
+                initial["okf_overview"] = overview["sources"]
+                system += (" Before choosing your first search terms, compare the supplied literature excerpts, "
+                           "existing graph rows and predicted edges in okf_overview. Briefly identify the "
+                           "sources that informed your initial topics and why. Use the target and skill to "
+                           "decide what is worth exploring, including alternatives to the examples. Empty "
+                           "groups have no eligible examples. Open the original pages before citing evidence.")
+            state["messages"] = [{"role": "system", "content": system},
+                                 {"role": "user", "content": json.dumps(initial, ensure_ascii=False)}]
+            await save_state(conn, eid, state)
 
         allowed = {row["column"] for row in plan["feature_context"]["features"]} - {plan["y_column"]}
         if policy := plan.get("feature_selection_policy"):
@@ -462,6 +700,21 @@ async def explore(
         while not run["exploration_finished"]:
             if wait:
                 await wait()
+            if independent:
+                plan = {**plan, "_discovery_group": state["source_group"],
+                        "_draw_number": state.get("draw_number", 0), "_read_items": state.get("read_items", [])}
+            if independent and plan["hypothesis_policy"].get("source_followup") == source_discovery.TYPED_READ:
+                if plan["hypothesis_policy"].get("read_each_before_registration"):
+                    plan["_registration_gaps"] = ([] if state.get("first_registration_complete") else
+                                                  source_discovery.search_read_gaps(state["source_followup"]))
+                plan["_review_rows"] = {packet: row for entry in state["source_followup"].values()
+                                        for packet, row in entry["row_reviews"].items()}
+                if (turns == 14 and not state.get("pending") and not state.get("finished")
+                        and not state.get("registration_decision") and not state.get("first_registration_complete")
+                        and not source_discovery.search_read_gaps(state["source_followup"])):
+                    state["registration_decision"] = True
+                    state["messages"].append({"role": "user", "content": "Final turn: register plausible concepts from any source already read, or explain why none are eligible."})
+                plan["_registration_decision"] = state.get("registration_decision", False)
             pending = state.get("pending", [])
             if pending:
                 await process_tool(conn, run, state, plan, wave, read_okf)
@@ -469,6 +722,56 @@ async def explore(
             if state.get("awaiting_turn"):
                 state.setdefault("interrupted_turns", []).append(state.pop("awaiting_turn"))
                 await save_state(conn, eid, state)
+            if independent:
+                group = state["source_group"]
+                spent = turns - state["source_turn_start"]
+                budget = 15 if pooled else 5
+                if spent >= budget or state.get("finished"):
+                    local = state["messages"][state["source_start"]:]
+                    gaps = source_discovery.followup_gaps(state.get("source_followup", {}))
+                    required = source_discovery.search_read_gaps(state.get("source_followup", {}))
+                    if gaps and (required or (spent < budget - 1 and not state.get("row_reminder_sent"))):
+                        if spent >= budget:
+                            reason = "source_followup_incomplete"
+                            state["source_results"][group] = {"turns": spent, "stop_reason": reason, "missing": gaps}
+                            await conn.execute("""UPDATE memstara_hypothesis_explorations SET exploration_finished=TRUE,
+                                               stop_reason=$2, resume_state=$3 WHERE exploration_id=$1""",
+                                               eid, reason, json.dumps(state))
+                            break
+                        if not required:
+                            state["row_reminder_sent"] = True
+                        state["messages"].append({"role": "user", "content": ". ".join(gaps) + "."})
+                        state["finished"] = False
+                        await save_state(conn, eid, state)
+                        continue
+                    ids = [cid for msg in local if msg["role"] == "tool"
+                           for entry in json.loads(msg["content"]).get("registered", [])
+                           for cid in entry["concept_ids"]]
+                    if not ids and spent < budget and not state.get("discovery_reminded"):
+                        local_reason = ("Register any discovered candidate now, even without direct evidence. "
+                                        "If there are no candidates, briefly explain what you examined.")
+                        if group == "all" and plan["hypothesis_policy"].get("source_followup") == source_discovery.TYPED_READ:
+                            state["registration_decision"] = True
+                            local_reason += " Decide using the sources already read. Call register_concepts for any plausible predictor, including those without direct outcome evidence."
+                        state["messages"].append({"role": "user", "content": local_reason})
+                        state.update(finished=False, discovery_reminded=True)
+                        await save_state(conn, eid, state)
+                        continue
+                    state["source_results"][group] = {"turns": spent, "concept_ids": list(dict.fromkeys(ids)),
+                        "stop_reason": "turn_limit" if spent >= budget else "agent_finished"}
+                    if gaps:
+                        state["source_results"][group]["unresolved_row_reviews"] = gaps
+                    remaining = [] if pooled else [k for k in source_discovery.SEARCH if k not in state["source_results"]]
+                    if remaining:
+                        state.pop("discovery_reminded", None)
+                        source_discovery.begin(state, system, plan, remaining[0], turns)
+                        await save_state(conn, eid, state)
+                        continue
+                    reason = "agent_finished" if any(v["concept_ids"] for v in state["source_results"].values()) else "ended_without_proposal"
+                    await conn.execute("""UPDATE memstara_hypothesis_explorations SET exploration_finished=TRUE,
+                                       stop_reason=$2, resume_state=$3 WHERE exploration_id=$1""",
+                                       eid, reason, json.dumps(state))
+                    break
             if state.get("finished") or turns >= 15:
                 reason = await completion_reason(conn, eid, state, turns, plan)
                 if reason is None:
@@ -481,6 +784,16 @@ async def explore(
                 )
                 break
             turns = await process_model_turn(conn, eid, state, turns, plan, ask)
+        followup_result = state.get("source_results", {}).get("all", {})
+        if followup_result.get("stop_reason") == "source_followup_incomplete":
+            if no_task_reasons is not None:
+                no_task_reasons[trial] = "source_followup_incomplete"
+            if no_task_details is not None:
+                no_task_details[trial] = ". ".join(followup_result["missing"])
+            return None
+        plan.pop("_discovery_group", None)
+        # The controller calls the matcher after exploration so that candidate column
+        # names cannot influence which concepts the hypothesis agent proposes next.
         if not await process_pending(conn, eid, allowed, resume=recover_errors, score=scorer):
             raise ExplorationInterrupted("matcher", "Matching interrupted before data handoff")
         if review and run["final_feature_review"] is None:
@@ -489,6 +802,8 @@ async def explore(
             if wait:
                 await wait()
             try:
+                # The hypothesis agent now selects features from one deduplicated list
+                # of candidate columns across all registered concepts.
                 await review_candidates(conn, eid, plan, book, select_features or model_turn, FINAL_FEATURE_TOOL)
             except ValueError as exc:
                 await conn.execute(
