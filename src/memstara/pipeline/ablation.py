@@ -1,13 +1,10 @@
 """Explicit no-OKF experimental condition; does not erase pretrained model knowledge."""
 
-INSTRUCTIONS = (
-    "EXPERIMENT CONDITION: OKF retrieval is disabled for this execution. Do not call OKF tools, "
-    "claim to have read a knowledge document, or invent citations. Use the available predictor "
-    "schema and explicitly label hypotheses as no-OKF ablation proposals. Supply source_ids=[] "
-    'and okf_tags=[] for questions; okf_concept_ids=[] for tasks; use source_id="" in each '
-    "feature_mapping. Keep target binding, mapping coverage and prior-result lineage intact. "
-    "This overrides instructions to retrieve KG/OKF sources in the regular workflow."
-)
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration_no_knowledge")
+
+INSTRUCTIONS = _guidance_text("experiment_condition_okf_retrieval_is_disabled")
 
 
 def enabled(plan):

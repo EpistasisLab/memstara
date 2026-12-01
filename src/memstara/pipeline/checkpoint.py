@@ -246,9 +246,19 @@ def code_hash():
     """Fail closed on changed driver/tool behavior; no Motoro sources are modified."""
     digest = hashlib.sha256()
     root = Path(__file__).resolve().parents[1]
+    from memstara.guidance_text import CONDITIONAL_MARKER
+
+    guidance = root / "agent_guidance"
+    documents = [guidance / "README.md", *guidance.glob("*/instructions/*.md"), *guidance.glob("shared/*.md")]
     for path in sorted(root.rglob("*.py")):
         digest.update(str(path.relative_to(root)).encode())
         digest.update(path.read_bytes())
+    for path in sorted(documents):
+        if path.is_file() and not path.name.endswith("_KR.md"):
+            _, marker, conditional = path.read_bytes().partition(CONDITIONAL_MARKER.encode())
+            if marker:
+                digest.update(str(path.relative_to(root)).encode())
+                digest.update(conditional)
     import sys
     from importlib.metadata import version, PackageNotFoundError
 

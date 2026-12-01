@@ -15,6 +15,12 @@ from memstara.pipeline.failures import PipelineExecutionFailure
 from memstara.pipeline.run_ownership import RunOwnershipLost
 from memstara.pipeline.hypothesis_storage import open_exploration, register_proposals
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+_blind_exploration_no_knowledge_text = guidance_document("hypothesis_agent/instructions/blind_exploration_no_knowledge")
+_final_feature_review_text = guidance_document("hypothesis_agent/instructions/final_feature_review")
+
 
 class ExplorationInterrupted(RuntimeError):
     """This replicate can resume using its saved conversation and matches."""
@@ -117,7 +123,7 @@ PROPOSAL = {
     },
     "required": ["predictor_concepts", "rationale", "source_ids", "okf_tags", "concept_origins"],
 }
-LIST_DOMAINS = tool("okf_list_domains", "List available OKF domains.", {})
+LIST_DOMAINS = tool("okf_list_domains", _guidance_text("list_available_okf_domains"), {})
 BROWSE_ARGUMENTS = {"domain": TEXT, "offset": {"type": "integer"}, "text_offset": {"type": "integer"}}
 
 
@@ -131,16 +137,21 @@ def proposal_tool(schema, instructions, name="register_concepts", field="proposa
     return tool(name, instructions, {field: {"type": "array", "items": schema, "minItems": 1}}, [field])
 
 
-PROPOSE = proposal_tool(PROPOSAL, "Register one or more source-grounded concept proposals.")
-TOOLS = [LIST_DOMAINS, tool("okf_browse", "Read and cite OKF source packets.", BROWSE_ARGUMENTS), PROPOSE]
+PROPOSE = proposal_tool(PROPOSAL, _guidance_text("register_one_or_more_source_grounded"))
+TOOLS = [
+    LIST_DOMAINS,
+    tool("okf_browse", _guidance_text("read_and_cite_okf_source_packets"), BROWSE_ARGUMENTS),
+    PROPOSE,
+]
 SEARCHABLE_OKF_TOOLS = [
     LIST_DOMAINS,
-    tool("okf_search", "Find OKF documents by clinical topic in titles, descriptions and tags. "
-         "Open a hit with okf_browse using its id as source_id before citing it.",
-         {"queries": TEXT, "domain": TEXT}, ["queries"]),
-    tool("okf_browse", "Read an exact source_id from search or page through a domain. "
-         "Use its packet_id and exact source text as proposal evidence.",
-         {**BROWSE_ARGUMENTS, "source_id": TEXT}),
+    tool(
+        "okf_search",
+        _guidance_text("find_okf_documents_by_clinical_topic"),
+        {"queries": TEXT, "domain": TEXT},
+        ["queries"],
+    ),
+    tool("okf_browse", _guidance_text("read_an_exact_source_id_from"), {**BROWSE_ARGUMENTS, "source_id": TEXT}),
     PROPOSE,
 ]
 
@@ -155,12 +166,7 @@ def path_citation_tools(*, review=False, require_assessment=False):
         "type": "array", "items": {"type": "object", "properties": dict.fromkeys(fields, TEXT), "required": fields}
     }
     origin["required"].append("path_citations")
-    instructions = (
-        "Register concept proposals. Cite each KG path you used from "
-        "visible_paths in okf_browse with its packet_id, source_id, path_id and reason. "
-        "Include all cited source IDs in source_ids. Supply an empty path_citations "
-        "array if you used only the source text."
-    )
+    instructions = _guidance_text("register_concept_proposals_cite_each_kg")
     if review:
         group = {"packet_id": TEXT, "source_id": TEXT, "path_ids": STRINGS, "reason": TEXT}
         origin["properties"]["path_review"] = {
@@ -172,13 +178,10 @@ def path_citation_tools(*, review=False, require_assessment=False):
         }
         origin["required"].append("path_review")
         if require_assessment:
-            instructions += " Declare none_reviewed only when no visible paths were offered."
+            instructions += " " + _guidance_text("declare_none_reviewed_only_when_no")
         else:
-            instructions += " Declare none_reviewed if you did not assess any paths."
-        instructions += (" Otherwise declare reviewed and record each "
-                         "assessed path as cited or excluded. Group excluded path IDs from one packet and "
-                         "source by their shared reason. Do not guess reasons for unassessed paths or "
-                         "include exclusion-only documents in source_ids.")
+            instructions += " " + _guidance_text("declare_none_reviewed_if_you_did")
+        instructions += " " + _guidance_text("otherwise_declare_reviewed_and_record_each")
     propose = proposal_tool(schema, instructions)
     return [propose if t is PROPOSE else t for t in SEARCHABLE_OKF_TOOLS]
 
@@ -188,21 +191,29 @@ PATH_REVIEW_TOOLS = path_citation_tools(review=True)
 GRAPH_ASSESSMENT_TOOLS = path_citation_tools(review=True, require_assessment=True)
 PREDICTION_EDGE_SEARCH = tool(
     "okf_search_prediction_edges",
-    "Find a phrase in source or target labels of predicted edges. Results include source_id, path_id "
-    "and text_offset. Open a relevant hit with okf_browse before citing it.",
-    {"query": TEXT, "offset": {"type": "integer"}}, ["query"],
+    _guidance_text("find_a_phrase_in_source_or"),
+    {"query": TEXT, "offset": {"type": "integer"}},
+    ["query"],
 )
 SOURCE_SEARCH_TOOLS = [
-    tool("okf_search_literature", "Search study metadata and full text including tables. Page through "
-         "each query with its next_offset. Open a hit at its text_offset with okf_browse.",
-         {"queries": TEXT, "offset": {"type": "integer"}}, ["queries"]),
-    tool("okf_search_addiction_kb", "Search existing AddictionKB metadata, full text and path tables. "
-         "Page through each query with its next_offset; browse a hit at its text_offset.",
-         {"queries": TEXT, "offset": {"type": "integer"}}, ["queries"]),
-    tool("okf_search_link_predictions", "Search predicted edge endpoints (hits) and prediction documents "
-         "(document_results, including full text and tables). Use offset for row pages and document_offset "
-         "for document pages, following each list's next_offset. Open relevant hits with okf_browse.",
-         {"query": TEXT, "offset": {"type": "integer"}, "document_offset": {"type": "integer"}}, ["query"]),
+    tool(
+        "okf_search_literature",
+        _guidance_text("search_study_metadata_and_full_text"),
+        {"queries": TEXT, "offset": {"type": "integer"}},
+        ["queries"],
+    ),
+    tool(
+        "okf_search_addiction_kb",
+        _guidance_text("search_existing_addictionkb_metadata_full_text"),
+        {"queries": TEXT, "offset": {"type": "integer"}},
+        ["queries"],
+    ),
+    tool(
+        "okf_search_link_predictions",
+        _guidance_text("search_predicted_edge_endpoints_hits_and"),
+        {"query": TEXT, "offset": {"type": "integer"}, "document_offset": {"type": "integer"}},
+        ["query"],
+    ),
 ]
 
 
@@ -213,26 +224,26 @@ def typed_source_tools(policy):
         fields = {key: {"type": "array", "items": TEXT, "minItems": 1}, "offset": {"type": "integer"}}
         if group == "predicted_edges":
             fields["document_offset"] = {"type": "integer"}
-        tools.append(tool(name, "Search this collection separately for each topic. Page using next_offset. "
-                          "Graph row_results include source_id, path_id and row contents.", fields, [key]))
+        tools.append(tool(name, _guidance_text("search_this_collection_separately_for_each"), fields, [key]))
         fields = {"source_id": TEXT, "text_offset": {"type": "integer"}}
         if group != "literature":
             fields["path_id"] = TEXT
-        tools.append(tool(source_discovery.READ[group], "Open a search hit from this collection. "
-                          "For a graph row supply path_id; use text_offset for a passage.", fields, ["source_id"]))
+        tools.append(
+            tool(source_discovery.READ[group], _guidance_text("open_a_search_hit_from_this"), fields, ["source_id"])
+        )
     fields = {"packet_id": TEXT, "reason": TEXT}
     if policy.get("candidate_retention") == source_discovery.EXPLORATORY:
         fields["reason_code"] = {"type": "string", "enum": list(source_discovery.UNUSED_REASONS)}
-    tools.append(tool("record_unused_row", "Explain why this row has no new eligible candidate. "
-                      "Register plausible candidates even when their outcome relationship is unknown.",
-                      fields, list(fields)))
+    tools.append(tool("record_unused_row", _guidance_text("explain_why_this_row_has_no"), fields, list(fields)))
     return tools
 
 
 SOURCE_SEARCH_NAMES = {t["function"]["name"] for t in SOURCE_SEARCH_TOOLS}
 FINAL_FEATURE_TOOL = tool(
-    "submit_final_features", "Submit the final input columns. When columns is empty, explain why in exclusion_reason.",
-    {"columns": STRINGS, "exclusion_reason": TEXT}, ["columns"],
+    "submit_final_features",
+    _final_feature_review_text("submit_the_final_input_columns_when"),
+    {"columns": STRINGS, "exclusion_reason": TEXT},
+    ["columns"],
 )
 
 
@@ -243,7 +254,7 @@ GENERAL_KNOWLEDGE_PROPOSAL = {
     "additionalProperties": False,
 }
 GENERAL_KNOWLEDGE_TOOLS = [
-    proposal_tool(GENERAL_KNOWLEDGE_PROPOSAL, "Register concepts with a general-knowledge rationale."),
+    proposal_tool(GENERAL_KNOWLEDGE_PROPOSAL, _blind_exploration_no_knowledge_text("register_concepts_with_a_general_knowledge")),
 ]
 
 
@@ -261,27 +272,29 @@ def exploration_tools(plan):
                            "enum": list(source_discovery.OUTCOME_EVIDENCE)}},
             "required": ["concept", "packet_id", "source_id", "rationale"],
         }
-        registration = proposal_tool(schema, "Register a candidate using a concise agent-chosen label. "
-            "Include an exact evidence_quote from the opened packet when the label differs from the text. "
-            "Explain how the source motivated the candidate in rationale. Cite any row used.")
+        registration = proposal_tool(schema, _guidance_text("register_a_candidate_using_a_concise"))
         tools = [browse, *searches, registration]
         if policy.get("source_followup") == source_discovery.TYPED_READ:
             tools = typed_source_tools(policy)
             if not plan.get("_registration_gaps"):
                 tools.append(registration)
         if group == "all":
-            description = ("Draw one unseen paper, one existing graph path and one predicted edge."
-                           if policy.get("random_read") == source_discovery.PER_SOURCE
-                           else "Draw one unseen item uniformly from the combined three sources.")
+            description = (
+                _guidance_text("draw_one_unseen_paper_one_existing")
+                if policy.get("random_read") == source_discovery.PER_SOURCE
+                else _guidance_text("draw_one_unseen_item_uniformly_from")
+            )
             draw = tool("okf_read_random", description, {})
             tools = [*tools, draw] if plan.get("_draw_number") else [draw]
             if plan.get("_registration_decision"):
                 tools = [registration]
         elif policy.get("random_read") == source_discovery.RANDOM_READ:
             first = not plan.get("_draw_number")
-            draw = tool("okf_read_random", "Draw unseen items from diverse topics or relation types. "
-                        "First batch size is random. Subsequent draws may specify count.",
-                        {} if first else {"count": {"type": "integer", "minimum": 1, "maximum": 5}})
+            draw = tool(
+                "okf_read_random",
+                _guidance_text("draw_unseen_items_from_diverse_topics"),
+                {} if first else {"count": {"type": "integer", "minimum": 1, "maximum": 5}},
+            )
             tools = [draw] if first else [*tools, draw]
     elif policy.get("concept_path_review") == concept_path_review.VERSION:
         tools = GRAPH_ASSESSMENT_TOOLS
@@ -311,7 +324,7 @@ def exploration_tools(plan):
     return restored
 
 
-REJECTED_TOOL_ARGUMENTS = "Tool arguments were rejected. Correct them and try again."
+REJECTED_TOOL_ARGUMENTS = _guidance_text("tool_arguments_were_rejected_correct_them")
 
 
 async def model_turn(plan, messages, *, tools=None):
@@ -330,10 +343,10 @@ async def model_turn(plan, messages, *, tools=None):
             tools = exploration_tools(plan)
         result = await SingleAttemptLLMService().complete_with_tools(config, history, tools, max_retries=0)
     if result.record.failure_reason:
-        correction = "Reissue the tool call using all required arguments in its schema."
+        correction = _guidance_text("reissue_the_tool_call_using_all")
         name, field = proposal_contract(plan)
         if name in result.record.failure_reason:
-            correction = f"Reissue {name} with a nonempty {field} array and all required proposal fields."
+            correction = _guidance_text("reissue_with_a_nonempty_array_and").format(name=name, field=field)
         return {
             "correction": correction,
             "role": "assistant",
@@ -357,14 +370,14 @@ async def dispatch(conn, run, plan, wave, name, args, read_okf):
     random_session = (plan.get("_discovery_group") and not plan.get("no_knowledge_condition")
                       and plan["hypothesis_policy"].get("random_read") in (source_discovery.RANDOM_READ, *source_discovery.SHARED))
     if random_session and not plan["_draw_number"] and name != "okf_read_random":
-        return {"error": "Begin with okf_read_random"}
+        return {"error": _guidance_text("begin_with_okf_read_random")}
     if name == "okf_read_random":
         if not random_session:
-            return {"error": "Random reading is unavailable for this exploration"}
+            return {"error": _guidance_text("random_reading_is_unavailable_for_this")}
         if plan["_discovery_group"] == "all" and args:
-            return {"error": "Use okf_read_random() with no arguments under the frozen sampling policy"}
+            return {"error": _guidance_text("use_okf_read_random_with_no")}
         if set(args) - ({"count"} if plan["_draw_number"] else set()):
-            return {"error": "The first draw has no arguments; later draws accept only count"}
+            return {"error": _guidance_text("the_first_draw_has_no_arguments")}
         try:
             return await read_okf(name, {**args, "collection": plan["_discovery_group"], "origin_wave": wave,
                                   "pipeline": run["pipeline_number"], "replicate": run["replicate"],
@@ -372,63 +385,68 @@ async def dispatch(conn, run, plan, wave, name, args, read_okf):
         except (PipelineExecutionFailure, RunOwnershipLost):
             raise
         except Exception as exc:
-            raise ExplorationInterrupted("okf", "Random OKF read failed") from exc
+            raise ExplorationInterrupted("okf", _guidance_text("random_okf_read_failed")) from exc
     typed = (random_session and plan["_discovery_group"] == "all"
              and plan["hypothesis_policy"].get("source_followup") == source_discovery.TYPED_READ)
     if name == "record_unused_row" and typed:
         packet = args.get("packet_id")
         reason = args.get("reason")
         if packet not in plan["_review_rows"] or not isinstance(reason, str) or not reason.strip():
-            return {"error": "Copy a packet_id from an opened row and supply your reason.",
-                    "open_rows": [{"packet_id": key, "source_id": row["source_id"], "path_id": row["path_id"]}
-                                  for key, row in plan["_review_rows"].items()
-                                  if not row.get("concept_ids") and not row.get("unused_reason")]}
+            return {
+                "error": _guidance_text("copy_a_packet_id_from_an"),
+                "open_rows": [
+                    {"packet_id": key, "source_id": row["source_id"], "path_id": row["path_id"]}
+                    for key, row in plan["_review_rows"].items()
+                    if not row.get("concept_ids") and not row.get("unused_reason")
+                ],
+            }
         if plan["_review_rows"][packet].get("concept_ids"):
-            return {"error": "This row already has a registered concept"}
+            return {"error": _guidance_text("this_row_already_has_a_registered")}
         decision = {"packet_id": packet, "unused_reason": reason.strip()}
         if plan["hypothesis_policy"].get("candidate_retention") == source_discovery.EXPLORATORY:
             code = args.get("reason_code")
             if code not in source_discovery.UNUSED_REASONS:
-                return {"error": "Register plausible named candidates with outcome_evidence_status=not_established "
-                                 "when uncertain. To skip, supply an eligibility reason_code and explain it."}
+                return {"error": _guidance_text("register_plausible_named_candidates_with_outcome")}
             decision["reason_code"] = code
         return decision
     if name in source_discovery.READ.values():
         if not typed:
-            return {"error": "This execution does not enable source-specific reads"}
+            return {"error": _guidance_text("this_execution_does_not_enable_source")}
         try:
             return await read_okf(name, {**args, "origin_wave": wave})
         except (PipelineExecutionFailure, RunOwnershipLost):
             raise
         except Exception as exc:
-            raise ExplorationInterrupted("okf", f"{name} failed ({type(exc).__name__})") from exc
+            raise ExplorationInterrupted(
+                "okf", _guidance_text("failed").format(name=name, error_type=type(exc).__name__)
+            ) from exc
     if typed and name == "okf_browse":
-        return {"error": "Use the source-specific reader"}
+        return {"error": _guidance_text("use_the_source_specific_reader")}
     if typed and name in SOURCE_SEARCH_NAMES:
         topics = args.get("query" if name == source_discovery.SEARCH["predicted_edges"] else "queries")
         if not isinstance(topics, list) or not topics or any(not isinstance(t, str) or not t.strip() for t in topics):
-            return {"error": "Supply one nonempty list with one topic per entry"}
+            return {"error": _guidance_text("supply_one_nonempty_list_with_one")}
     if name in SOURCE_SEARCH_NAMES or name in {"okf_list_domains", "okf_browse", "okf_search", "okf_search_prediction_edges"}:
         if plan.get("no_knowledge_condition"):
-            return {"error": "OKF tools are unavailable for this replicate"}
+            return {"error": _guidance_text("okf_tools_are_unavailable_for_this")}
         group = plan.get("_discovery_group")
         if group:
             allowed = SOURCE_SEARCH_NAMES if group == "all" else {source_discovery.SEARCH[group]}
             if name != "okf_browse" and name not in allowed:
-                return {"error": "Search only the collection assigned to this session"}
+                return {"error": _guidance_text("search_only_the_collection_assigned_to")}
             if name == "okf_browse":
                 args = {**args, "collection": group}
         separate = plan.get("hypothesis_policy", {}).get("source_specific_search")
         if name in SOURCE_SEARCH_NAMES and not separate:
-            return {"error": "Source-specific searches are unavailable for this frozen exploration"}
+            return {"error": _guidance_text("source_specific_searches_are_unavailable_for")}
         if separate and name in {"okf_search", "okf_search_prediction_edges"}:
-            return {"error": "Use the source-specific search for literature, existing AddictionKB or link predictions"}
+            return {"error": _guidance_text("use_the_source_specific_search_for")}
         if name == "okf_search_prediction_edges" and not plan.get("hypothesis_policy", {}).get("prediction_edge_search"):
-            return {"error": "Prediction edge search is unavailable for this frozen exploration"}
+            return {"error": _guidance_text("prediction_edge_search_is_unavailable_for")}
         if (name == "okf_search" or "source_id" in args) and not plan.get("hypothesis_policy", {}).get("okf_topic_search"):
-            return {"error": "Topic search and direct lookup are unavailable for this frozen exploration"}
+            return {"error": _guidance_text("topic_search_and_direct_lookup_are")}
         if name == "okf_search" and (not isinstance(args.get("queries"), str) or not args["queries"].strip()):
-            return {"error": "Supply a nonempty topic in queries"}
+            return {"error": _guidance_text("supply_a_nonempty_topic_in_queries")}
         arguments = {**args, "origin_wave": wave} if name == "okf_browse" else args
         try:
             return await read_okf(name, arguments)
@@ -436,16 +454,18 @@ async def dispatch(conn, run, plan, wave, name, args, read_okf):
             raise
         except Exception as exc:
             # The surrounding transaction retains this pending tool call for resume.
-            raise ExplorationInterrupted("okf", f"{name} failed ({type(exc).__name__})") from exc
+            raise ExplorationInterrupted(
+                "okf", _guidance_text("failed").format(name=name, error_type=type(exc).__name__)
+            ) from exc
     registration, field = proposal_contract(plan)
     if name == registration:
         if gaps := plan.get("_registration_gaps"):
-            return {"error": "Finish source reading before registering concepts.", "remaining": gaps}
+            return {"error": _guidance_text("finish_source_reading_before_registering_concepts"), "remaining": gaps}
         proposals = args[field]
         if group := plan.get("_discovery_group"):
             proposals = [source_discovery.proposal(entry, group) for entry in proposals]
         return await register_proposals(conn, plan, wave, str(run["registration_writer"]), proposals)
-    return {"error": "Unknown exploration tool"}
+    return {"error": _guidance_text("unknown_exploration_tool")}
 
 
 async def save_state(conn, eid, state):
@@ -466,7 +486,7 @@ async def process_tool(conn, run, state, plan, wave, read_okf):
             async with conn.transaction():
                 result = await dispatch(conn, run, plan, wave, fn["name"], json.loads(fn["arguments"]), read_okf)
         except (ValueError, KeyError, TypeError):
-            result = {"error": "Invalid arguments or concept reference for this exploration"}
+            result = {"error": _guidance_text("invalid_arguments_or_concept_reference_for")}
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})
         if "draw_number" in state and "packet_id" in result and fn["name"] in {"okf_browse", "okf_read_random", *source_discovery.READ.values()}:
             seen = set(state["read_items"])
@@ -506,7 +526,7 @@ async def process_model_turn(conn, eid, state, turns, plan, ask):
     messages = state["messages"]
     # Older checkpoints can end at this same rejected call. A tool retry needs a user turn.
     if messages[-1] == {"role": "assistant", "content": REJECTED_TOOL_ARGUMENTS}:
-        messages.append({"role": "user", "content": "Reissue the tool call using all required arguments in its schema."})
+        messages.append({"role": "user", "content": _guidance_text("reissue_the_tool_call_using_all")})
     state["awaiting_turn"] = turns + 1
     turns = await conn.fetchval(
         """UPDATE memstara_hypothesis_explorations SET model_turns=model_turns+1, resume_state=$2
@@ -580,14 +600,12 @@ async def completion_reason(conn, eid, state, turns, plan):
     if retries >= 2:
         return "ended_without_proposal"
     name, field = proposal_contract(plan)
-    messages.append({
-        "role": "user",
-        "content": (
-            f"No proposal was registered. Use {name} with a nonempty {field} array "
-            "using the permitted knowledge for this run. If it cannot support a proposal, reply "
-            "INSUFFICIENT_EVIDENCE: followed by what you examined and why it cannot support one."
-        ),
-    })
+    messages.append(
+        {
+            "role": "user",
+            "content": (_guidance_text("no_proposal_was_registered_use_with").format(name=name, field=field)),
+        }
+    )
     state.update(finished=False, completion_retries=retries + 1)
     await save_state(conn, eid, state)
     return None
@@ -642,24 +660,11 @@ async def explore(
                 and plan["hypothesis_policy"].get("concept_path_review") == concept_path_review.VERSION):
             system += "\n\n" + concept_path_review.GRAPH_EXPLORATION
             if plan["hypothesis_policy"].get("prediction_edge_search"):
-                system += (" Before registering concepts, search prediction edges for relevant endpoint "
-                           "phrases, one topic per call. Open a relevant hit with okf_browse using its "
-                           "source_id and text_offset. If none match, continue with available evidence.")
+                system += " " + _guidance_text("before_registering_concepts_search_prediction_edges")
             if plan["hypothesis_policy"].get("prediction_edge_review"):
-                system += (" Explore predictions early, before settling on paper-derived concepts. Search a "
-                           "topic from the skill and consider both endpoints of a returned edge: does either "
-                           "suggest a measurable candidate or a relationship the papers did not propose? "
-                           "Judge its relevance to the objective and explain the untested step. Absence of "
-                           "the outcome from an edge alone is insufficient to discard a plausible lead. "
-                           "Register a justified graph-inspired concept with its row as the origin. "
-                           "For a nonempty search inspect at least one hit before deciding. Record an "
-                           "inspected hit as used or excluded for each concept, with a specific reason. "
-                           "Group independent searches in one turn. Submit a small proposal promptly once "
-                           "grounded; one relevant prediction decision per concept suffices. No citation quota.")
+                system += " " + _guidance_text("explore_predictions_early_before_settling_on")
             if plan["hypothesis_policy"].get("source_specific_search"):
-                system += (" Use okf_search_literature for studies, okf_search_addiction_kb for existing KG "
-                           "material, and okf_search_link_predictions for predicted rows or paths. Read original "
-                           "documents with okf_browse. Distinguish document matches from endpoint row hits.")
+                system += " " + _guidance_text("use_okf_search_literature_for_studies")
         if independent and "messages" not in state:
             state.update(messages=[], source_results={})
             if not pooled and plan["hypothesis_policy"].get("random_read") != source_discovery.RANDOM_READ:
@@ -679,11 +684,7 @@ async def explore(
                 if not isinstance(overview.get("sources"), dict):
                     raise ExplorationInterrupted("okf", "Could not load the pre-search OKF sources")
                 initial["okf_overview"] = overview["sources"]
-                system += (" Before choosing your first search terms, compare the supplied literature excerpts, "
-                           "existing graph rows and predicted edges in okf_overview. Briefly identify the "
-                           "sources that informed your initial topics and why. Use the target and skill to "
-                           "decide what is worth exploring, including alternatives to the examples. Empty "
-                           "groups have no eligible examples. Open the original pages before citing evidence.")
+                system += " " + _guidance_text("before_choosing_your_first_search_terms")
             state["messages"] = [{"role": "system", "content": system},
                                  {"role": "user", "content": json.dumps(initial, ensure_ascii=False)}]
             await save_state(conn, eid, state)
@@ -713,7 +714,9 @@ async def explore(
                         and not state.get("registration_decision") and not state.get("first_registration_complete")
                         and not source_discovery.search_read_gaps(state["source_followup"])):
                     state["registration_decision"] = True
-                    state["messages"].append({"role": "user", "content": "Final turn: register plausible concepts from any source already read, or explain why none are eligible."})
+                    state["messages"].append(
+                        {"role": "user", "content": _guidance_text("final_turn_register_plausible_concepts_from")}
+                    )
                 plan["_registration_decision"] = state.get("registration_decision", False)
             pending = state.get("pending", [])
             if pending:
@@ -748,11 +751,10 @@ async def explore(
                            for entry in json.loads(msg["content"]).get("registered", [])
                            for cid in entry["concept_ids"]]
                     if not ids and spent < budget and not state.get("discovery_reminded"):
-                        local_reason = ("Register any discovered candidate now, even without direct evidence. "
-                                        "If there are no candidates, briefly explain what you examined.")
+                        local_reason = _guidance_text("register_any_discovered_candidate_now_even")
                         if group == "all" and plan["hypothesis_policy"].get("source_followup") == source_discovery.TYPED_READ:
                             state["registration_decision"] = True
-                            local_reason += " Decide using the sources already read. Call register_concepts for any plausible predictor, including those without direct outcome evidence."
+                            local_reason += " " + _guidance_text("decide_using_the_sources_already_read")
                         state["messages"].append({"role": "user", "content": local_reason})
                         state.update(finished=False, discovery_reminded=True)
                         await save_state(conn, eid, state)

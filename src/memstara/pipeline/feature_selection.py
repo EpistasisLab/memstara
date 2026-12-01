@@ -4,6 +4,10 @@ import hashlib
 import json
 import random
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+
 VERSION = "original_predictors_4_20_v1"
 
 
@@ -12,10 +16,12 @@ def freeze(plan, *, minimum=4):
     columns = [r["column"] for r in plan["feature_context"]["features"]]
     if len(columns) < minimum or len(set(columns)) != len(columns) or plan["y_column"] in columns:
         threshold = "four" if minimum == 4 else "one"
-        raise ValueError(f"All Combinations requires at least {threshold} distinct eligible predictors")
+        raise ValueError(
+            _guidance_text("all_combinations_requires_at_least_threshold_distinct").format(threshold=threshold)
+        )
     # Separate baseline additions would invalidate the sampled condition and its size.
     if plan.get("comparison_policy", {}).get("baseline_columns"):
-        raise ValueError("4–20 feature selection requires an empty fixed baseline; no predictors may be added")
+        raise ValueError(_guidance_text("4_20_feature_selection_requires_an_empty"))
     return {
         "version": VERSION,
         "minimum": minimum,
@@ -42,9 +48,9 @@ def context(plan, wave):
     if not policy:
         return None
     if policy.get("version") != VERSION:
-        raise ValueError("Unsupported feature selection policy")
+        raise ValueError(_guidance_text("unsupported_feature_selection_policy"))
     if type(wave) is not int or wave < 0:
-        raise ValueError("Feature selection requires a nonnegative Loop index")
+        raise ValueError(_guidance_text("feature_selection_requires_a_nonnegative_loop_index"))
     from memstara.combinations import loop_flavors
 
     flavors = loop_flavors(plan["combination_plan"], wave + 1)
@@ -122,7 +128,7 @@ def validate(columns, plan, trial):
         pool = plan["feature_selection_policy"]["eligible_features"]
         if (not isinstance(columns, list) or not columns or columns != list(dict.fromkeys(columns))
                 or len(columns) > selected["maximum"] or plan["y_column"] in columns or set(columns) - set(pool)):
-            raise ValueError("Matcher handoff requires distinct eligible predictors")
+            raise ValueError(_guidance_text("matcher_handoff_requires_distinct_eligible_predictors"))
         return {**selected, "actual_count": len(columns), "features": list(columns)}
     from memstara.pipeline.continuation_review import record_and_proceed
     advisory = record_and_proceed(plan) and selected["mode"] == "guided"
@@ -133,24 +139,26 @@ def validate(columns, plan, trial):
         or (not advisory and selected["mode"] != "all" and not 4 <= len(columns) <= 20)
         or len(set(columns)) != len(columns)
     ):
-        raise ValueError("Select 4–20 distinct original predictor columns")
+        raise ValueError(_guidance_text("select_4_20_distinct_original_predictor"))
     if plan["y_column"] in columns or set(columns) - set(plan["feature_selection_policy"]["eligible_features"]):
-        raise ValueError("Predictors must belong to the frozen eligible pool and exclude the target")
+        raise ValueError(_guidance_text("predictors_must_belong_to_the_frozen"))
     outside_range = not selected["minimum"] <= len(columns) <= selected["maximum"]
     if outside_range and not advisory:
-        raise ValueError("Use the exact feature count frozen for this controlled comparison")
+        raise ValueError(_guidance_text("use_the_exact_feature_count_frozen"))
     if selected["mode"] in ("random", "all") and columns != selected["required_features"]:
-        raise ValueError("Use exactly the server-sampled random predictors in their recorded order")
+        raise ValueError(_guidance_text("use_exactly_the_server_sampled_random"))
     result = {**selected, "actual_count": len(columns), "features": list(columns)}
     if advisory and outside_range:
         result["requirement_exception"] = {
-            "code": "feature_count_outside_requested_range", "status": "confirmed_issue",
-            "required_minimum": selected["minimum"], "required_maximum": selected["maximum"],
-            "actual_count": len(columns), "execution_effect": "continue_with_recorded_exception",
-            "reason": f"Submitted {len(columns)} eligible original predictors; requested range is "
-                      f"{selected['minimum']}–{selected['maximum']}. The selected set is nonempty, "
-                      "unique and excludes the target. The frozen record-and-proceed policy permits analysis "
-                      "without claiming count compliance. Clinical selection reasons remain agent-declared in feature_mapping.",
+            "code": "feature_count_outside_requested_range",
+            "status": "confirmed_issue",
+            "required_minimum": selected["minimum"],
+            "required_maximum": selected["maximum"],
+            "actual_count": len(columns),
+            "execution_effect": "continue_with_recorded_exception",
+            "reason": _guidance_text("submitted_eligible_original_predictors_requested_range").format(
+                column_count=len(columns), minimum=selected["minimum"], maximum=selected["maximum"]
+            ),
         }
     return result
 
@@ -161,40 +169,29 @@ def instructions(plan, wave):
         return ""
     if selected["mode"] == "all":
         return (
-            "\nFEATURE SELECTION INPUT: "
+            ("\n" + _guidance_text("feature_selection_input") + " ")
             + json.dumps(selected, ensure_ascii=False)
-            + "\nUse exactly required_features in the recorded order; do not sample or select a subset."
+            + ("\n" + _guidance_text("use_exactly_required_features_in_the"))
         )
     message = (
-        "\nFEATURE SELECTION INPUT: "
+        ("\n" + _guidance_text("feature_selection_input") + " ")
         + json.dumps(selected, ensure_ascii=False)
-        + "\nSelect 4–20 distinct original columns (before encoding), excluding the outcome. "
-        "create_task enforces the range and pool. Do not add baseline predictors. "
+        + ("\n" + _guidance_text("select_4_20_distinct_original_columns") + " ")
     )
     from memstara.pipeline.continuation_review import record_and_proceed
     if record_and_proceed(plan) and selected["mode"] == "guided":
         message = (
-            "\nFEATURE SELECTION INPUT: " + json.dumps(selected, ensure_ascii=False)
-            + "\nRECORD-AND-PROCEED POLICY: Aim for 4–20 eligible original predictors, but this count "
-            "is advisory for this run. If the defensible set is outside that range, explain why in "
-            "the question rationale and feature_mapping rationales, then submit that set. The server "
-            "records the exact count exception and continues analysis. Do not pad the set, fabricate "
-            "support, or refuse solely because the count is outside the range. This operational policy "
-            "supersedes count-based stop/regeneration instructions in the selected skill. At least one "
-            "unique eligible original predictor is required; never select the target or unknown columns. "
+            ("\n" + _guidance_text("feature_selection_input") + " ")
+            + json.dumps(selected, ensure_ascii=False)
+            + ("\n" + _guidance_text("record_and_proceed_policy_aim_for") + " ")
         )
     if selected["mode"] == "random":
-        message += (
-            "This is a random-feature control, not knowledge-grounded selection. "
-            "Use required_features exactly, including order, as predictor_concepts in propose_questions "
-            "and columns in create_task. Explain their label-derived meanings and the proposed joint "
-            "prediction, without claiming evidence of association. Supply source_ids=[], okf_tags=[], "
-            'okf_concept_ids=[]; map each exact column name to itself with source_id="". '
-            "Do not call knowledge or matcher tools, change the sample, or use feedback to select features. "
-            "These instructions override ordinary knowledge-grounding and clinical-concept instructions. "
-        )
+        message += _guidance_text("this_is_a_random_feature_control") + " "
     if selected["minimum"] == selected["maximum"]:
-        message += f"This matched comparison REQUIRES EXACTLY {selected['minimum']} original predictor columns. "
+        message += (
+            _guidance_text("this_matched_comparison_requires_exactly_original").format(minimum=selected["minimum"])
+            + " "
+        )
     return message
 
 
@@ -229,5 +226,5 @@ def validate_measured(features, selection):
         or len(features) != len(selection["features"])
         or set(features) != set(selection["features"])
     ):
-        raise ValueError("Measured predictors differ from the frozen hypothesis selection")
+        raise ValueError(_guidance_text("measured_predictors_differ_from_the_frozen_hypothesis"))
     return features

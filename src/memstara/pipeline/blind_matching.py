@@ -12,6 +12,10 @@ from memstara.seed_schedule import task_seed
 from memstara.pipeline.experiment_policy import MATCH_COSINE_MINIMUM, MAX_MATCHES_PER_CONCEPT
 from memstara.pipeline.hypothesis_storage import complete_matches
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+
 
 def accepted_scores(matcher, concept, allowed, *, minimum=MATCH_COSINE_MINIMUM, limit=MAX_MATCHES_PER_CONCEPT):
     (result,) = matcher.match_many([concept], top_k=max(1, len(matcher.entries)))
@@ -232,7 +236,7 @@ async def handoff(conn, exploration, plan, trial):
             plan["run_tag"],
             trial,
             plan.get("question") or target,
-            f"Evaluate whether the matched predictors in this replicate predict {target}.",
+            _guidance_text("evaluate_whether_the_matched_predictors_in").format(target=target),
             json.dumps(columns),
             target,
             json.dumps(sorted(sources)),

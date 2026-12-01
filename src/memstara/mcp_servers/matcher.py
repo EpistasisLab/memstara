@@ -36,19 +36,18 @@ from mcp.server.fastmcp import FastMCP
 
 from memstara.mcp_servers.debug_hook import quiet_child, wait_for_debugger
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("shared/mcp_tools")
+
 quiet_child()
 wait_for_debugger("semantic-matcher")
 
 mcp = FastMCP("semantic-matcher")
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("describe_matcher"))
 def describe_matcher() -> str:
-    """Report what the matcher is holding: entry counts, the floor, the artifacts.
-
-    Operational tool — not exposed to the agents. Use it to confirm the cache was
-    built against the cohort you think it was.
-    """
     from memstara.matcher import config
     from memstara.matcher.embedder import embeddings_path
     from memstara.matcher.service import current_fingerprint, get_matcher, valid_feature_types
@@ -102,11 +101,11 @@ def _retrieve(concepts, top_k, offset):
     from memstara.pipeline.selection_search import record_retrieval
     if (not isinstance(concepts, list) or not 1 <= len(concepts) <= 40
             or any(not isinstance(c, str) or not c.strip() or len(c) > 1000 for c in concepts)):
-        raise ValueError("Supply 1–40 nonempty concepts, at most 1000 characters each")
+        raise ValueError(_guidance_text("supply_1_40_nonempty_concepts_at"))
     matcher = get_matcher()
     size = matcher.config.matcher.top_k if top_k is None else top_k
     if type(size) is not int or not 1 <= size <= 100 or type(offset) is not int or offset < 0:
-        raise ValueError("Use top_k 1–100 and a nonnegative offset")
+        raise ValueError(_guidance_text("use_top_k_1_100_and"))
     total = len(matcher.entries)
     results = matcher.match_many(concepts, top_k=min(offset + size, total) or 1)
     rows = []
@@ -124,7 +123,7 @@ def _retrieve(concepts, top_k, offset):
     while len(json.dumps(rows, ensure_ascii=False)) > 10000:
         largest = max(rows, key=lambda row: len(row["candidates"]))
         if len(largest["candidates"]) <= 1:
-            raise ValueError("Concept batch is too large for an inline CSV response; use fewer or shorter queries")
+            raise ValueError(_guidance_text("concept_batch_is_too_large_for"))
         largest["candidates"].pop()
         largest["next_offset"] = offset + len(largest["candidates"])
     plan = active_plan() or {}
@@ -149,7 +148,7 @@ def _retrieve(concepts, top_k, offset):
                             plan.get("dataset_sha256"), comparison=comparison)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("match_concepts"))
 def match_concepts(
     concepts: list[str],
     top_k: int | None = None,
@@ -157,35 +156,13 @@ def match_concepts(
     feature_type: str | None = None,
     offset: int = 0,
 ) -> str:
-    """Find CSV candidates for each concept by cosine similarity, with no cutoff.
-
-    This tool reads CSV catalog metadata only, never OKF or patient values. It is
-    available in both OKF-based and No Knowledge hypothesis-mapping conditions.
-    No code/name bonuses, medication identity filters or categorical expansion.
-    Scores are similarity, not verified meaning or biomedical evidence.
-
-    Args:
-        concepts: 1–40 concepts; batch them in one encoder pass.
-        top_k: Maximum page size, 1–100 (default configured 8). Long responses
-            shorten pages automatically; follow each returned next_offset.
-        offset: Zero-based offset; use returned next_offset for lower-ranked candidates.
-        threshold: Deprecated; ignored. No score threshold excludes a candidate.
-        feature_type: Deprecated; ignored. All eligible catalog types are searched.
-
-    Returns:
-        results with concept, candidates (feature_name, feature_type,
-        similarity_score, absolute rank), next_offset and retrieval_id for new
-        executions. Copy retrieval_id and the exact concept used for this search
-        as matcher_query into each selected feature_mapping. Preserve the assigned
-        question concept separately. Candidates are not automatic final selections.
-    """
     try:
         return json.dumps({"results": _retrieve(concepts, top_k, offset)}, ensure_ascii=False)
     except ValueError as exc:
         return json.dumps({"error": str(exc)})
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("match_concept"))
 def match_concept(
     concept: str,
     top_k: int | None = None,
@@ -193,12 +170,6 @@ def match_concept(
     feature_type: str | None = None,
     offset: int = 0,
 ) -> str:
-    """Search one CSV concept. Same no-cutoff ranking and pagination as match_concepts.
-
-    Copy retrieval_id and matcher_query into the final mapping. Use next_offset
-    to inspect lower-ranked alternatives. No OKF or patient rows are accessed.
-    Legacy threshold and feature_type are ignored.
-    """
     try:
         return json.dumps(_retrieve([concept], top_k, offset)[0], ensure_ascii=False)
     except ValueError as exc:

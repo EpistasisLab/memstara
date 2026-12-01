@@ -9,19 +9,20 @@ from typing import Any
 
 from memstara.pipeline.checkpoint import atomic_json
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+
 VERSION = "regenerate_until_saved_v1"
 FEEDBACK_VERSION = "verified_repair_only_v2"
 _context: ContextVar[dict | None] = ContextVar("question_regeneration", default=None)
 
 # Rotate the diagnostic task, not the target, data or scientific validation rules.
 REPAIR_FOCUS = (
-    "Reassess the permitted evidence and study timing contract; a clinical topic alone does not establish leakage.",
-    "Try a materially different candidate using the permitted knowledge, "
-    "not a reworded refusal.",
-    "Separate the permitted evidence, the proposed inference and the exact measurement; "
-    "explain rather than invent their connection.",
-    "Check concrete validator feedback and the permitted knowledge evidence "
-    "before concluding that no candidate is feasible.",
+    _guidance_text("reassess_the_permitted_evidence_and_study"),
+    _guidance_text("try_a_materially_different_candidate_using"),
+    _guidance_text("separate_the_permitted_evidence_the_proposed"),
+    _guidance_text("check_concrete_validator_feedback_and_the"),
 )
 
 
@@ -55,17 +56,10 @@ def writer_feedback(writer):
         "previous_response_sha256": hashlib.sha256(response.encode()).hexdigest() if response else None,
     }
     return (
-        f"\nQUESTION REGENERATION ROUND {context['attempt']} in this SAME Loop. "
-        "Do not advance to another Loop or report an empty proposal as success. "
-        "Use the current rejection feedback and try a different supported hypothesis or search strategy "
-        "within this skill and the fixed study contract. Preserve the target and source restrictions. "
-        "Do not invent measurements, evidence or citations, or use prior model performance. "
-        "A previous writer's refusal is an unverified model judgment, not a validator decision or "
-        "a corpus fact. Its narrative is deliberately not repeated. Use actual tool rejection codes "
-        "and newly checked permitted evidence. Diagnostic focus for this round: "
+        ("\n" + _guidance_text("question_regeneration_round_in_this_same").format(attempt=context["attempt"]) + " ")
         + REPAIR_FOCUS[(context["attempt"] - 1) % len(REPAIR_FOCUS)]
-        + " If no candidate is defensible, record the specific obstacle honestly; never invent one "
-        "just to finish. Audit receipt (not scientific evidence): " + json.dumps(receipt)
+        + (" " + _guidance_text("if_no_candidate_is_defensible_record") + " ")
+        + json.dumps(receipt)
     )
 
 

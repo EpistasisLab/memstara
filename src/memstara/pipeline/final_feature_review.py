@@ -4,6 +4,10 @@ import json
 
 from memstara.pipeline.blind_matching import reviewed_columns
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/final_feature_review")
+
 
 class ReviewInputTooLarge(ValueError):
     """The complete candidate set does not fit this deployment."""
@@ -45,7 +49,9 @@ async def review_candidates(conn, exploration, plan, skill, ask, submit_tool):
         body = definition.get("skill_body")
         if not body or body not in definition["system_prompt"]:
             raise ValueError("Missing the hypothesis skill used in the frozen exploration prompt")
-        system = f"Original hypothesis skill ({skill}):\n{body}\n\nFinal selection procedure:\n{system}"
+        system = _guidance_text("original_hypothesis_skill_final_selection_procedure").format(
+            skill=skill, body=body, system=system
+        )
     messages = [
         {"role": "system", "content": system},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False, separators=(",", ":"))},

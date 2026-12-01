@@ -2,6 +2,10 @@
 
 import asyncio
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("README")
+
 
 async def check():
     from pydantic import BaseModel
@@ -23,7 +27,10 @@ async def check():
     config = ModelConfig(**({"max_tokens": 1024, **profile}))
     async with asyncio.timeout(35):
         await LLMService().complete(
-            config, [{"role": "user", "content": "Connection check. Return status: ok."}], Reply, max_retries=1
+            config,
+            [{"role": "user", "content": _guidance_text("connection_check_return_status_ok")}],
+            Reply,
+            max_retries=1,
         )
 
 

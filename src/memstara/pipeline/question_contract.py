@@ -4,6 +4,10 @@ import re
 from typing import NotRequired
 from typing_extensions import TypedDict
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+
 
 class PathCitation(TypedDict):
     packet_id: str
@@ -85,7 +89,7 @@ def enabled(plan):
 
 def knowledge_text(value, label, limit=4000):
     if not isinstance(value, str) or not value.strip() or len(value) > limit:
-        raise ValueError(f"{label} must be non-empty text of at most {limit} characters")
+        raise ValueError(_guidance_text("must_be_non_empty_text_of").format(label=label, limit=limit))
     value = " ".join(value.split())
     # Metric names alone are not experimental evidence: a prospective falsification
     # criterion may legitimately mention AUC or SHAP. Match explicit feedback cues
@@ -101,11 +105,7 @@ def knowledge_text(value, label, limit=4000):
         re.I,
     )
     if signal:
-        raise ValueError(
-            f"{label} contains experimental feedback ({signal.group(0)!r}); "
-            "primary questions require knowledge-only evidence. Describe the knowledge-based "
-            "mechanism and prospective evaluation; do not use observed run results without lineage."
-        )
+        raise ValueError(_guidance_text("experimental_feedback").format(label=label, signal=signal.group(0)))
     return value
 
 
@@ -125,53 +125,49 @@ def make_contract(item, plan):
         hybrid = contract_metadata(plan, item.get("origin_wave", 0), item.get("proposed_mapping"))
     target = plan.get("y_column")
     if not isinstance(target, str) or not target or item.get("target", target) != target:
-        raise ValueError("Question target must exactly match the fixed run target")
+        raise ValueError(_guidance_text("question_target_must_exactly_match_the"))
     concepts = item.get("predictor_concepts")
     if not isinstance(concepts, list) or not 1 <= len(concepts) <= 40:
-        raise ValueError("Supply 1–40 predictor_concepts grounded in the knowledge source")
+        raise ValueError(_guidance_text("supply_1_40_predictor_concepts_grounded"))
     if random_selection:
         if concepts != selection["required_features"]:
-            raise ValueError("Random question must use the exact server-sampled predictors")
+            raise ValueError(_guidance_text("random_question_must_use_the_exact"))
     else:
-        concepts = [knowledge_text(c, "predictor concept", 160) for c in concepts]
+        concepts = [knowledge_text(c, _guidance_text("predictor_concept"), 160) for c in concepts]
     if len(set(c.casefold() for c in concepts)) != len(concepts):
-        raise ValueError("Predictor concepts must be distinct")
+        raise ValueError(_guidance_text("predictor_concepts_must_be_distinct"))
     for concept in [] if random_selection else concepts:
         if re.sub(r"[^A-Z0-9]", "", concept.upper().split("(")[0]) in RELATION_TYPES:
-            raise ValueError(
-                "A graph relation is not a predictor concept. Read the document's "
-                "Instances section and use concrete clinical entities or measurements."
-            )
+            raise ValueError(_guidance_text("a_graph_relation_is_not_a"))
         if target.casefold() in concept.casefold() or re.search(
             r"[?\n]|\b(predict\w*|target|outcome)\b", concept, re.I
         ):
-            raise ValueError("Predictor concepts must name phenomena, not prediction targets or instructions")
+            raise ValueError(_guidance_text("predictor_concepts_must_name_phenomena_not"))
     from memstara.pipeline.iteration_learning import enabled as learning_enabled, read_feedback
 
     lineage = {}
     if learning_enabled(plan):
         wave = item.get("origin_wave")
         if type(wave) is not int or wave < 0:
-            raise ValueError("A nonnegative origin_wave is required")
+            raise ValueError(_guidance_text("a_nonnegative_origin_wave_is_required"))
         feedback = read_feedback(plan, wave)
         allowed = {entry["task_id"] for entry in feedback["evidence"]}
         parents = item.get("parent_task_ids", [])
         if not isinstance(parents, list) or any(type(p) is not int for p in parents):
-            raise ValueError("parent_task_ids must be integer task identifiers")
+            raise ValueError(_guidance_text("parent_task_ids_must_be_integer"))
         if len(set(parents)) != len(parents) or set(parents) - allowed:
             raise ValueError(
-                "Parents must reference distinct prior tasks from this run feedback. "
-                + f"Allowed parent_task_ids: {sorted(allowed)}. Use task_id, not question_id; "
-                "cite only tasks whose observations support the learning_goal."
+                (_guidance_text("parents_must_reference_distinct_prior_tasks") + " ")
+                + _guidance_text("allowed_parent_task_ids_use_task").format(allowed_ids=sorted(allowed))
             )
         if allowed and not parents:
             raise ValueError(
-                "Follow-up questions must cite at least one prior task. "
-                + f"Allowed parent_task_ids: {sorted(allowed)}. Do not omit lineage or use question_id."
+                (_guidance_text("follow_up_questions_must_cite_at") + " ")
+                + _guidance_text("allowed_parent_task_ids_do_not").format(allowed_ids=sorted(allowed))
             )
         goal = item.get("learning_goal", "")
         if parents and (not isinstance(goal, str) or not goal.strip() or len(goal) > 2000):
-            raise ValueError("Explain the follow-up experiment in learning_goal (1–2000 characters)")
+            raise ValueError(_guidance_text("explain_the_follow_up_experiment_in"))
         lineage = {
             "origin_wave": wave,
             "parent_task_ids": parents,
@@ -182,11 +178,11 @@ def make_contract(item, plan):
         from memstara.pipeline.experiment_policy import enabled as independent_replicates
 
         if independent_replicates(plan) and (item.get("parent_task_ids") or item.get("learning_goal")):
-            raise ValueError("Independent replicates cannot use prior task outcomes or refinement lineage")
+            raise ValueError(_guidance_text("independent_replicates_cannot_use_prior_task"))
     if lineage.get("parent_task_ids"):
         rationale = item.get("rationale")
         if not isinstance(rationale, str) or not rationale.strip() or len(rationale) > 4000:
-            raise ValueError("rationale must contain 1–4000 characters")
+            raise ValueError(_guidance_text("rationale_must_contain_1_4000_characters"))
         rationale = " ".join(rationale.split())
     else:
         rationale = knowledge_text(item.get("rationale"), "rationale")
@@ -196,7 +192,7 @@ def make_contract(item, plan):
     sources = item.get("source_ids")
     if hybrid and not hybrid["augmentation_columns"]:
         if sources not in (None, []) or item.get("okf_tags") not in (None, []):
-            raise ValueError("A baseline-only hybrid proposal cannot claim graph sources or tags")
+            raise ValueError(_guidance_text("a_baseline_only_hybrid_proposal_cannot"))
         sources = []
     elif ablated:
         if (
@@ -205,7 +201,7 @@ def make_contract(item, plan):
             or item.get("path_uses")
             or item.get("okf_concept_ids")
         ):
-            raise ValueError("OKF ablation must not claim source documents or corpus tags")
+            raise ValueError(_guidance_text("okf_ablation_must_not_claim_source"))
         sources = []
     elif plan.get("recovery_policy") or sources is not None:
         from memstara.pipeline.continuation_review import record_and_proceed
@@ -215,12 +211,12 @@ def make_contract(item, plan):
             or (not sources and not advisory_evidence)
             or any(not isinstance(s, str) or not s.strip() for s in sources)
         ):
-            raise ValueError("source_ids must list the exact document IDs returned by okf_read")
+            raise ValueError(_guidance_text("source_ids_must_list_the_exact"))
         if len(sources) > 40 or len(set(sources)) != len(sources):
-            raise ValueError("Supply at most 40 distinct source document IDs")
+            raise ValueError(_guidance_text("supply_at_most_40_distinct_source"))
         inventory = plan.get("knowledge_hashes", {})
         if inventory and not advisory_evidence and any(s.removesuffix(".md") + ".md" not in inventory for s in sources):
-            raise ValueError("Source document is not in the frozen knowledge bundle")
+            raise ValueError(_guidance_text("source_document_is_not_in_the"))
     if selection:
         lineage["origin_wave"] = item["origin_wave"]
         if random_selection:
@@ -241,23 +237,23 @@ def make_contract(item, plan):
     if record_and_proceed(plan) and not ablated and not hybrid:
         contract["evidence_exception_policy"] = "record_and_proceed_v3"
     if item.get("text") not in (None, "", question_text(contract)):
-        raise ValueError("Omit free-text questions; the server binds the predictor concepts to the fixed target")
+        raise ValueError(_guidance_text("omit_free_text_questions_the_server"))
     from memstara.pipeline.question_isolation import enabled as blind_enabled
     if blind_enabled(plan):
         if item.get("proposed_mapping") or item.get("columns") or item.get("feature_mapping"):
-            raise ValueError("Question generation is dataset-blind; submit concepts without CSV mappings")
+            raise ValueError(_guidance_text("question_generation_is_dataset_blind_submit"))
         contract["question_input_policy"] = plan["question_input_policy"]
     elif plan.get("question_feasibility_policy") == "explicit_columns_v1" and not random_selection:
         mapping = item.get("proposed_mapping")
         if not isinstance(mapping, list) or not all(isinstance(row, dict) for row in mapping):
-            raise ValueError("Supply proposed_mapping for every concept using verified semantic matcher results")
+            raise ValueError(_guidance_text("supply_proposed_mapping_for_every_concept"))
         columns = [row.get("column") for row in mapping]
         if any(not isinstance(column, str) for column in columns):
-            raise ValueError("proposed_mapping columns must be exact catalog names")
+            raise ValueError(_guidance_text("proposed_mapping_columns_must_be_exact"))
         contract["proposed_mapping"] = validate_mapping(mapping, contract, columns, sources or [])
         error = predictor_column_error(columns, plan)
         if error:
-            raise ValueError("proposed_mapping contains unavailable or excluded predictor columns")
+            raise ValueError(_guidance_text("proposed_mapping_contains_unavailable_or_excluded"))
         if hybrid:
             from memstara.pipeline.feature_selection import validate
 
@@ -283,10 +279,10 @@ def hypothesis_text(contract):
 
 def validate_saved(contract, text, plan):
     if not isinstance(contract, dict) or contract.get("version") != VERSION:
-        raise ValueError("Question has no verified fixed-target contract; generate a new question")
+        raise ValueError(_guidance_text("question_has_no_verified_fixed_target_contract"))
     rebuilt = make_contract({**contract, "text": text}, {**plan, "_revalidate_saved_review": True})
     if rebuilt != contract:
-        raise ValueError("Question contract is inconsistent")
+        raise ValueError(_guidance_text("question_contract_is_inconsistent"))
     return contract
 
 
@@ -297,35 +293,18 @@ def generation_instructions(plan):
     if blind_enabled(plan):
         return blind_instructions(plan)
     if plan.get("no_knowledge_condition"):
-        return (
-            f" The ONLY prediction target is {plan['y_column']!r}. Call propose_questions with "
-            "a questions array; inside each proposal supply predictor_concepts, "
-            "a general-knowledge rationale, source_ids=[], okf_tags=[], and proposed_mapping "
-            'with exact CSV columns and source_id="". Omit text and target; the server binds them. '
-            "Do not cite retrieved documents or supply prior-result lineage."
-        )
+        return " " + _guidance_text("the_only_prediction_target_is_call").format(y_column=plan["y_column"])
     if plan.get("_hybrid_question"):
-        return " Preserve the frozen baseline and justify only actual graph-grounded additions."
+        return " " + _guidance_text("preserve_the_frozen_baseline_and_justify")
     from memstara.pipeline.iteration_learning import enabled as learning_enabled
 
     rationale = (
-        "a rationale citing knowledge and supplied prior evidence"
+        _guidance_text("a_rationale_citing_knowledge_and_supplied")
         if learning_enabled(plan)
-        else "a knowledge-only rationale"
+        else _guidance_text("a_knowledge_only_rationale")
     )
-    return (
-        f" The ONLY prediction target is {plan['y_column']!r}; this is an outcome, never an input feature. "
-        "Knowledge graph endpoints are candidate predictor concepts, not alternative outcomes. "
-        "Call propose_questions with a questions array. Inside each proposal supply predictor_concepts "
-        "(a list of phenotype/measurement names), source_ids (exact document IDs read with okf_read), "
-        f"okf_tags, and {rationale}. "
-        "Omit target and text: the server binds them to the fixed run target. "
-        "Read the source's actual section headings and concrete Instances; relation names such as "
-        "SYMPTOMMANIFESTATIONOFDISEASE or ISA are not clinical predictors. Do not put prediction "
-        "instructions in predictor_concepts. Distinguish retrieved relationships from the hypothesis "
-        "linking them to the fixed target; an exact-target edge is not required. If no defensible "
-        "candidate remains after checking the permitted sources and predictors, report the concrete "
-        "limitation; an empty proposal is not completed work."
+    return " " + _guidance_text("the_only_prediction_target_is_this").format(
+        y_column=plan["y_column"], rationale=rationale
     )
 
 
@@ -340,38 +319,39 @@ class MappingValidationError(ValueError):
 def validate_mapping(mapping, contract, columns, source_ids):
     """Check coverage and lineage, not the biomedical truth of an agent's judgment."""
     if not isinstance(mapping, list) or not mapping:
-        raise ValueError("feature_mapping is required: concept, column, source_id, rationale for every predictor")
+        raise ValueError(_guidance_text("feature_mapping_is_required_concept_column"))
     concepts = set(contract["predictor_concepts"])
     seen_concepts, seen_columns = set(), set()
     for index, row in enumerate(mapping):
         if not isinstance(row, dict):
-            raise ValueError("Each feature_mapping entry must be an object")
+            raise ValueError(_guidance_text("each_feature_mapping_entry_must_be"))
         if row.get("concept") not in concepts or row.get("column") not in columns:
             raise MappingValidationError(
-                "Feature mapping must reference the assigned concepts and selected columns exactly",
+                _guidance_text("feature_mapping_must_reference_the_assigned"),
                 row=index,
                 unknown_concepts=[row.get("concept")] if row.get("concept") not in concepts else [],
                 unselected_columns=[row.get("column")] if row.get("column") not in columns else [],
-                assigned_concepts=sorted(concepts), selected_columns=list(columns),
+                assigned_concepts=sorted(concepts),
+                selected_columns=list(columns),
             )
         baseline = (contract.get("hybrid") or {}).get("baseline_mapping", [])
         original = next((b for b in baseline if b.get("column") == row.get("column")), None)
         if original is not None and row != original:
-            raise ValueError("Frozen hybrid baseline mappings cannot change")
+            raise ValueError(_guidance_text("frozen_hybrid_baseline_mappings_cannot_change"))
         requires_empty = contract.get("evidence_mode") == "no_okf" or original is not None
         citation_exception = contract.get("evidence_exception_policy") == "record_and_proceed_v3" and not requires_empty
         if not isinstance(row.get("source_id"), str):
-            raise ValueError("Feature mapping source_id must be a string; use an empty string when no source supports it")
+            raise ValueError(_guidance_text("feature_mapping_source_id_must_be"))
         if (row.get("source_id") != "" if requires_empty else row.get("source_id") not in source_ids) and not citation_exception:
-            raise ValueError("Feature mapping must cite a selected knowledge source ID")
+            raise ValueError(_guidance_text("feature_mapping_must_cite_a_selected"))
         rationale = row.get("rationale")
         if not isinstance(rationale, str) or not rationale.strip() or len(rationale) > 2000:
-            raise ValueError("Each mapping needs a clinical rationale of 1–2000 characters")
+            raise ValueError(_guidance_text("each_mapping_needs_a_clinical_rationale"))
         seen_concepts.add(row["concept"])
         seen_columns.add(row["column"])
     if seen_concepts != concepts or seen_columns != set(columns):
         raise MappingValidationError(
-            "Map every assigned concept and selected column; do not silently substitute an unrelated model",
+            _guidance_text("map_every_assigned_concept_and_selected"),
             missing_concepts=sorted(concepts - seen_concepts),
             missing_columns=sorted(set(columns) - seen_columns),
         )
@@ -394,9 +374,7 @@ def predictor_column_error(columns, plan):
             prefix = "__".join(parts[:2]) + "__"
             suggestions[column] = sorted(c for c in allowed if c.startswith(prefix))
     return {
-        "error": "Unknown predictor column names. Copy exact names from the matcher results; "
-        "do not rewrite their labels. Correct columns AND feature_mapping "
-        "and resubmit create_task. No task was created.",
+        "error": _guidance_text("unknown_predictor_column_names_copy_exact"),
         "code": "unknown_predictor_columns",
         "unknown_columns": unknown,
         "same_code_columns": suggestions,

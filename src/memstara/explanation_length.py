@@ -3,6 +3,10 @@
 import math
 import re
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("explanation_agent/instructions/report")
+
 DEFAULT_WORDS = 250
 MAX_WORDS = 10000
 
@@ -26,13 +30,11 @@ def assessment(text, words):
 
 
 def correction(audit):
-    return (
-        f"The previous narrative contained {audit['actual_words']} words. Revise it to "
-        f"approximately {audit['target_words']} words "
-        f"({audit['minimum_words']}–{audit['maximum_words']} words). "
-        "Preserve the supplied findings, uncertainty, limitations and evidence references. "
-        "Do not invent facts or cut sentences. Return the complete revised output "
-        "in the originally required format."
+    return _guidance_text("the_previous_narrative_contained_words_revise").format(
+        actual_words=audit["actual_words"],
+        target_words=audit["target_words"],
+        minimum_words=audit["minimum_words"],
+        maximum_words=audit["maximum_words"],
     )
 
 
@@ -73,11 +75,4 @@ def instruction(words):
     if words is None:
         return ""
     words = validate(words)
-    return (
-        f"\n\nExplanation report length: aim for approximately {words} words in the "
-        "final human-readable Explanation narrative for this execution. This is a "
-        "writing target, not an exact-count requirement. Prioritize the main findings, "
-        "uncertainty and limitations. Preserve required tool calls, structured records "
-        "and evidence references; this target does not limit their size. "
-        "Do not truncate sentences to meet the target.\n"
-    )
+    return "\n\n" + _guidance_text("explanation_report_length_aim_for_approximately").format(words=words) + "\n"

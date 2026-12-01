@@ -57,6 +57,10 @@ from motoro.runner import (
 from motoro.schemas.agent import LLMProvider, ModelConfig
 from memstara.env import configured_api_base
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("README")
+
 
 async def provision(provider: str, model: str) -> Any:
     """Idempotent by name — reuse the agent if it already exists.
@@ -81,8 +85,8 @@ async def provision(provider: str, model: str) -> Any:
     # secret is ever laid down in the database.
     return await create_agent(
         name=name,
-        goal="Answer the user's question accurately and concisely.",
-        description="Smoke-test agent for the sandbox.",
+        goal=_guidance_text("answer_the_user_s_question_accurately"),
+        description=_guidance_text("smoke_test_agent_for_the_sandbox"),
         model_config=ModelConfig(
             provider=LLMProvider(provider), model=model, max_tokens=2048, api_base=configured_api_base(provider)
         ),
@@ -96,7 +100,7 @@ async def provision(provider: str, model: str) -> Any:
 async def main() -> int:
     # Command-line options. Given nothing, it asks one multiplication question.
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", default="What is 17 * 23? Show your reasoning briefly.")
+    ap.add_argument("--input", default=_guidance_text("what_is_17_23_show_your"))
     ap.add_argument("--provider", default="", choices=["anthropic", "azure_foundry", "openai"])
     ap.add_argument("--model", default="")
     ap.add_argument("--trace", action="store_true", help="print the persisted SRPA steps")

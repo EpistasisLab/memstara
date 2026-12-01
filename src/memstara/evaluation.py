@@ -9,6 +9,11 @@ import time
 from pathlib import Path
 from typing import Any
 
+from memstara.guidance_text import guidance_document
+
+_interpreter_text = guidance_document("interpreter_agent/instructions/interpreter")
+_guidance_text = guidance_document("ml_agent/instructions/ml")
+
 MODELS = ("xgboost", "random_forest", "logistic_regression")
 DEFAULTS = {"engine": "xgboost", "seed": 42, "test_size": 0.25, "folds": 0, "replicates": 1, "search_trials": 1}
 
@@ -31,17 +36,19 @@ def classifier_seed_policy(snapshot=None):
 def validate(plan: dict) -> dict:
     unknown = set(plan) - set(DEFAULTS)
     if unknown:
-        raise ValueError(f"Unknown evaluation options: {sorted(unknown)}")
+        raise ValueError(_guidance_text("unknown_evaluation_options_detail1").format(detail1=sorted(unknown)))
     out = {**DEFAULTS, **plan}
     if out["engine"] not in MODELS:
-        raise ValueError(f"Unknown model {out['engine']!r}; model must be one of {MODELS}")
+        raise ValueError(
+            _guidance_text("unknown_model_engine_r_model_must_be").format(engine=out["engine"], MODELS=MODELS)
+        )
     for key, lo, hi in [("seed", 0, 2147483647), ("folds", 0, 10), ("replicates", 1, 10), ("search_trials", 1, 10)]:
         if type(out[key]) is not int or not lo <= out[key] <= hi:
-            raise ValueError(f"{key} must be an integer in [{lo}, {hi}]")
+            raise ValueError(_guidance_text("key_must_be_an_integer_in_lo").format(key=key, lo=lo, hi=hi))
     if out["folds"] == 1:
-        raise ValueError("Cross-validation needs at least 2 folds (0 disables it)")
+        raise ValueError(_guidance_text("cross_validation_needs_at_least_2_folds"))
     if type(out["test_size"]) not in (int, float) or not 0.1 <= out["test_size"] <= 0.5:
-        raise ValueError("Hold-out fraction must be between 0.1 and 0.5")
+        raise ValueError(_guidance_text("hold_out_fraction_must_be_between_0"))
     return out
 
 
@@ -67,11 +74,11 @@ def active_plan() -> dict | None:
             or override.get("run_tag") != plan.get("run_tag")
             or override.get("config_hash") != plan.get("config_hash")
         ):
-            raise ValueError("ML resource override does not match the frozen execution")
+            raise ValueError(_guidance_text("ml_resource_override_does_not_match_the"))
         keys = {"memory_bytes", "wall_seconds", "max_fits", "max_csv_bytes", "max_dense_cells", "max_encoded_columns"}
         limits = override.get("limits")
         if not isinstance(limits, dict) or set(limits) != keys or any(v is not None for v in limits.values()):
-            raise ValueError("Invalid explicit unlimited ML resource override")
+            raise ValueError(_guidance_text("invalid_explicit_unlimited_ml_resource_override"))
         plan["ml_configuration_policy"] = {**plan["ml_configuration_policy"], **limits}
         plan["ml_resource_override"] = override
     return plan
@@ -101,7 +108,7 @@ def model_for(engine: str, seed: int, trial: int = 0):
             max_iter=2000,
             random_state=seed,
         )
-    raise ValueError(f"Unsupported model: {engine}")
+    raise ValueError(_guidance_text("unsupported_model_engine").format(engine=engine))
 
 
 def validate_clean_dataset(
@@ -116,7 +123,7 @@ def validate_clean_dataset(
         with path.open(newline="", encoding="utf-8-sig") as stream:
             headers = next(csv.reader(stream), [])
         if not headers or any(not c.strip() for c in headers) or len(set(headers)) != len(headers):
-            raise DataQualityError("Dataset columns must have non-empty, unique names.")
+            raise DataQualityError(_guidance_text("dataset_columns_must_have_non_empty_unique"))
         from memstara.research_inputs import MISSING
 
         df = pd.read_csv(path, na_values=list(MISSING))
@@ -131,30 +138,28 @@ def validate_clean_dataset(
                 except (ValueError, TypeError):
                     pass
     except (OSError, UnicodeError, pd.errors.ParserError, pd.errors.EmptyDataError) as exc:
-        raise DataQualityError("Cannot read the configured dataset as CSV. Check the file and its format.") from exc
+        raise DataQualityError(_guidance_text("cannot_read_the_configured_dataset_as_csv")) from exc
     if target not in df:
-        raise DataQualityError("The selected target is not a column in the configured dataset.")
+        raise DataQualityError(_guidance_text("the_selected_target_is_not_a_column"))
     if df[target].isna().any():
-        raise DataQualityError("Target labels are missing; labels cannot be imputed")
+        raise DataQualityError(_guidance_text("target_labels_are_missing_labels_cannot_be"))
     if set(df[target].unique()) != {0, 1}:
-        raise DataQualityError("The target must contain both binary classes 0 and 1")
+        raise DataQualityError(_guidance_text("the_target_must_contain_both_binary_classes"))
     if len(df.columns) < 2:
-        raise DataQualityError("No predictor features are available")
+        raise DataQualityError(_guidance_text("no_predictor_features_are_available"))
     missing = df.drop(columns=[target]).isna()
     from memstara.missing_values import resolve_policy
 
     missing_policy = missing_policy or resolve_policy()
     if missing_policy not in ("reject", "native_xgboost", "impute_train_v1"):
-        raise DataQualityError("Unsupported missing-value policy")
+        raise DataQualityError(_guidance_text("unsupported_missing_value_policy"))
     if missing.all().any():
-        raise DataQualityError("A predictor has no observed values; exclude it or supply observed data")
+        raise DataQualityError(_guidance_text("a_predictor_has_no_observed_values_exclude"))
     if missing.any().any() and missing_policy != "impute_train_v1":
         raise DataQualityError(
-            f"AI-ready input required: {int(missing.sum().sum()):,} missing predictor values "
-            f"across {int(missing.any().sum()):,} columns. "
-            "The current policy rejects missing values and does not clean or impute data. "
-            "Correct the CSV and upload it again before starting; "
-            "no values or rows were changed."
+            _guidance_text("ai_ready_input_required_detail1_missing_predictor").format(
+                detail1=int(missing.sum().sum()), detail2=int(missing.any().sum())
+            )
         )
     from memstara.preprocessing_policy import requires_numeric
 
@@ -163,16 +168,10 @@ def validate_clean_dataset(
     if require_numeric:
         unsupported = [c for c in df if c != target and not pd.api.types.is_numeric_dtype(df[c])]
         if unsupported:
-            raise DataQualityError(
-                "Prepare numeric predictors before running; automatic encoding is disabled. "
-                "Encode or exclude columns: " + ", ".join(unsupported)
-            )
+            raise DataQualityError(_guidance_text("numeric_predictors_required").format(columns=", ".join(unsupported)))
     numeric = df.select_dtypes(include="number")
     if np.isinf(numeric.to_numpy(dtype=float)).any():
-        raise DataQualityError(
-            "AI-ready input required: non-finite values must be resolved before upload. "
-            "The MVP does not clean or impute data."
-        )
+        raise DataQualityError(_guidance_text("ai_ready_input_required_non_finite_values"))
     return df
 
 
@@ -182,9 +181,7 @@ def discovery_partition(y, seed, fraction=0.2):
     from sklearn.model_selection import train_test_split
 
     if y.value_counts().min() < 4:
-        raise DataQualityError(
-            "Iterative discovery needs at least four samples in each target class to reserve validation data."
-        )
+        raise DataQualityError(_guidance_text("iterative_discovery_needs_at_least_four_samples"))
     exploration, reserved = train_test_split(np.arange(len(y)), test_size=fraction, random_state=seed, stratify=y)
     return {
         "version": "reserved_validation_v1",
@@ -204,7 +201,7 @@ def evaluation_splits(y, plan: dict, partition=None):
     from sklearn.model_selection import train_test_split
 
     if y.value_counts().min() < 2:
-        raise DataQualityError("Each target class needs at least two samples for a stratified hold-out")
+        raise DataQualityError(_guidance_text("each_target_class_needs_at_least_two"))
     if partition is None:
         snapshot = active_plan() or {}
         partition = snapshot.get("validation_partition")
@@ -213,7 +210,7 @@ def evaluation_splits(y, plan: dict, partition=None):
             and snapshot.get("partition_policy") != "two_way_stratified_v1"
             and not partition
         ):
-            raise DataQualityError("Iterative discovery requires a reserved validation partition")
+            raise DataQualityError(_guidance_text("iterative_discovery_requires_a_reserved_validation_partition"))
     indices = np.arange(len(y))
     if partition:
         rows = partition.get("exploration_rows", [])
@@ -224,23 +221,20 @@ def evaluation_splits(y, plan: dict, partition=None):
             or len(set(rows)) != len(rows)
             or len(rows) + partition.get("reserved_count", 0) != len(y)
         ):
-            raise DataQualityError("Dataset rows do not match the reserved validation partition")
+            raise DataQualityError(_guidance_text("dataset_rows_do_not_match_the_reserved"))
         indices = np.asarray(rows)
     labels = y.iloc[indices]
     if labels.nunique() != 2 or labels.value_counts().min() < 2:
-        raise DataQualityError("Exploration partition needs both classes and at least two samples per class")
+        raise DataQualityError(_guidance_text("exploration_partition_needs_both_classes_and_at"))
     n_test = max(2, min(len(indices) - 2, int(np.ceil(len(indices) * plan["test_size"]))))
     splits = []
     for rep in range(plan["replicates"]):
         seed = plan["seed"] + rep
         if seed > 2147483647:
-            raise DataQualityError("Seed plus replicate index exceeds the supported random-state range.")
+            raise DataQualityError(_guidance_text("seed_plus_replicate_index_exceeds_the_supported"))
         train, test = train_test_split(indices, test_size=n_test, random_state=seed, stratify=labels)
         if y.iloc[train].nunique() < 2 or y.iloc[test].nunique() < 2:
-            raise DataQualityError(
-                "Stratified hold-out cannot represent both classes; "
-                "more minority samples or a different hold-out fraction are required"
-            )
+            raise DataQualityError(_guidance_text("stratified_hold_out_cannot_represent_both_classes"))
         splits.append((seed, train, test))
     return splits
 
@@ -299,11 +293,11 @@ def score(
 
     metrics_policy = metrics_policy or (active_plan() or {}).get("metrics_policy", performance.LEGACY)
     if metrics_policy not in (performance.VERSION, performance.LEGACY):
-        raise DataQualityError("Unsupported performance metrics policy")
+        raise DataQualityError(_guidance_text("unsupported_performance_metrics_policy"))
     detailed_metrics = metrics_policy == performance.VERSION
     missing_policy = missing_policy or resolve_policy()
     if missing_policy not in ("reject", "native_xgboost", "impute_train_v1"):
-        raise DataQualityError("Unsupported missing-value policy")
+        raise DataQualityError(_guidance_text("unsupported_missing_value_policy"))
     use_imputation = missing_policy == "impute_train_v1"
     research = (active_plan() or {}).get("research_profile", {}).get("configuration", {})
     if predictor_types is None:
@@ -321,9 +315,9 @@ def score(
     )
     seed_policy = seed_policy or classifier_seed_policy()
     if seed_policy not in (CLASSIFIER_SEED_POLICY, LEGACY_CLASSIFIER_SEED_POLICY):
-        raise DataQualityError("Unsupported classifier seed policy")
+        raise DataQualityError(_guidance_text("unsupported_classifier_seed_policy"))
     if prepared_input and configuration and configuration.get("scale_numeric"):
-        raise DataQualityError("Automatic scaling is disabled; scale_numeric must be false")
+        raise DataQualityError(_guidance_text("evaluation_automatic_scaling_is_disabled_scale_numeric_must"))
     began = time.time()
     source_bytes = path.read_bytes()
     if partition is None:
@@ -334,7 +328,7 @@ def score(
             and snapshot.get("partition_policy") != "two_way_stratified_v1"
             and not partition
         ):
-            raise DataQualityError("Iterative discovery requires a reserved validation partition")
+            raise DataQualityError(_guidance_text("iterative_discovery_requires_a_reserved_validation_partition"))
     plan = validate(plan)
     df = validate_clean_dataset(
         path,
@@ -346,15 +340,15 @@ def score(
     X, y = df.drop(columns=[target]), df[target]
     if predictors is not None:
         if target in predictors or any(c not in X for c in predictors):
-            raise DataQualityError("Invalid comparison predictors")
+            raise DataQualityError(_guidance_text("invalid_comparison_predictors"))
         X = X[list(dict.fromkeys(predictors))]
     if X.empty:
-        raise DataQualityError("No predictor features are available")
+        raise DataQualityError(_guidance_text("no_predictor_features_are_available"))
     if y.isna().any():
-        raise DataQualityError("Target labels are missing; labels cannot be imputed")
+        raise DataQualityError(_guidance_text("target_labels_are_missing_labels_cannot_be"))
     counts = y.value_counts()
     if counts.min() < 2:
-        raise DataQualityError("Each target class needs at least two samples for a stratified hold-out")
+        raise DataQualityError(_guidance_text("each_target_class_needs_at_least_two"))
     warnings = []
     if counts.min() / len(y) < 0.1:
         warnings.append(
@@ -409,7 +403,7 @@ def score(
         if fold_count < 2:
             fold_count = 0
         if configuration and fold_count != requested_folds:
-            raise DataQualityError("Requested training CV exceeds the available training class count")
+            raise DataQualityError(_guidance_text("requested_training_cv_exceeds_the_available_training"))
         if fold_count != requested_folds:
             warnings.append(
                 "CV folds reduced to match training minority count; search is disabled when CV is unavailable."
@@ -462,7 +456,7 @@ def score(
                 # PostgreSQL JSONB and browser JSON require finite JSON numbers.
                 best_params = json.loads(json.dumps(model.get_params(), default=str), parse_constant=str)
         if best is None or best_params is None:
-            raise DataQualityError("Evaluation requires at least one candidate model")
+            raise DataQualityError(_guidance_text("evaluation_requires_at_least_one_candidate_model"))
         best.fit(X.iloc[train], y.iloc[train])
         probability = best.predict_proba(X.iloc[test])[:, 1]
         artifacts.append((best, train.copy(), test.copy(), probability.copy()))
@@ -553,7 +547,7 @@ def score(
             }
         last = (best, train, test)
     if last is None:
-        raise DataQualityError("Evaluation requires at least one train/test split")
+        raise DataQualityError(_guidance_text("evaluation_requires_at_least_one_train_test"))
     best, train, test = last
     try:
         importance, explanation = (
@@ -574,7 +568,7 @@ def score(
             "shap": {"status": "not_available"},
             "operating_point": runs[-1]["operating_point"],
             "clinical_threshold": None,
-            "actionability": "Explanation unavailable. Do not infer feature effects or clinical actionability.",
+            "actionability": _interpreter_text("explanation_unavailable_do_not_infer_feature"),
         }
     if explanation["status"] != "completed":
         warnings.append("Explanation is incomplete; inspect explanation status before interpreting feature effects.")
@@ -644,7 +638,7 @@ def score(
             + ("User-approved training-only mean/mode imputation." if use_imputation else "No imputation.")
         )
     if path.read_bytes() != source_bytes:
-        raise DataQualityError("Input changed during evaluation; results cannot be reproduced.")
+        raise DataQualityError(_guidance_text("input_changed_during_evaluation_results_cannot_be"))
     if persist:
         from memstara.reproducibility import save_bundle
 
@@ -787,5 +781,8 @@ def _explain(best, X, y, train, test, numeric, plan, runs):
                 "reason": "TreeSHAP calculation failed; no SHAP evidence is available.",
             }
     else:
-        explanation["shap"] = {"status": "not_available", "reason": "Use permutation importance and response curves."}
+        explanation["shap"] = {
+            "status": "not_available",
+            "reason": _interpreter_text("use_permutation_importance_and_response_curves"),
+        }
     return importance, explanation

@@ -14,15 +14,18 @@ from mcp.server.fastmcp import FastMCP
 from memstara.mcp_servers.debug_hook import quiet_child, wait_for_debugger
 from memstara.paths import DEFAULT_OUTPUT_DIR
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("ml_agent/instructions/ml")
+
 quiet_child()
 wait_for_debugger("memstara-ml")
 mcp = FastMCP("memstara-ml")
 _DEFAULT_ENGINE = "xgboost"
 
 
-@mcp.tool(name="list_models")
+@mcp.tool(name="list_models", description=_guidance_text("list_models"))
 async def list_models() -> str:
-    """List predictive models available through the ML MCP server."""
     return json.dumps(
         [
             {"id": "xgboost", "label": "XGBoost", "library": "xgboost", "explainability": "TreeSHAP"},
@@ -52,16 +55,8 @@ def _make_model(engine: str, seed: int):
     return model_for(engine, seed)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("get_ml_configuration"))
 async def get_ml_configuration(path: str = "", y_column: str = "", task_id: int | None = None, worker: str = "") -> str:
-    """Get the selected model's parameters and permitted choices before proposing ml_plan.
-
-    In a pipeline, supply task_id from claim_task and the same worker; omit path
-    and y_column. The server loads the exact path and target from the claimed task.
-    Path/target arguments are only for standalone calls and are ignored with task_id.
-    The server owns predictor/split identity and resource limits. The ML Agent chooses
-    the selected model's exposed parameters, scaling, cutoff and training CV.
-    """
     from memstara.evaluation import active_plan
     from memstara.data_allocation import load_effective
     from memstara.ml_configuration import context, enabled, for_dataset
@@ -73,17 +68,16 @@ async def get_ml_configuration(path: str = "", y_column: str = "", task_id: int 
         p = Path(path).resolve()
         p.relative_to(_output_dir())
         if snapshot is None or not enabled(snapshot):
-            return json.dumps({"required": False, "instruction": "Use the frozen single-model run policy."})
+            return json.dumps({"required": False, "instruction": _guidance_text("use_the_frozen_single_model_run")})
         if snapshot["y_column"] != y_column:
-            raise ValueError("Target differs from the run target")
+            raise ValueError(_guidance_text("target_differs_from_the_run_target"))
         plan, _ = load_effective(p, snapshot, snapshot["evaluation"])
         settings = context(for_dataset(snapshot, p), plan)
         handoff = json.loads(p.with_suffix(".comparison.json").read_text()) if snapshot.get("hybrid_policy") else {}
         if handoff.get("hybrid"):
             settings["hybrid_evaluation"] = {
                 "minimum_training_cv_folds": 2,
-                "instruction": "Use at least two folds; baseline and augmentation share these exact settings. "
-                "Training CV chooses the candidate; the test set is evaluation only.",
+                "instruction": _guidance_text("use_at_least_two_folds_baseline"),
             }
         return json.dumps(settings)
     except MLInputError as exc:
@@ -118,10 +112,10 @@ def train_and_score(
         try:
             p.relative_to(_output_dir())
         except ValueError:
-            return json.dumps({"error": "path is outside the allowed directory"})
+            return json.dumps({"error": _guidance_text("path_is_outside_the_allowed_directory")})
         snapshot = active_plan()
         if snapshot and y_column != snapshot["y_column"]:
-            raise ValueError("Target differs from the run's fixed target")
+            raise ValueError(_guidance_text("target_differs_from_the_run_s_fixed"))
         plan = (
             snapshot["evaluation"]
             if snapshot
@@ -153,7 +147,7 @@ def train_and_score(
             if snapshot.get("ml_overrides"):
                 snapshot = {**snapshot, "_ml_plan_resolution": plan_resolution}
         elif ml_plan is not None:
-            raise ValueError("This frozen run does not support agent-configured paired ML")
+            raise ValueError(_guidance_text("this_frozen_run_does_not_support_agent"))
         try:
             if enabled(snapshot):
                 from memstara.paired_ml import execute
@@ -196,7 +190,7 @@ def train_and_score(
         return json.dumps({"error": f"{type(e).__name__}: {e}"})
 
 
-@mcp.tool(name="train_and_score")
+@mcp.tool(name="train_and_score", description=_guidance_text("train_and_score_async"))
 async def train_and_score_async(
     path: str = "",
     y_column: str = "",
@@ -210,20 +204,6 @@ async def train_and_score_async(
     task_id: int | None = None,
     worker: str = "",
 ) -> str:
-    """Evaluate a model without blocking MCP. Frozen run settings override these options.
-
-    For a pipeline supply task_id from claim_task and the same worker; omit path
-    and y_column. The server reads these from the task, ignoring supplied strings.
-    Only the claimed ML task in this run may be evaluated. Standalone callers may
-    continue to supply path and y_column without task_id.
-
-    ml_plan: omit when get_ml_configuration returns plan_source=server_frozen.
-    Otherwise submit the complete proposal for new paired-model runs.
-    Legacy engine: xgboost, random_forest or logistic_regression; empty uses the default.
-    folds: training-only stratified CV (0 off, 2-10 enabled).
-    replicates: 1-10 seeded splits. search_trials: 1-10 training-CV candidates.
-    test_size: reserved hold-out fraction. No cleaning or imputation is performed.
-    """
     import asyncio
     from memstara.evaluation import active_plan
     from memstara.ml_task_inputs import resolve, MLInputError
@@ -234,7 +214,10 @@ async def train_and_score_async(
         return json.dumps(exc.response())
     except Exception as exc:
         return json.dumps(
-            {"error": f"Task input lookup failed ({type(exc).__name__})", "code": "ml_task_lookup_failed"}
+            {
+                "error": _guidance_text("task_input_lookup_failed").format(error_type=type(exc).__name__),
+                "code": "ml_task_lookup_failed",
+            }
         )
     return await asyncio.to_thread(
         train_and_score,

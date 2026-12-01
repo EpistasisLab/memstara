@@ -3,14 +3,12 @@
 import json
 from pathlib import Path
 
+from memstara.guidance_text import guidance_document
 
-INSTRUCTIONS = (
-    "ML task input binding: call get_ml_configuration and train_and_score with the task_id "
-    "from claim_task and your assigned worker name. Omit path and y_column; the server "
-    "retrieves them from that task. Omit subset_path in submit_result. This supersedes "
-    "older instructions to copy a filename. If ml_task_id_required is returned, add the "
-    "claimed task_id and worker; do not repeat a path-only call or report it as a training failure."
-)
+_guidance_text = guidance_document("ml_agent/instructions/ml")
+
+
+INSTRUCTIONS = _guidance_text("ml_task_input_binding_call_get")
 
 
 class MLInputError(ValueError):
@@ -55,36 +53,35 @@ async def resolve(path, y_column, task_id, worker, snapshot, root):
         if scoped:
             raise MLInputError(
                 "ml_task_id_required",
-                "ML pipeline tools require the claimed task_id and worker.",
-                "Use task_id from claim_task and the same worker. Omit path and y_column; "
-                "the server reads them from the task. No training was started.",
+                _guidance_text("ml_pipeline_tools_require_the_claimed_task"),
+                _guidance_text("use_task_id_from_claim_task"),
             )
         if not path or not y_column:
             raise MLInputError(
                 "ml_input_required",
-                "Standalone ML requires path and y_column.",
-                "Supply both fields, or use a claimed task_id in a scoped run.",
+                _guidance_text("standalone_ml_requires_path_and_y_column"),
+                _guidance_text("supply_both_fields_or_use_a"),
             )
         return str(path), y_column
     tag = (snapshot or {}).get("run_tag")
     if type(task_id) is not int or task_id <= 0 or not tag or not worker:
         raise MLInputError(
             "ml_task_identity_invalid",
-            "A run, positive task_id and worker are required.",
-            "Use the exact identity of the ML task you claimed; do not guess an ID.",
+            _guidance_text("a_run_positive_task_id_and_worker"),
+            _guidance_text("use_the_exact_identity_of_the"),
         )
     task = await read_task(task_id, tag)
     if task is None:
         raise MLInputError(
             "ml_task_not_found",
-            "Task was not found in this pipeline run.",
-            "Use task_id from this run's claim_task receipt.",
+            _guidance_text("task_was_not_found_in_this_pipeline"),
+            _guidance_text("use_task_id_from_this_run"),
         )
     if task["task_type"] != "ml" or task["status"] != "in_progress" or task["claimed_by"] != worker:
         raise MLInputError(
             "ml_task_not_owned",
-            "The worker does not hold this active ML task.",
-            "Only the worker holding an in_progress ML task may evaluate it.",
+            _guidance_text("the_worker_does_not_hold_this_active"),
+            _guidance_text("only_the_worker_holding_an_in"),
         )
     metadata = task.get("evaluation") or {}
     if isinstance(metadata, str):
@@ -92,14 +89,14 @@ async def resolve(path, y_column, task_id, worker, snapshot, root):
     if task["y_column"] != snapshot.get("y_column") or metadata.get("config_hash") != snapshot.get("config_hash"):
         raise MLInputError(
             "ml_task_contract_mismatch",
-            "Task target or configuration differs from this run.",
-            "Restore the matching run configuration; do not change the target or split.",
+            _guidance_text("task_target_or_configuration_differs_from_this"),
+            _guidance_text("restore_the_matching_run_configuration_do"),
         )
     if not task.get("subset_path"):
         raise MLInputError(
             "ml_task_handoff_missing",
-            "The claimed task has no saved data subset.",
-            "The Data stage must publish its verified handoff before ML can run.",
+            _guidance_text("the_claimed_task_has_no_saved_data"),
+            _guidance_text("the_data_stage_must_publish_its"),
         )
     subset = Path(task["subset_path"]).resolve()
     try:
@@ -107,22 +104,22 @@ async def resolve(path, y_column, task_id, worker, snapshot, root):
     except ValueError:
         raise MLInputError(
             "ml_task_path_outside_root",
-            "Recorded subset is outside the allowed directory.",
-            "Restore the run's output mount; do not substitute another dataset.",
+            _guidance_text("recorded_subset_is_outside_the_allowed_directory"),
+            _guidance_text("restore_the_run_s_output_mount"),
         ) from None
     if not subset.is_file():
         raise MLInputError(
             "ml_subset_missing",
-            "The task's recorded CSV file is missing.",
-            "Restore the original artifact; changing the filename or seed is not recovery.",
+            _guidance_text("the_task_s_recorded_csv_file_is"),
+            _guidance_text("restore_the_original_artifact_changing_the"),
         )
     if snapshot.get("data_allocation_policy"):
         sidecar = subset.with_suffix(".comparison.json")
         if not sidecar.is_file():
             raise MLInputError(
                 "ml_handoff_missing",
-                "The CSV exists but its Data allocation receipt is missing.",
-                "Restore the original verified handoff; do not invent a split.",
+                _guidance_text("the_csv_exists_but_its_data_allocation"),
+                _guidance_text("restore_the_original_verified_handoff_do"),
             )
         handoff = json.loads(sidecar.read_text())
         allocation = handoff.get("data_allocation") or {}
@@ -135,8 +132,8 @@ async def resolve(path, y_column, task_id, worker, snapshot, root):
         ):
             raise MLInputError(
                 "ml_handoff_identity_mismatch",
-                "Data receipt does not match the claimed task.",
-                "Restore the matching receipt; another task's data must not be used.",
+                _guidance_text("data_receipt_does_not_match_the_claimed"),
+                _guidance_text("restore_the_matching_receipt_another_task"),
             )
     # load_effective still verifies hashes and reconstructs the accepted split.
     return str(subset), task["y_column"]

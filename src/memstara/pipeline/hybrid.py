@@ -12,6 +12,10 @@ import json
 import os
 from pathlib import Path
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+
 SKILL = "hiv-model-knowledge-with-graph-augmentation"
 VERSION = "model_knowledge_graph_augmentation_v1"
 BASE_CALL = ContextVar("memstara_hybrid_baseline_call", default=False)
@@ -135,10 +139,10 @@ def contract_metadata(plan, wave, mapping):
     record = read_baseline(plan, wave)
     original = record["contract"]["proposed_mapping"]
     if not isinstance(mapping, list) or mapping[: len(original)] != original:
-        raise ValueError("Keep every frozen baseline mapping first, exactly unchanged")
+        raise ValueError(_guidance_text("keep_every_frozen_baseline_mapping_first"))
     additions = mapping[len(original) :]
     if any(r.get("column") in record["columns"] or not r.get("source_id") for r in additions):
-        raise ValueError("Only additional, source-grounded columns may augment the baseline")
+        raise ValueError(_guidance_text("only_additional_source_grounded_columns_may"))
     return {
         "version": VERSION,
         "baseline_sha256": record["sha256"],
@@ -151,17 +155,9 @@ def contract_metadata(plan, wave, mapping):
 def instructions(plan, wave):
     record = read_baseline(plan, wave)
     return (
-        "\nHYBRID EXECUTION: "
+        ("\n" + _guidance_text("hybrid_execution") + " ")
         + json.dumps(record, ensure_ascii=False)
-        + "\nThe driver froze this model-knowledge candidate before graph exposure. "
-        "Keep its predictor concepts and proposed_mapping unchanged and first. "
-        "Search the selected whole OKF for a coherent, nonredundant augmentation. "
-        'Use source_id="" only for frozen baseline mappings; every additional mapping '
-        "needs a document actually read. Include only additional source IDs in source_ids. "
-        "If no defensible augmentation is available, propose the baseline unchanged with "
-        "source_ids=[] and okf_tags=[]; never invent support or silently discard work. "
-        "Use the usual propose_questions schema. The server derives provenance groups "
-        "and compares baseline/expanded models on identical splits using training CV only. "
+        + ("\n" + _guidance_text("the_driver_froze_this_model_knowledge") + " ")
     )
 
 
@@ -186,18 +182,9 @@ async def prepare_baseline(plan, wave, registry, tools, invoke):
         raise ValueError("Hybrid metadata catalog / freeze tools are unavailable")
     from memstara.pipeline.feature_context import instructions as feature_instructions
 
-    prompt = (
-        f"Write exactly one model-knowledge candidate for run {plan['run_tag']!r}, wave {wave}. "
-        "Form concepts using only the fixed study contract and general biomedical knowledge. "
-        "Use semantic matcher results for column mappings when supplied; report missing mappings "
-        "rather than inventing them or deriving concepts from a predictor catalog. Call freeze_hybrid_candidate "
-        "with questions=[one proposal], origin_run and origin_wave. Supply predictor_concepts, "
-        'rationale, source_ids=[], okf_tags=[] and exact proposed_mapping with source_id="". '
-        "Use 4–20 eligible distinct columns for one association; leave room for additions when "
-        "scientifically justified. Do not inspect outcomes, prior results or external documents. "
-        "The freeze receipt is required; do not call propose_questions or create_task."
-        + feature_instructions(baseline_scope(plan))
-    )
+    prompt = _guidance_text("write_exactly_one_model_knowledge_candidate").format(
+        run_tag=plan["run_tag"], wave=wave
+    ) + feature_instructions(baseline_scope(plan))
     for attempt in range(2):
         token = BASE_CALL.set(True)
         try:
@@ -209,5 +196,5 @@ async def prepare_baseline(plan, wave, registry, tools, invoke):
         stored = read_baseline(plan, wave, required=False)
         if stored:
             return stored
-        prompt += " No baseline receipt was saved. Inspect rejection feedback and repair the proposal."
+        prompt += " " + _guidance_text("no_baseline_receipt_was_saved_inspect")
     raise ValueError("Hybrid baseline was not frozen; no graph or downstream call was started")

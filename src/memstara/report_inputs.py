@@ -6,6 +6,10 @@ from pathlib import Path
 
 from memstara.pipeline.checkpoint import atomic_json
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("explanation_agent/instructions/report")
+
 
 def project(row):
     """Explicit narrative projection, never raw evaluation arrays or nested artifacts."""
@@ -149,7 +153,9 @@ async def execute(plan, loop, run_dir, args, kwargs, invoke, read):
     outputs = []
     entry = {}
     for row, record in zip(rows, records, strict=True):
-        prompt = "Input for the selected Explanation skill:\n" + json.dumps(record, ensure_ascii=False)
+        prompt = (_guidance_text("input_for_the_selected_explanation_skill") + "\n") + json.dumps(
+            record, ensure_ascii=False
+        )
         # Explicit bytes budget bounds even highly token-dense Unicode before a paid call.
         if len(prompt.encode("utf-8")) > 120000:
             raise ValueError("Projected report evidence exceeds its input budget; no model request sent")

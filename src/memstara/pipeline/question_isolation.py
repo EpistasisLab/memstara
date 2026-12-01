@@ -3,6 +3,10 @@
 from memstara.pipeline.stage_contracts import (
     CONTRACTS, QUESTION_INPUT_POLICY as VERSION, no_external_knowledge,
 )
+
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
 TOOLS = CONTRACTS["question"].tools
 
 
@@ -26,40 +30,27 @@ def tools_for(tools, plan):
             continue
         item = dict(tool)
         if (item.get("tool_name") or item.get("name")) == "propose_questions":
-            item["description"] = (
-                "Save conceptual questions using predictor_concepts, rationale, source_ids and okf_tags. "
-                "Do not provide CSV columns or proposed_mapping. For No Knowledge, sources and tags are empty."
-            )
+            item["description"] = _guidance_text("save_conceptual_questions_using_predictor_concepts")
         from memstara.pipeline.okf_concept_origin import enabled as source_first
         if source_first(plan) and (item.get('tool_name') or item.get('name')) == 'propose_questions':
-            item['description'] += (' For each concept, supply concept_origins with concept, packet_id, '
-                                    'source_id and exact evidence_quote from okf_browse; '
-                                    'no retrospective concept search.')
+            item["description"] += " " + _guidance_text("for_each_concept_supply_concept_origins")
         result.append(item)
     return result
 
 
 def instructions(plan):
     condition = (
-        "Use only your pretrained general knowledge. Do not retrieve OKF or any external source. "
-        "Label the rationale general knowledge; source_ids=[] and okf_tags=[]."
-        if no_external_knowledge(plan) else
-        "Use only the OKF actually retrieved in this call. Identify explicit support for each concept; "
-        "do not invent a concept from a dataset or general medical knowledge."
+        _guidance_text("use_only_your_pretrained_general_knowledge")
+        if no_external_knowledge(plan)
+        else _guidance_text("use_only_the_okf_actually_retrieved")
     )
     from memstara.pipeline.okf_concept_origin import enabled as source_first, INSTRUCTIONS
     if source_first(plan):
         condition += INSTRUCTIONS
     return (
-        f"The ONLY prediction target is {plan['y_column']!r}. This is a fixed study objective, "
-        "not permission to inspect its dataset. " + condition +
-        " You have no access to CSV rows, predictor names, definitions, metadata, matcher results, "
-        "previous questions, results or mapping feedback. Do not request or guess dataset contents. "
-        "Propose clinical concepts and their rationale, not CSV columns. Call propose_questions with "
-        "a questions array containing predictor_concepts, rationale, source_ids and okf_tags. "
-        "Omit text, target, proposed_mapping and all column-level fields. "
-        "A separate answering agent will map the saved question to CSV columns afterwards. "
-        "Any mapping instructions in the selected skill apply only to that later stage."
+        (_guidance_text("question_isolation_the_only_prediction_target_is_this").format(y_column=plan["y_column"]) + " ")
+        + condition
+        + (" " + _guidance_text("you_have_no_access_to_csv"))
     )
 
 
@@ -116,13 +107,15 @@ async def generate(board, registry, agents, by_stage, *, run_tag, wave, want,
             # Never include failure messages, prior writer text, baseline columns,
             # data feasibility feedback, research metadata, or prior outcomes.
             prompt = instructions(plan) + (
-                f" Propose up to {allocation} questions for origin_run={run_tag!r}, "
-                f"origin_wave={wave}, writer={key!r}. Submission attempt {attempt + 1}."
+                " "
+                + _guidance_text("propose_up_to_questions_for_origin").format(
+                    allocation=allocation, run_tag=run_tag, wave=wave, key=key, attempt=attempt + 1
+                )
             )
             from memstara.pipeline.question_regeneration import generation_attempt, remember_writer
             round_number = generation_attempt()
             if round_number is not None:
-                prompt += f" Generation round {round_number}."
+                prompt += " " + _guidance_text("generation_round").format(round_number=round_number)
             result = await board.call_agent(agent.id, prompt, tools=tools_for(by_stage["question"], plan),
                                             registry=registry, stage=f"question{wave}-{slot + 1}")
             if isinstance(result, (tuple, list)) and len(result) == 2 and isinstance(result[0], str):

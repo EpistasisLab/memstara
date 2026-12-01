@@ -6,6 +6,10 @@ import math
 import os
 from pathlib import Path
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("data_agent/instructions/data")
+
 VERSION = "agent_stratified_allocation_v2"
 PREVIOUS_VERSION = "agent_stratified_allocation_v1"
 TWO_WAY_VERSION = "two_way_stratified_v1"
@@ -38,29 +42,11 @@ def request(snapshot, trial):
     if version == TWO_WAY_VERSION and not manual:
         low = high = 0.3 if base == "data_training_heavy" else 0.5
     prompt = snapshot["prompts"].get(f"board/data:{skill}", snapshot["prompts"].get("board/data:", {}))
-    instruction = (
-        "Supply data_plan with these three fields in submit_result. "
-        "Preserve all rows and exact hypothesis predictors. The server performs the split."
-    )
+    instruction = _guidance_text("supply_data_plan_with_these_three")
     if version == VERSION:
-        instruction = (
-            "Supply data_plan with these six fields in submit_result. "
-            "Randomly choose the exploration hold-out fraction, independent-reserve fraction, "
-            "number of split replicates, and both integer seeds; do not derive them from a fixed code "
-            "value, "
-            "dataset, run name or date. The first allocation establishes the independent "
-            "validation fraction and validation_seed for this run. Later Loops must reuse both "
-            "validation settings exactly, and choose fresh exploration settings and a fresh "
-            "seed for each Loop. "
-            "Preserve all rows and exact hypothesis predictors. The server performs the split."
-        )
+        instruction = _guidance_text("supply_data_plan_with_these_six")
     if version == TWO_WAY_VERSION:
-        instruction = (
-            "Use the recorded two-way allocation contract for the entire input dataset. "
-            "Submit only test_size, seed and stratify. Do not create a validation reserve "
-            "or extra inner replicates. Preserve all rows and predictors. "
-            "The server performs and records the split; any CV uses training rows only."
-        )
+        instruction = _guidance_text("use_the_recorded_two_way_allocation")
     result = {
         "version": version,
         "skill": skill,
@@ -93,7 +79,7 @@ def request(snapshot, trial):
         recorded_seed = task_seed(snapshot, trial)
         if recorded_seed is not None:
             result["required_data_plan"] = {"test_size": low, "seed": recorded_seed, "stratify": True}
-            result["instruction"] += " Submit required_data_plan exactly; never redraw a seed on retry."
+            result["instruction"] += " " + _guidance_text("submit_required_data_plan_exactly_never")
     if version == VERSION:
         partition = snapshot.get("validation_partition")
         if snapshot.get("validation_partition_policy") == "data_agent_seed_v1" and partition:
@@ -101,7 +87,7 @@ def request(snapshot, trial):
                 "validation_seed": partition["seed"],
                 "validation_size": partition["fraction"],
             }
-            result["instruction"] += " Reuse required_validation_partition exactly; do not change it."
+            result["instruction"] += " " + _guidance_text("reuse_required_validation_partition_exactly_do")
     if snapshot.get("controlled_comparison"):
         fixed = {k: snapshot["evaluation"][k] for k in ("test_size", "seed")}
         fixed["stratify"] = True
@@ -113,10 +99,10 @@ def request(snapshot, trial):
             fixed["validation_size"] = partition.get("fraction", 0.2)
             fixed["replicates"] = snapshot["evaluation"]["replicates"]
         if not low <= fixed["test_size"] <= high:
-            raise ValueError("Controlled split conflicts with the selected Data skill")
+            raise ValueError(_guidance_text("controlled_split_conflicts_with_the_selected_data"))
         result.update(
             required_data_plan=fixed,
-            instruction="Matched comparison: submit required_data_plan exactly; no split changes are allowed.",
+            instruction=_guidance_text("matched_comparison_submit_required_data_plan"),
         )
     return result
 
@@ -126,38 +112,38 @@ def validate(value, specification, shared):
     if specification.get("version") == VERSION:
         fields |= {"validation_size", "validation_seed", "replicates"}
     if not isinstance(value, dict) or set(value) != fields:
-        raise ValueError("Data skill requires data_plan matching the complete schema from claim_task")
+        raise ValueError(_guidance_text("data_skill_requires_data_plan_matching_the"))
     if specification.get("required_data_plan") and value != specification["required_data_plan"]:
-        raise ValueError("Data plan must equal the frozen split for this execution")
+        raise ValueError(_guidance_text("data_plan_must_equal_the_frozen_split"))
     fraction = value["test_size"]
     if (
         type(fraction) not in (int, float)
         or not math.isfinite(fraction)
         or not specification["minimum_test_size"] <= fraction <= specification["maximum_test_size"]
     ):
-        raise ValueError("Held-out fraction is outside the selected Data skill bounds")
+        raise ValueError(_guidance_text("held_out_fraction_is_outside_the_selected"))
     if value["stratify"] is not True:
-        raise ValueError("Data skill requires stratify=true")
+        raise ValueError(_guidance_text("data_skill_requires_stratify_true"))
     if type(value["seed"]) is not int or not 0 <= value["seed"] <= 2147483647:
-        raise ValueError("Data split seed is outside the supported integer range")
+        raise ValueError(_guidance_text("data_split_seed_is_outside_the_supported"))
     if "validation_size" in fields and (
         type(value["validation_size"]) not in (int, float)
         or not math.isfinite(value["validation_size"])
         or not 0.1 <= value["validation_size"] <= 0.3
     ):
-        raise ValueError("Independent validation fraction must be between 0.10 and 0.30")
+        raise ValueError(_guidance_text("independent_validation_fraction_must_be_between_0"))
     if "validation_seed" in fields and (
         type(value["validation_seed"]) is not int or not 0 <= value["validation_seed"] <= 2147483647
     ):
-        raise ValueError("Independent validation seed is outside the supported integer range")
+        raise ValueError(_guidance_text("independent_validation_seed_is_outside_the_supported"))
     if "replicates" in fields and (type(value["replicates"]) is not int or not 1 <= value["replicates"] <= 5):
-        raise ValueError("Data skill replicates must be an integer from 1 to 5")
+        raise ValueError(_guidance_text("data_skill_replicates_must_be_an_integer"))
     required_reserve = specification.get("required_validation_partition")
     if required_reserve and (
         required_reserve.get("validation_seed") != value.get("validation_seed")
         or required_reserve.get("validation_size") != value.get("validation_size")
     ):
-        raise ValueError("Data plan validation settings must match the frozen independent reserve")
+        raise ValueError(_guidance_text("data_plan_validation_settings_must_match_the"))
     from memstara.evaluation import validate as validate_evaluation
 
     effective = validate_evaluation(
@@ -171,7 +157,7 @@ def validate(value, specification, shared):
     if specification.get("version") == TWO_WAY_VERSION:
         effective["replicates"] = 1
     if effective["seed"] + effective["replicates"] - 1 > 2147483647:
-        raise ValueError("Data seed plus replicate index exceeds the supported range")
+        raise ValueError(_guidance_text("data_seed_plus_replicate_index_exceeds_the"))
     return effective
 
 
@@ -182,9 +168,9 @@ def partition_records(frame, target, effective, snapshot):
     partition = snapshot.get("validation_partition")
     two_way = snapshot.get("data_allocation_policy", {}).get("version") == TWO_WAY_VERSION
     if not partition and not two_way:
-        raise ValueError("Data allocation requires the frozen independent validation reserve")
+        raise ValueError(_guidance_text("data_allocation_requires_the_frozen_independent_validation"))
     if two_way and partition:
-        raise ValueError("Two-way allocation cannot contain an independent reserve")
+        raise ValueError(_guidance_text("two_way_allocation_cannot_contain_an_independent"))
     rows = set(range(len(frame))) if two_way else set(partition["exploration_rows"])
     reserved = sorted(set(range(len(frame))) - rows)
 
@@ -194,7 +180,7 @@ def partition_records(frame, target, effective, snapshot):
     records = []
     for seed, train, test in evaluation_splits(frame[target], effective, partition=partition):
         if len(test) != math.ceil(len(rows) * effective["test_size"]):
-            raise ValueError("Too few exploration rows for the requested stratified allocation")
+            raise ValueError(_guidance_text("too_few_exploration_rows_for_the_requested"))
         records.append(
             {
                 "seed": seed,
@@ -228,7 +214,7 @@ def prepare(value, task, snapshot, subset):
     specification = request(snapshot, task["trial"])
     if not specification:
         if value is not None:
-            raise ValueError("This Data skill does not accept a split plan")
+            raise ValueError(_guidance_text("this_data_skill_does_not_accept_a"))
         return None
     effective = validate(value, specification, snapshot["evaluation"])
     from memstara.evaluation import validate_clean_dataset
@@ -239,7 +225,7 @@ def prepare(value, task, snapshot, subset):
     archived = Path(config).parent / "feature_reproduction/input.csv" if config else None
     original = archived if archived and archived.is_file() else Path(os.environ["MEMSTARA_DATASET_PATH"])
     if hashlib.sha256(original.read_bytes()).hexdigest() != snapshot["dataset_sha256"]:
-        raise ValueError("Source dataset differs from the frozen run input")
+        raise ValueError(_guidance_text("source_dataset_differs_from_the_frozen_run"))
     from memstara.research_inputs import MISSING
 
     source = pd.read_csv(original, na_values=list(MISSING))
@@ -248,7 +234,7 @@ def prepare(value, task, snapshot, subset):
             frame, source[list(frame.columns)], check_dtype=False, check_exact=False, rtol=1e-12, atol=0
         )
     except (AssertionError, KeyError):
-        raise ValueError("Extraction changed rows, values or row order; preserve the source dataset") from None
+        raise ValueError(_guidance_text("extraction_changed_rows_values_or_row")) from None
     reserve_snapshot = snapshot
     if snapshot.get("validation_partition_policy") == "data_agent_seed_v1":
         partition = snapshot.get("validation_partition")
@@ -269,10 +255,7 @@ def prepare(value, task, snapshot, subset):
                 except FileExistsError:
                     partition = json.loads(partition_path.read_text())
         if partition["seed"] != value["validation_seed"] or partition["fraction"] != value["validation_size"]:
-            raise ValueError(
-                "Data plan must match the frozen independent reserve; "
-                "refresh the task allocation requirements before resubmitting"
-            )
+            raise ValueError(_guidance_text("data_plan_must_match_the_frozen"))
         reserve_snapshot = {**snapshot, "validation_partition": partition}
     return {
         "version": specification["version"],
@@ -296,23 +279,23 @@ def load_effective(path, snapshot, default):
     if not Path(path).is_file():
         raise MLInputError(
             "ml_subset_missing",
-            "The requested CSV file does not exist.",
-            "For pipeline tools use the claimed task_id and worker, not a retyped path.",
+            _guidance_text("the_requested_csv_file_does_not_exist"),
+            _guidance_text("for_pipeline_tools_use_the_claimed"),
         )
     sidecar = Path(path).with_suffix(".comparison.json")
     if not sidecar.exists():
         if (snapshot or {}).get("data_allocation_policy"):
             raise MLInputError(
                 "ml_handoff_missing",
-                "Data handoff is required before ML evaluation: the CSV exists but its allocation receipt is missing.",
-                "Restore the original Data handoff; do not invent a new split.",
+                _guidance_text("data_handoff_is_required_before_ml_evaluation"),
+                _guidance_text("restore_the_original_data_handoff_do"),
             )
         return default, None
     context = json.loads(sidecar.read_text())
     record = context.get("data_allocation")
     required = request(snapshot, context.get("trial", 0))
     if required and not record:
-        raise ValueError("Selected Data skill has no accepted split plan")
+        raise ValueError(_guidance_text("selected_data_skill_has_no_accepted_split"))
     if not record:
         return default, None
     recorded_request = dict(record["request"])
@@ -321,7 +304,7 @@ def load_effective(path, snapshot, default):
         # This per-task handoff may have been made before the first allocation
         # published the run-level reserve; the reserve requirement is validated
         # separately against the submitted seed below.
-        suffix = " Reuse required_validation_partition exactly; do not change it."
+        suffix = " " + _guidance_text("reuse_required_validation_partition_exactly_do")
         for request_record in (recorded_request, required_request):
             request_record.pop("required_validation_partition", None)
             instruction = request_record.get("instruction", "")
@@ -332,12 +315,12 @@ def load_effective(path, snapshot, default):
         or record["config_hash"] != snapshot["config_hash"]
         or record["subset_sha256"] != hashlib.sha256(Path(path).read_bytes()).hexdigest()
     ):
-        raise ValueError("Data allocation handoff differs from this task or run")
+        raise ValueError(_guidance_text("data_allocation_handoff_differs_from_this_task"))
     effective = validate(record["agent_plan"], required, snapshot["evaluation"])
     from memstara.evaluation import validate_clean_dataset
 
     frame = validate_clean_dataset(Path(path), snapshot["y_column"], allow_missing=effective["engine"] == "xgboost")
     rebuilt = partition_records(frame, snapshot["y_column"], effective, snapshot)
     if effective != record["effective_evaluation"] or any(record[k] != v for k, v in rebuilt.items()):
-        raise ValueError("Saved Data allocation does not reproduce its recorded split")
+        raise ValueError(_guidance_text("saved_data_allocation_does_not_reproduce_its"))
     return effective, record

@@ -7,6 +7,10 @@ import logging
 import re
 from pathlib import Path
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+
 VERSION = "nonblocking_evidence_v1"
 KINDS = {"direct", "proxy", "unsupported"}
 
@@ -83,7 +87,7 @@ def assess(mapping, sources, *, no_knowledge=False, path_uses=None, text=""):
 
     for item in mapping or []:
         if not isinstance(item, dict):
-            flag("invalid_mapping_record", None, "Mapping is not an object.")
+            flag("invalid_mapping_record", None, _guidance_text("mapping_is_not_an_object"))
             continue
         col, source = item.get("column"), item.get("source_id")
         kind, quote = item.get("mapping_kind"), item.get("evidence_quote")
@@ -93,33 +97,35 @@ def assess(mapping, sources, *, no_knowledge=False, path_uses=None, text=""):
             flag(
                 "mapping_kind_missing",
                 col,
-                "Declare direct, proxy or unsupported; this is an agent assessment, not verification.",
+                _guidance_text("declare_direct_proxy_or_unsupported_this"),
             )
         if kind == "unsupported":
-            flag("declared_unsupported", col, "The agent declares this mapping unsupported.")
+            flag("declared_unsupported", col, _guidance_text("the_agent_declares_this_mapping_unsupported"))
         if no_knowledge:
             if source or quote or item.get("evidence_path_id"):
-                flag("no_knowledge_citation", col, "No Knowledge must not cite graph evidence.", "confirmed_issue")
+                flag(
+                    "no_knowledge_citation", col, _guidance_text("no_knowledge_must_not_cite_graph"), "confirmed_issue"
+                )
             if "general knowledge" not in normalize(item.get("rationale")):
                 flag(
                     "general_knowledge_label_missing",
                     col,
-                    "Explicitly label the biomedical rationale as general knowledge.",
+                    _guidance_text("explicitly_label_the_biomedical_rationale_as"),
                 )
         elif not doc:
             flag(
                 "source_excerpt_unavailable",
                 col,
-                "No saved returned excerpt for this source in this execution.",
+                _guidance_text("no_saved_returned_excerpt_for_this"),
                 "unable_to_verify",
             )
         elif not isinstance(quote, str) or not quote.strip():
-            flag("evidence_quote_missing", col, "Provide a short exact supporting passage from the retrieved excerpt.")
+            flag("evidence_quote_missing", col, _guidance_text("provide_a_short_exact_supporting_passage"))
         elif not any(normalize(quote) in normalize(part) for part in doc.get("excerpts", [doc.get("text", "")])):
             flag(
                 "quote_not_in_returned_excerpt",
                 col,
-                "The declared quote does not occur in the saved returned excerpt; another section may need to be read.",
+                _guidance_text("the_declared_quote_does_not_occur"),
                 "review_needed",
             )
         else:
@@ -131,14 +137,13 @@ def assess(mapping, sources, *, no_knowledge=False, path_uses=None, text=""):
             flag(
                 "support_statement_review",
                 col,
-                "Rationale describes absent support or an inferred extension; "
-                "compare the actual quote with the selected concept.",
+                _guidance_text("rationale_describes_absent_support_or_an"),
             )
         if re.search(r"(?:only|added|included).{0,65}(?:minimum|reach.{0,15}(?:four|4))", reason):
             flag(
                 "minimum_count_motivation",
                 col,
-                "Rationale may add a predictor to meet the count rather than its evidence.",
+                _guidance_text("rationale_may_add_a_predictor_to"),
             )
         if "baseline" in normalize(text + " " + str(item.get("concept", ""))) and re.search(
             r"(?:timing|baseline).{0,50}(?:unknown|unverified|not documented|not established)", reason
@@ -146,14 +151,13 @@ def assess(mapping, sources, *, no_knowledge=False, path_uses=None, text=""):
             flag(
                 "timing_claim_review",
                 col,
-                "Question/concept says baseline but the rationale does not establish measurement timing.",
+                _guidance_text("question_concept_says_baseline_but_the"),
             )
         if kind == "proxy":
             flag(
                 "proxy_mapping",
                 col,
-                "Declared approximate measurement; review specificity and limitations "
-                "rather than treating it as an exact match.",
+                _guidance_text("declared_approximate_measurement_review_specificity_and"),
             )
         rows.append(
             {
@@ -176,7 +180,7 @@ def assess(mapping, sources, *, no_knowledge=False, path_uses=None, text=""):
         if not isinstance(use, dict):
             continue
         if no_knowledge:
-            flag("no_knowledge_path", None, "No Knowledge must not cite graph paths.", "confirmed_issue")
+            flag("no_knowledge_path", None, _guidance_text("no_knowledge_must_not_cite_graph_2"), "confirmed_issue")
             continue
         doc = sources.get(use.get("source_id")) or {}
         paths = (doc.get("knowledge_provenance") or {}).get("paths") or []
@@ -184,8 +188,7 @@ def assess(mapping, sources, *, no_knowledge=False, path_uses=None, text=""):
             flag(
                 "path_not_returned",
                 None,
-                "Submitted path ID was not uniquely found in the saved returned inventory. "
-                "Do not replace it with an invented description.",
+                _guidance_text("submitted_path_id_was_not_uniquely"),
                 "unable_to_verify" if not doc else "review_needed",
             )
     return {
@@ -255,7 +258,7 @@ def preview(plan, config, trial, phase, mapping, text, path_uses=None):
             return {
                 "status": "preview_budget_exhausted",
                 "execution_effect": "none",
-                "instruction": "No further preview. Submit with unresolved limitations; do not loop.",
+                "instruction": _guidance_text("no_further_preview_submit_with_unresolved"),
             }
         result = evaluate(plan, config, trial, mapping, text, path_uses)
         save(
@@ -271,8 +274,7 @@ def preview(plan, config, trial, phase, mapping, text, path_uses=None):
         return {
             **result,
             "remaining_previews": 0,
-            "instruction": "Make at most one correction pass, then submit. Keep unresolved findings explicit. "
-            "Never change a controller-assigned question or fixed target.",
+            "instruction": _guidance_text("make_at_most_one_correction_pass"),
         }
 
 
@@ -315,25 +317,8 @@ def instructions(plan, trial, phase):
     if not enabled(plan):
         return ""
     from memstara.pipeline.continuation_review import record_and_proceed
-    operational = (
-        " RECORD-AND-PROCEED: If evidence or semantic equivalence remains unverified, "
-        "state the unresolved issue and your actual selection reason in the rationale; "
-        "use mapping_kind=proxy or unsupported as appropriate. Use an empty source_id "
-        "when no retrieved source supports the predictor; do not invent a citation. "
-        "Submit a computationally valid candidate with those limitations instead of "
-        "refusing or regenerating solely to remove evidence-review findings or count exceptions. "
-        "This does not establish compliance with the skill: the deviation remains visible. "
-        "Do not retrieve forbidden sources in No Knowledge or manufacture supporting evidence. "
-        if record_and_proceed(plan) else ""
-    )
+
+    operational = (" " + _guidance_text("record_and_proceed_if_evidence_or") + " ") if record_and_proceed(plan) else ""
     return operational + (
-        f" Before submission, call review_candidate once with phase={phase!r}, trial={trial}, "
-        "your draft mapping, text and any path_uses. This is a local structural check, "
-        "not outside knowledge or semantic validation. "
-        "For each mapping declare mapping_kind=direct, proxy or unsupported. "
-        "For OKF mappings provide a short exact evidence_quote from the retrieved text; "
-        "for No Knowledge leave evidence_quote and evidence_path_id empty and label general knowledge. "
-        "Make at most one correction pass, then submit with unresolved limitations explicitly recorded. "
-        "Do not invent path IDs, change the fixed target or alter an assigned question. "
-        "The review never authorizes source-boundary exceptions. "
+        " " + _guidance_text("before_submission_call_review_candidate_once").format(phase=phase, trial=trial) + " "
     )

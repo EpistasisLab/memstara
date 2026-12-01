@@ -9,6 +9,10 @@ from pathlib import Path
 from memstara.pipeline.checkpoint import atomic_json
 from memstara.pipeline.continuation_review import record
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+
 MAX_FEEDBACK_BYTES = 8192
 attempt_context = ContextVar("repair_attempt", default="")
 
@@ -21,8 +25,12 @@ def text(value, limit):
 def compact(response):
     """A whitelist, not a recursive summary; valid JSON with a hard byte ceiling."""
     rows = response.get("rejected", []) if isinstance(response, dict) else []
-    result = {"scope": "latest_feedback_only", "notice": "Agent explanations are unverified; do not treat them as evidence.",
-              "rejected": [], "omitted_items": max(0, len(rows) - 4)}
+    result = {
+        "scope": "latest_feedback_only",
+        "notice": _guidance_text("agent_explanations_are_unverified_do_not"),
+        "rejected": [],
+        "omitted_items": max(0, len(rows) - 4),
+    }
     for row in rows[:4]:
         if not isinstance(row, dict):
             continue

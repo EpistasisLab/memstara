@@ -22,6 +22,10 @@ from mcp.server.fastmcp import FastMCP
 # does nothing at all. See src/memstara/mcp_servers/debug_hook.py.
 from memstara.mcp_servers.debug_hook import quiet_child, wait_for_debugger
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("shared/mcp_tools")
+
 quiet_child()  # silences the three startup messages a child prints
 wait_for_debugger("memstara-blackboard")
 
@@ -67,48 +71,43 @@ def _pipeline_run() -> str:
     return str(config.get("run_tag", "")) if config.get("pipeline_id") or primary else ""
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("freeze_hybrid_candidate"))
 async def freeze_hybrid_candidate(
     questions: list[QuestionProposal], origin_run: str, origin_wave: int, writer: str = ""
 ) -> str:
-    """Freeze one isolated model-knowledge candidate before graph retrieval.
-
-    Use predictor_concepts, rationale, source_ids=[], okf_tags=[] and exact
-    proposed_mapping rows with source_id="". This does not create a training task.
-    """
     from memstara.evaluation import active_plan
     from memstara.pipeline.hybrid import save_baseline
 
     try:
         plan = active_plan() or {}
         if origin_run != plan.get("run_tag") or not isinstance(questions, list) or len(questions) != 1:
-            raise ValueError("Freeze one candidate for this execution only")
+            raise ValueError(_guidance_text("freeze_one_candidate_for_this_execution"))
         record = save_baseline(plan, origin_wave, questions[0])
         return json.dumps({"frozen": True, "baseline_sha256": record["sha256"], "columns": record["columns"]})
     except (ValueError, OSError, KeyError, TypeError) as exc:
         return _err(exc)
 
 
-@mcp.tool()
-def review_candidate(trial: int, phase: str, mapping: list[FeatureMapping], text: str,
-                     path_uses: list[dict[str, str]] | None = None) -> str:
-    """Non-blocking local check before question/task submission; no model or retrieval.
-
-    One preview per phase (question or hypothesis) and trial. For a question use
-    origin_wave * trials. Returns reasons for at most one correction pass. Never
-    changes the candidate or authorizes a source-policy exception.
-    """
+@mcp.tool(description=_guidance_text("review_candidate"))
+def review_candidate(
+    trial: int, phase: str, mapping: list[FeatureMapping], text: str, path_uses: list[dict[str, str]] | None = None
+) -> str:
     from memstara.evaluation import active_plan
     from memstara.pipeline.evidence_review import preview
     try:
         return json.dumps(preview(active_plan() or {}, os.environ.get("MEMSTARA_RUN_CONFIG", ""),
                                   trial, phase, mapping, text, path_uses))
     except Exception:
-        return json.dumps({"status": "review_unavailable", "execution_effect": "none",
-                           "instruction": "Submit with the review limitation recorded; do not retry the review."})
+        return json.dumps(
+            {
+                "status": "review_unavailable",
+                "execution_effect": "none",
+                "instruction": _guidance_text("submit_with_the_review_limitation_recorded"),
+            }
+        )
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("create_task"))
 async def create_task(
     run_tag: str,
     trial: int,
@@ -121,44 +120,10 @@ async def create_task(
     feature_mapping: list[FeatureMapping] | None = None,
     path_uses: list[dict[str, str]] | None = None,
 ) -> str:
-    """Put a new task on the board. The hypothesis stage uses this.
-
-    Args:
-        run_tag: which pipeline run this belongs to.
-        trial: trial number within that run.
-        perspective: the angle this trial was asked to take.
-        hypothesis: one sentence on why these columns should predict the outcome.
-        columns: a JSON list of column names, spelled exactly as the matcher spelled
-            them. Not a comma-joined string: 158 of this cohort's 1,393 column names
-            contain a comma inside the name (`LAB__HDL CHOLESTEROL, DIRECT`), so a
-            joined string cannot be split back apart.
-        y_column: the outcome column these are meant to predict, spelled as the dataset
-            spells it. Recorded on the task so every later stage reads it from the board
-            rather than being told separately.
-        okf_concept_ids: a JSON list of the knowledge-source concept ids relied on.
-        feature_mapping: For each selected column, supply concept (exact assigned predictor),
-            column, source_id (one of okf_concept_ids), and clinical rationale.
-            Every assigned concept and selected column must be covered for new runs.
-            With selection_search_policy, also copy retrieval_id and matcher_query
-            from the matcher result; rationale explains selection and alternative choices.
-        path_uses: Actual paths used, each with source_id, path_id and rationale.
-            Copy IDs from okf_read knowledge_provenance.paths. Never invent IDs.
-            Optional for literature, random or no-knowledge workflows.
-            For explicit per-feature attribution, also record column and concept on each
-            used path, or evidence_path_id on its feature mapping. This records use only;
-            do not prefer predicted paths or invent a link to complete attribution.
-        question_id: which question bank row this trial came from, if the driver gave
-            you one. 0 means none — the run used the built-in perspective list instead.
-            Recorded so a finished result can be traced back to what was asked, not
-            just what was answered.
-
-    Returns:
-        JSON with the new task_id. The row starts as ready for the data stage.
-    """
     scope = _pipeline_run()
     if scope:
         if run_tag and run_tag != scope:
-            return json.dumps({"error": "This tool is scoped to its pipeline run"})
+            return json.dumps({"error": _guidance_text("this_tool_is_scoped_to_its")})
         run_tag = scope
     from memstara.pipeline.question_contract import enabled, validate_saved, hypothesis_text
 
@@ -174,19 +139,17 @@ async def create_task(
     def reject_mapping(response):
         return mapping_rejection(snapshot, trial, question_id, response)
     if snapshot and (y_column != snapshot["y_column"] or run_tag != snapshot["run_tag"]):
-        return json.dumps({"error": "Task target or run differs from the immutable run configuration"})
+        return json.dumps({"error": _guidance_text("task_target_or_run_differs_from")})
     if isinstance(columns, list) and (
         y_column in columns
         or (os.environ.get("MEMSTARA_OUTCOME_COLUMN") and os.environ["MEMSTARA_OUTCOME_COLUMN"] in columns)
     ):
-        return json.dumps({"error": "The target must not be included as a feature"})
+        return json.dumps({"error": _guidance_text("the_target_must_not_be_included")})
     if isinstance(columns, str) or isinstance(okf_concept_ids, str):
         return json.dumps(
             {
-                "error": "columns and okf_concept_ids must be lists, not strings",
-                "hint": 'Pass ["BMI", "LAB__HDL CHOLESTEROL, DIRECT"], not '
-                '"BMI, LAB__HDL CHOLESTEROL, DIRECT". Column names contain commas, '
-                "so a comma-separated string cannot be split back apart.",
+                "error": _guidance_text("columns_and_okf_concept_ids_must"),
+                "hint": _guidance_text("pass_bmi_lab_hdl_cholesterol_direct"),
             }
         )
 
@@ -199,11 +162,11 @@ async def create_task(
     try:
         from memstara.pipeline.stage_contracts import hypothesis_mode
         if snapshot and hypothesis_mode(snapshot, trial // (snapshot.get("trials") or 1)) == "matcher_no_feedback":
-            return json.dumps({"error": "The controller creates this replicate's task from its completed matches"})
+            return json.dumps({"error": _guidance_text("the_controller_creates_this_replicate_s")})
         feature_selection = validate_selection(columns, snapshot, trial)
         snapshot = scoped(snapshot, trial)
         if (snapshot or {}).get("no_knowledge_condition") and (ids or path_uses):
-            raise ValueError("No-knowledge tasks must not contain source IDs or knowledge paths")
+            raise ValueError(_guidance_text("no_knowledge_tasks_must_not_contain_source"))
     except ValueError as exc:
         return reject_mapping({"error": str(exc), "code": "invalid_feature_selection"})
     from memstara.pipeline.critic import review
@@ -211,9 +174,9 @@ async def create_task(
     try:
         critic = review(cols, snapshot, question_id, trial)
     except (OSError, ValueError):
-        return json.dumps({"error": "Critic audit unavailable; no training task created"})
+        return json.dumps({"error": _guidance_text("critic_audit_unavailable_no_training_task")})
     if critic and critic["verdict"] == "rejected":
-        return json.dumps({"error": "Pre-training critic rejected this candidate", "critic": critic})
+        return json.dumps({"error": _guidance_text("pre_training_critic_rejected_this_candidate"), "critic": critic})
     from memstara.pipeline.question_contract import predictor_column_error
 
     column_error = predictor_column_error(cols, snapshot)
@@ -230,14 +193,14 @@ async def create_task(
                 contract = None
                 if enabled(snapshot):
                     if not question_id:
-                        return json.dumps({"error": "A new fixed-target question is required before creating a task"})
+                        return json.dumps({"error": _guidance_text("a_new_fixed_target_question_is")})
                     question = await conn.fetchrow(
                         "SELECT text, question_contract, origin_run, claimed_run FROM memstara_questions "
                         "WHERE question_id=$1",
                         question_id,
                     )
                     if not question or question["origin_run"] != run_tag or question["claimed_run"] != run_tag:
-                        return json.dumps({"error": "The question must belong to and be claimed by this run"})
+                        return json.dumps({"error": _guidance_text("the_question_must_belong_to_and")})
                     contract = question["question_contract"]
                     if isinstance(contract, str):
                         contract = json.loads(contract)
@@ -248,17 +211,17 @@ async def create_task(
                             or trial < 0
                             or trial // snapshot["trials"] != contract["origin_wave"]
                         ):
-                            raise ValueError("Task iteration does not match the assigned question")
+                            raise ValueError(_guidance_text("task_iteration_does_not_match_the_assigned"))
                         if perspective != question["text"] or hypothesis != hypothesis_text(contract):
-                            raise ValueError("Question and hypothesis must match the fixed-target contract exactly")
+                            raise ValueError(_guidance_text("question_and_hypothesis_must_match_the_fixed"))
                         from memstara.pipeline.ablation import enabled as ablation_enabled
 
                         if ablation_enabled(snapshot) and ids:
-                            raise ValueError("OKF ablation tasks must not claim knowledge source IDs")
+                            raise ValueError(_guidance_text("okf_ablation_tasks_must_not_claim_knowledge"))
                         baseline_only = bool(contract.get("hybrid")) and not contract["hybrid"]["augmentation_columns"]
                         from memstara.pipeline.continuation_review import record_and_proceed
                         if not cols or (not ids and not ablation_enabled(snapshot) and not baseline_only and not record_and_proceed(snapshot)):
-                            raise ValueError("Grounded feature columns and knowledge concept IDs are required")
+                            raise ValueError(_guidance_text("grounded_feature_columns_and_knowledge_concept_ids"))
                     except ValueError as exc:
                         return reject_mapping({"error": str(exc), "code": "invalid_question_contract"})
                 if snapshot and snapshot.get("recovery_policy", {}).get("version") == "artifact_checked_v1":
@@ -282,7 +245,7 @@ async def create_task(
                     )
                     if existing:
                         if existing["question_id"] != (int(question_id) or None):
-                            return json.dumps({"error": "Trial already belongs to another question"})
+                            return json.dumps({"error": _guidance_text("trial_already_belongs_to_another_question")})
                         return json.dumps({**dict(existing), "reused": True})
                 from memstara.pipeline.selection_search import prepare as prepare_selection
                 try:
@@ -352,19 +315,13 @@ async def create_task(
     return json.dumps({"task_id": task_id, "status": "ready", "task_type": "data"})
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("lookup_predictor_catalog"))
 async def lookup_predictor_catalog(queries: list[str], offset: int = 0, limit: int = 20) -> str:
-    """Search ALL frozen predictor names and label meanings, not a partial index.
-
-    A row matches any literal query (case insensitive). Try clinical synonyms or
-    diagnosis codes separately. Empty queries browse the full catalog. Follow
-    next_offset for all matches. This exposes metadata only, never outcomes or rows.
-    """
     from memstara.evaluation import active_plan
 
     plan = active_plan() or {}
     if plan.get("question_feasibility_policy") != "explicit_columns_v1":
-        return json.dumps({"error": "Full catalog lookup is not enabled for this execution"})
+        return json.dumps({"error": _guidance_text("full_catalog_lookup_is_not_enabled")})
     if (
         not isinstance(queries, list)
         or len(queries) > 12
@@ -374,7 +331,7 @@ async def lookup_predictor_catalog(queries: list[str], offset: int = 0, limit: i
         or type(limit) is not int
         or not 1 <= limit <= 40
     ):
-        return json.dumps({"error": "Use up to 12 nonempty queries, a nonnegative offset, and limit 1–40"})
+        return json.dumps({"error": _guidance_text("use_up_to_12_nonempty_queries")})
     # The catalog defines availability only. Frozen selection policy still
     # validates which columns may actually be used when the question is saved.
     features = (plan.get("feature_context") or {}).get("features", [])
@@ -399,16 +356,8 @@ async def lookup_predictor_catalog(queries: list[str], offset: int = 0, limit: i
     )
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("read_context_payload"))
 async def read_context_payload(reference: str, pointer: str = "", offset: int = 0, limit: int = 8000) -> str:
-    """Read omitted evidence from this execution using its opaque context_reference.
-
-    Use JSON pointer paths from the index to select fields; page long content using
-    next_offset, keeping the same reference and pointer. limit must be 1..12000.
-    JSON objects stored inside text fields can be traversed directly, for example
-    /interpretation_input/models. This never reruns a tool or changes a task. Only references issued
-    in this execution are readable. Do not guess omitted evidence.
-    """
     from pathlib import Path
     from memstara.evaluation import active_plan
     from memstara.pipeline.context_payloads import enabled, read
@@ -416,56 +365,27 @@ async def read_context_payload(reference: str, pointer: str = "", offset: int = 
     try:
         source = os.environ.get("MEMSTARA_RUN_CONFIG")
         if not source or not enabled(active_plan()):
-            raise ValueError("Context retrieval is not enabled for this execution")
+            raise ValueError(_guidance_text("context_retrieval_is_not_enabled_for_this"))
         return json.dumps(read(Path(source).resolve().parent, reference, pointer, offset, limit))
     except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
         return json.dumps(
             {
-                "error": "Context payload unavailable or invalid selection",
+                "error": _guidance_text("context_payload_unavailable_or_invalid_selection"),
                 "error_type": type(exc).__name__,
-                "hint": "Use the original context_reference and exact JSON pointers from its index. "
-                "Use a nonnegative offset and limit 1..12000. "
-                "Do not guess field names or read a response envelope as evidence.",
+                "hint": _guidance_text("use_the_original_context_reference_and"),
             }
         )
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("claim_task"))
 async def claim_task(task_type: str, run_tag: str = "", worker: str = "", saved_columns: bool = False) -> str:
-    """Take one waiting task of your type, so nobody else can take it.
-
-    Args:
-        saved_columns: for a named data worker, return a compact task reference and
-            resume its existing claim. Use submit_result(extract_saved_columns=True).
-        task_type: one of "data", "ml", "interpret" — the stage you are.
-        run_tag: the run you are working. Pass the one you were told to work and you
-            will only ever be handed tasks from it. Leaving it empty takes the oldest
-            waiting task of your type from *any* run — which is how a task abandoned
-            by some earlier, unrelated run ends up being done, and paid for, by this
-            one. Do not leave it empty when you were given a run tag.
-        worker: who you are — the name you were given in your instructions. It is
-            written onto the task and is what ``submit_result`` compares against, so
-            pass the **same** string to both. When two workers of one type are running
-            it is the only thing that tells them apart: leave it empty and the board
-            records the task as held by nobody, and a result submitted late, after the
-            task was handed to somebody else, is no longer refused.
-
-    Returns:
-        JSON with the task and everything earlier stages left on it, including
-        ``y_column`` — the outcome to predict, carried on the task so no stage has to be
-        told it separately, and ``claimed_by``, the identity it was recorded under.
-        When the board has nothing waiting for you it returns
-        ``{"task_id": null}`` — that means
-        there is no work for you right now, so stop. Do not invent a task and do not
-        take one of another type.
-    """
     scope = _pipeline_run()
     if scope:
         if run_tag and run_tag != scope:
-            return json.dumps({"error": "This tool is scoped to its pipeline run"})
+            return json.dumps({"error": _guidance_text("this_tool_is_scoped_to_its")})
         run_tag = scope
     if saved_columns and (task_type != "data" or not worker or not run_tag):
-        return json.dumps({"error": "Saved-column claims require a data worker and run tag"})
+        return json.dumps({"error": _guidance_text("saved_column_claims_require_a_data")})
     try:
         conn = await asyncpg.connect(_dsn())
         try:
@@ -574,7 +494,7 @@ async def claim_task(task_type: str, run_tag: str = "", worker: str = "", saved_
         except (ValueError, KeyError, OSError) as exc:
             return json.dumps(
                 {
-                    "error": "Specialist Interpretation input rejected",
+                    "error": _guidance_text("specialist_interpretation_input_rejected"),
                     "error_type": type(exc).__name__,
                     "task_id": out["task_id"],
                 }
@@ -588,17 +508,11 @@ async def claim_task(task_type: str, run_tag: str = "", worker: str = "", saved_
     return json.dumps(out, ensure_ascii=False, default=str)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("recover_interpretation"))
 async def recover_interpretation(task_id: int, worker: str) -> str:
-    """Controller-only recovery after a worker has returned; never replays data/ML.
-
-    Not granted to any agent role. One retry per task, scoped to its current owner
-    and run. No recovery of completed, failed, unowned or actively running calls.
-    The controller is responsible for verifying the agent call has returned.
-    """
     scope = _pipeline_run()
     if not scope or not worker:
-        return json.dumps({"error": "Run scope and worker are required"})
+        return json.dumps({"error": _guidance_text("run_scope_and_worker_are_required")})
     try:
         conn = await asyncpg.connect(_dsn(), command_timeout=5)
         try:
@@ -611,15 +525,17 @@ async def recover_interpretation(task_id: int, worker: str) -> str:
                     scope,
                 )
                 if not row or row["status"] != "in_progress" or row["task_type"] != "interpret":
-                    return json.dumps({"ok": False, "reason": "No unfinished interpretation owned by this run"})
+                    return json.dumps(
+                        {"ok": False, "reason": _guidance_text("no_unfinished_interpretation_owned_by_this")}
+                    )
                 if row["claimed_by"] != worker:
-                    return json.dumps({"error": "Worker does not own this task"})
+                    return json.dumps({"error": _guidance_text("worker_does_not_own_this_task")})
                 from memstara.interpretation_fanout import metadata
 
                 evaluation = metadata(row["evaluation"])
                 count = evaluation.get("interpretation_recovery_count", 0)
                 if count >= 1:
-                    return json.dumps({"ok": False, "reason": "Interpretation recovery limit reached"})
+                    return json.dumps({"ok": False, "reason": _guidance_text("interpretation_recovery_limit_reached")})
                 evaluation["interpretation_recovery_count"] = count + 1
                 await conn.execute(
                     "UPDATE memstara_blackboard SET status='ready', claimed_by='', claimed_at=NULL, "
@@ -634,17 +550,11 @@ async def recover_interpretation(task_id: int, worker: str) -> str:
         return _err(exc)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("recover_data_handoff"))
 async def recover_data_handoff(task_id: int, worker: str) -> str:
-    """Controller-only recovery after a worker has returned; never infers a saved result from prose.
-
-    Not granted to any agent role. At most five retries per task, scoped to its current owner
-    and run. No recovery of completed, failed, unowned or actively running calls.
-    The controller is responsible for verifying the agent call has returned.
-    """
     scope = _pipeline_run()
     if not scope or not worker:
-        return json.dumps({"error": "Run scope and worker are required"})
+        return json.dumps({"error": _guidance_text("run_scope_and_worker_are_required")})
     try:
         conn = await asyncpg.connect(_dsn(), command_timeout=5)
         try:
@@ -657,15 +567,15 @@ async def recover_data_handoff(task_id: int, worker: str) -> str:
                     scope,
                 )
                 if not row or row["status"] != "in_progress" or row["task_type"] != "data":
-                    return json.dumps({"ok": False, "reason": "No unfinished data handoff owned by this run"})
+                    return json.dumps({"ok": False, "reason": _guidance_text("no_unfinished_data_handoff_owned_by")})
                 if row["claimed_by"] != worker:
-                    return json.dumps({"error": "Worker does not own this task"})
+                    return json.dumps({"error": _guidance_text("worker_does_not_own_this_task")})
                 from memstara.interpretation_fanout import metadata
 
                 evaluation = metadata(row["evaluation"])
                 count = evaluation.get("data_handoff_recovery_count", 0)
                 if count >= 5:
-                    return json.dumps({"ok": False, "reason": "Data handoff recovery limit reached"})
+                    return json.dumps({"ok": False, "reason": _guidance_text("data_handoff_recovery_limit_reached")})
                 evaluation["data_handoff_recovery_count"] = count + 1
                 await conn.execute(
                     "UPDATE memstara_blackboard SET status='ready', claimed_by='', claimed_at=NULL, "
@@ -680,7 +590,7 @@ async def recover_data_handoff(task_id: int, worker: str) -> str:
         return _err(exc)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("submit_result"))
 async def submit_result(
     task_id: int,
     subset_path: str = "",
@@ -698,45 +608,31 @@ async def submit_result(
     execution_failed: bool = False,
     extract_saved_columns: bool = False,
 ) -> str:
-    """Save a successful result. Put scientific caveats in limitations, not error.
-
-    With extract_saved_columns=true, extract the owned data task directly and
-    advance it to ML. Supply task_id, worker and any requested data_plan.
-
-    error reports a technical inability to execute, never uncertain findings,
-    changing SHAP directions, small samples, absent reference scales or low AUC.
-    A genuine terminal failure requires execution_failed=true and no result text.
-    """
     # A natural-language absence marker is not a failure report. Require the
     # caller to disambiguate without mutating the task or silently succeeding.
     if error and error.strip().casefold().rstrip(".") in {"", "none", "null", "n/a", "no error", "no errors"}:
         return json.dumps(
             {
-                "error": "Ambiguous error field; task state was not changed.",
+                "error": _guidance_text("ambiguous_error_field_task_state_was"),
                 "code": "ambiguous_error_field",
-                "hint": 'If successful, omit error or pass error="" and resubmit the complete result. '
-                "If execution failed, provide the actual failure description in error.",
+                "hint": _guidance_text("if_successful_omit_error_or_pass"),
             }
         )
     if error and (not execution_failed or interpretation.strip() or limitations.strip()):
         return json.dumps(
             {
-                "error": "Failure was not confirmed; task state was not changed.",
+                "error": _guidance_text("failure_was_not_confirmed_task_state"),
                 "code": "failure_confirmation_required",
-                "hint": "For completed analysis, move caveats to limitations, omit error and resubmit "
-                "the interpretation. Inconsistent SHAP signs, sample size and missing reference "
-                "scales are limitations, not execution failures. Only a genuine technical "
-                "inability to execute may set execution_failed=true, with error and no result text.",
+                "hint": _guidance_text("for_completed_analysis_move_caveats_to"),
             }
         )
     if execution_failed and not error:
-        return json.dumps({"error": "A confirmed technical failure requires an actual error description."})
+        return json.dumps({"error": _guidance_text("a_confirmed_technical_failure_requires_an")})
     if isinstance(columns_used, str) or isinstance(columns_missing, str):
         return json.dumps(
             {
-                "error": "columns_used and columns_missing must be lists, not strings",
-                "hint": "Pass slice_columns' own columns_used / columns_missing arrays "
-                "through unchanged. Many column names contain a comma.",
+                "error": _guidance_text("columns_used_and_columns_missing_must"),
+                "hint": _guidance_text("pass_slice_columns_own_columns_used"),
             }
         )
     # `''` is the sentinel the UPDATE below reads as "this stage did not produce
@@ -759,7 +655,7 @@ async def submit_result(
                     and await conn.fetchval("SELECT run_tag FROM memstara_blackboard WHERE task_id=$1", task_id)
                     != scope
                 ):
-                    return json.dumps({"error": "Task belongs to another pipeline run"})
+                    return json.dumps({"error": _guidance_text("task_belongs_to_another_pipeline_run")})
                 before = await conn.fetchval("SELECT evaluation FROM memstara_blackboard WHERE task_id=$1", task_id)
                 branch = metadata(before).get("interpretation_branch")
                 if branch:
@@ -771,27 +667,31 @@ async def submit_result(
                     task_id,
                 )
                 if cur is None:
-                    return json.dumps({"error": f"no task {task_id}"})
+                    return json.dumps({"error": _guidance_text("no_task").format(task_id=task_id)})
                 if extract_saved_columns:
                     if error or not worker or subset_path or columns_used is not None or columns_missing is not None:
-                        return json.dumps({"error": "Saved-column extraction requires a worker and no supplied result"})
+                        return json.dumps({"error": _guidance_text("saved_column_extraction_requires_a_worker")})
                     if cur["task_type"] != "data":
                         receipt = metadata(cur["evaluation"]).get("data_extraction")
                         if receipt == {"worker": worker} and cur["task_type"] in ("ml", "interpret"):
                             return json.dumps({"ok": True, "task_id": task_id, "data_already_submitted": True})
-                        return json.dumps({"error": "Expected a data task"})
+                        return json.dumps({"error": _guidance_text("expected_a_data_task")})
                     if cur["claimed_by"] != worker:
-                        return json.dumps({"error": "Only the assigned data worker may extract this task"})
+                        return json.dumps({"error": _guidance_text("only_the_assigned_data_worker_may")})
                 # Only Data publishes a subset. Later stages identify the task,
                 # never rewrite its path (including accidental LLM transcription).
                 if cur["task_type"] != "data":
                     subset_path = ""
                 if branch and (worker != branch["worker"] or worker != cur["claimed_by"]):
-                    return json.dumps({"error": "Only the assigned interpreter may submit this branch."})
+                    return json.dumps({"error": _guidance_text("only_the_assigned_interpreter_may_submit")})
                 # Blocks writing a result to a task that was never claimed.
                 if cur["status"] != "in_progress":
                     return json.dumps(
-                        {"error": f"task {task_id} is '{cur['status']}', not in_progress — claim it first"}
+                        {
+                            "error": _guidance_text("task_is_not_in_progress_claim").format(
+                                task_id=task_id, status=cur["status"]
+                            )
+                        }
                     )
                 # And blocks writing it onto work somebody else is now holding, which
                 # the status check above cannot do on its own — a task reclaimed after
@@ -806,15 +706,15 @@ async def submit_result(
                 if cur["claimed_by"] and worker and cur["claimed_by"] != worker:
                     return json.dumps(
                         {
-                            "error": f"task {task_id} is held by '{cur['claimed_by']}', not '{worker}' "
-                            f"— it was reclaimed and taken by somebody else while you worked. "
-                            f"Do not resubmit; claim a new task."
+                            "error": _guidance_text("task_is_held_by_not_it").format(
+                                task_id=task_id, claimed_by=cur["claimed_by"], worker=worker
+                            )
                         }
                     )
 
                 if error:
                     if not worker or worker != cur["claimed_by"]:
-                        return json.dumps({"error": "Reporting failure requires the current worker identity"})
+                        return json.dumps({"error": _guidance_text("reporting_failure_requires_the_current_worker")})
                     await conn.execute(
                         "UPDATE memstara_blackboard SET status='failed', error=$2, claimed_by='', "
                         "claimed_at=NULL, updated_at=now() WHERE task_id=$1",
@@ -848,9 +748,9 @@ async def submit_result(
                         else:
                             contract = validate_saved(payload.get("question_contract"), cur["perspective"], plan)
                             if cur["y_column"] != contract["target"] or cur["hypothesis"] != hypothesis_text(contract):
-                                raise ValueError("Task no longer matches its fixed-target question")
+                                raise ValueError(_guidance_text("task_no_longer_matches_its_fixed_target"))
                     except (ValueError, TypeError, KeyError) as exc:
-                        return json.dumps({"error": f"Question contract rejected: {exc}"})
+                        return json.dumps({"error": _guidance_text("question_contract_rejected").format(exc=exc)})
 
                 stage = cur["task_type"]  # the stage this task is at now
                 if (plan or {}).get("feature_selection_policy"):
@@ -905,9 +805,9 @@ async def submit_result(
                             used_json = json.dumps(original + [cur["y_column"]])
                             missing_json = "[]"
                     except (ValueError, OSError) as exc:
-                        return json.dumps({"error": f"Comparison inputs rejected: {exc}"})
+                        return json.dumps({"error": _guidance_text("comparison_inputs_rejected").format(exc=exc)})
                 if stage == "interpret" and not interpretation.strip():
-                    return json.dumps({"error": "Interpretation must contain a nonempty evidence-based write-up"})
+                    return json.dumps({"error": _guidance_text("interpretation_must_contain_a_nonempty_evidence")})
                 if stage == "interpret":
                     # Store actual interpreter identity with the final result, so the
                     # report can distinguish skill-dependent perspectives across trials.
@@ -951,23 +851,23 @@ async def submit_result(
                         artifact.relative_to(root)
                         measured = json.loads(artifact.read_text())
                     except (ValueError, OSError):
-                        return json.dumps({"error": "Train the claimed subset before submitting its ML result"})
+                        return json.dumps({"error": _guidance_text("train_the_claimed_subset_before_submitting")})
                     previous = cur["evaluation"]
                     if isinstance(previous, str):
                         previous = json.loads(previous)
                     import hashlib
 
                     if measured.get("y_column") != cur["y_column"]:
-                        return json.dumps({"error": "The measured target differs from the claimed task"})
+                        return json.dumps({"error": _guidance_text("the_measured_target_differs_from_the")})
                     if previous and previous.get("config_hash") != measured.get("config_hash"):
-                        return json.dumps({"error": "The measured artifact belongs to another run configuration"})
+                        return json.dumps({"error": _guidance_text("the_measured_artifact_belongs_to_another")})
                     if (
                         measured["evaluation"]["dataset_sha256"]
                         != hashlib.sha256(Path(cur["subset_path"]).read_bytes()).hexdigest()
                     ):
-                        return json.dumps({"error": "The subset changed after training; evaluate it again"})
+                        return json.dumps({"error": _guidance_text("the_subset_changed_after_training_evaluate")})
                     if (previous or {}).get("data_allocation") != measured.get("data_allocation"):
-                        return json.dumps({"error": "Measured Data allocation differs from the accepted plan"})
+                        return json.dumps({"error": _guidance_text("measured_data_allocation_differs_from_the")})
                     if measured.get("status") == "failed":
                         await conn.execute(
                             "UPDATE memstara_blackboard SET status='failed', error=$2, "
@@ -1114,22 +1014,12 @@ async def submit_result(
     return json.dumps({"ok": True, "task_id": task_id, "status": new_status, "task_type": new_type})
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("count_waiting"))
 async def count_waiting(task_type: str = "", run_tag: str = "") -> str:
-    """How many tasks are waiting, and how many are being worked on.
-
-    Args:
-        task_type: restrict to one stage; "" counts every stage.
-        run_tag: restrict to one run; "" counts the whole board — including tasks left
-            behind by runs that ended, which is almost never the number you want.
-
-    Returns:
-        JSON with counts per stage.
-    """
     scope = _pipeline_run()
     if scope:
         if run_tag and run_tag != scope:
-            return json.dumps({"error": "This tool is scoped to its pipeline run"})
+            return json.dumps({"error": _guidance_text("this_tool_is_scoped_to_its")})
         run_tag = scope
     try:
         conn = await asyncpg.connect(_dsn())
@@ -1161,36 +1051,14 @@ async def count_waiting(task_type: str = "", run_tag: str = "") -> str:
     )
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("attach_match_trace"))
 async def attach_match_trace(task_id: int, match_trace: str) -> str:
-    """Record what the matcher was asked and what it offered back, for one task.
-
-    The driver program calls this, not an agent. The matcher runs as a tool inside the
-    hypothesis agent's turn, so every call it made is already in that run's trace with
-    its arguments and its full result; the driver lifts them from there and files them
-    against the task the agent created in the same turn.
-
-    The two alternatives were both worse. Passing this through ``create_task`` would
-    ask the agent to hand-copy hundreds of candidate rows into a tool argument with
-    nothing to check the copy against — another place for it to invent things. Letting
-    the matcher write here itself would give it board access, and the matcher is
-    deliberately ignorant of the board so it can be reused by a pipeline that has none.
-
-    Args:
-        task_id: which task the trace belongs to.
-        match_trace: JSON array of calls, each ``{"tool", "arguments", "result"}``.
-            An empty array is accepted and means the agent matched nothing.
-
-    Returns:
-        ``{"ok": true, "task_id": N, "calls": M}``, or ``{"error": ...}`` if the JSON
-        does not parse or no such task exists.
-    """
     try:
         parsed = json.loads(match_trace or "[]")
     except json.JSONDecodeError as e:
-        return json.dumps({"error": f"match_trace is not valid JSON: {e}"})
+        return json.dumps({"error": _guidance_text("match_trace_is_not_valid_json").format(e=e)})
     if not isinstance(parsed, list):
-        return json.dumps({"error": "match_trace must be a JSON array"})
+        return json.dumps({"error": _guidance_text("match_trace_must_be_a_json")})
 
     try:
         conn = await asyncpg.connect(_dsn())
@@ -1214,11 +1082,11 @@ async def attach_match_trace(task_id: int, match_trace: str) -> str:
         return _err(e)
 
     if updated is None:
-        return json.dumps({"error": f"no task {task_id}"})
+        return json.dumps({"error": _guidance_text("no_task").format(task_id=task_id)})
     return json.dumps({"ok": True, "task_id": task_id, "calls": len(parsed)})
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("read_board"))
 async def read_board(
     run_tag: str = "",
     state_only: bool = False,
@@ -1226,23 +1094,10 @@ async def read_board(
     trial_end: int | None = None,
     feedback_before_trial: int | None = None,
 ) -> str:
-    """Every task of a run, finished or not. The reporting stage uses this.
-
-    Args:
-        run_tag: which run; "" reads the whole board.
-        trial_start: inclusive trial bound for current-loop scheduling.
-        trial_end: exclusive trial bound for current-loop scheduling.
-        feedback_before_trial: return only the latest 12 terminal tasks before this
-            trial, matching the iterative-discovery feedback contract.
-
-    Returns:
-        JSON list of tasks with what each stage left on them, including the ones that
-        did not finish and why.
-    """
     scope = _pipeline_run()
     if scope:
         if run_tag and run_tag != scope:
-            return json.dumps({"error": "This tool is scoped to its pipeline run"})
+            return json.dumps({"error": _guidance_text("this_tool_is_scoped_to_its")})
         run_tag = scope
     try:
         conn = await asyncpg.connect(_dsn(), timeout=10, command_timeout=20)
@@ -1297,21 +1152,20 @@ async def read_board(
         finally:
             await conn.close()
     except Exception as e:  # noqa: BLE001
-        return json.dumps({"error": "Board storage read unavailable", "error_type": type(e).__name__})
+        return json.dumps({"error": _guidance_text("board_storage_read_unavailable"), "error_type": type(e).__name__})
 
     tasks = [decode_board_row(row) for row in rows]
     return json.dumps({"count": len(tasks), "tasks": tasks}, ensure_ascii=False, default=str)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("read_results"))
 async def read_results(
     run_tag: str = "", include_match_trace: bool = False, trial_start: int | None = None, trial_end: int | None = None
 ) -> str:
-    """Every finished result of a run. The reporting stage reads this."""
     scope = _pipeline_run()
     if scope:
         if run_tag and run_tag != scope:
-            return json.dumps({"error": "This tool is scoped to its pipeline run"})
+            return json.dumps({"error": _guidance_text("this_tool_is_scoped_to_its")})
         run_tag = scope
     try:
         conn = await asyncpg.connect(_dsn(), timeout=10, command_timeout=20)
@@ -1338,7 +1192,7 @@ async def read_results(
         finally:
             await conn.close()
     except Exception as e:  # noqa: BLE001
-        return json.dumps({"error": "Result storage read unavailable", "error_type": type(e).__name__})
+        return json.dumps({"error": _guidance_text("result_storage_read_unavailable"), "error_type": type(e).__name__})
 
     out = []
     for r in rows:
@@ -1405,13 +1259,8 @@ def _near_duplicate(
     return None
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("read_question_catalog"))
 async def read_question_catalog(limit: int = 200) -> str:
-    """Duplicate avoidance for primary generation: current-run knowledge text only.
-
-    No performance, importance, prior rationale or historical mixed-policy questions
-    are exposed. Missing policy fails closed rather than reading the legacy bank.
-    """
     from memstara.evaluation import active_plan
 
     plan = active_plan() or {}
@@ -1424,11 +1273,11 @@ async def read_question_catalog(limit: int = 200) -> str:
             {
                 "duplicate_scope": "current_replicate",
                 "questions": [],
-                "note": "Submit grounded questions; local duplicates are checked on submission.",
+                "note": _guidance_text("submit_grounded_questions_local_duplicates_are"),
             }
         )
     if plan.get("hypothesis_policy", {}).get("version") not in ("knowledge_only_v1", "iterative_discovery_v1"):
-        return json.dumps({"error": "A new knowledge-only run is required", "questions": []})
+        return json.dumps({"error": _guidance_text("a_new_knowledge_only_run_is"), "questions": []})
     try:
         conn = await asyncpg.connect(_dsn())
         try:
@@ -1463,41 +1312,13 @@ async def read_question_catalog(limit: int = 200) -> str:
         return _err(exc)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("read_questions"))
 async def read_questions(
     status: str = "open", limit: int = 200, origin_run: str = "", origin_wave: int | None = None
 ) -> str:
-    """What this project has already thought to ask. Read this before proposing more.
-
-    The question bank spans runs. That is the point of reading it: without it every run
-    starts from nothing and re-proposes the questions the last run already worked
-    through, which looks like progress and is not.
-
-    Args:
-        status: "open" for questions still worth using, "exhausted" for ones retired,
-            or "" for both. Cleared memory is excluded; historical evidence keeps its question IDs.
-        limit: how many to return, newest first. The default is high enough to be the
-            whole open bank in practice — a caller that sees only the newest slice
-            proposes against a partial memory and re-asks what fell off the end, which
-            is the failure this tool exists to prevent. ``record_question_outcomes``
-            retires used-up questions, so the open list does not grow without bound.
-
-    Returns:
-        JSON list. Each entry carries the question ``text``, the ``okf_tags`` it was
-        grounded in, the ``rationale`` for asking it, and how it has done so far —
-        ``times_used`` and ``best_auc``. The last two are empty until a question has
-        been through a wave. ``claimed_run`` and ``claimed_by`` say whether some run is
-        working it right now; both empty means nobody is.
-
-        **A claimed question is still listed here.** This tool answers "what has this
-        project thought to ask", which does not stop being true while somebody is asking
-        it. Hiding claimed rows would make the bank look emptier than it is to the
-        curator, which is exactly how it would propose a duplicate of the question
-        another worker has in hand.
-    """
     scope = _pipeline_run()
     if scope and origin_run and origin_run != scope:
-        return json.dumps({"error": "This tool is scoped to its pipeline run"})
+        return json.dumps({"error": _guidance_text("this_tool_is_scoped_to_its")})
     try:
         conn = await asyncpg.connect(_dsn())
         try:
@@ -1536,33 +1357,8 @@ async def read_questions(
     return json.dumps({"count": len(out), "questions": out}, ensure_ascii=False, default=str)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("claim_question"))
 async def claim_question(run_tag: str = "", worker: str = "", stale_after: int = 600, question_id: int = 0) -> str:
-    """Take one open question out of the bank, so no other agent sets out from it.
-
-    The hypothesis stage's equivalent of ``claim_task``. The other three stages take work
-    off the board; this stage **creates** the work, and what it needs to not collide over
-    is the question it starts from. With two hypothesis agents seeding one wave, both
-    would otherwise reach for the newest question in the bank and the wave would spend
-    twice to investigate one thing.
-
-    Args:
-        run_tag: the run you are working. It is recorded as the holder, because the
-            driver gives a whole run's questions back at once when its wave has finished
-            seeding.
-        worker: who you are — the name you were given in your instructions. Recorded
-            beside the run so a person reading the bank can see which of that run's
-            workers took which question.
-        stale_after: seconds a claim may stand before it is treated as abandoned and the
-            question may be taken again. This is what keeps a run that died mid-wave from
-            removing its questions from the bank for good.
-
-    Returns:
-        JSON with ``question_id``, the question ``text``, and the ``okf_tags`` it is
-        grounded in — pass the id and the text on to ``create_task``. When the bank has
-        nothing open left it returns ``{"question_id": null}``: there is nothing to ask,
-        so stop. Do not invent a question, and do not re-use one you were not handed.
-    """
     from memstara.evaluation import active_plan
 
     plan = active_plan() or {}
@@ -1570,7 +1366,7 @@ async def claim_question(run_tag: str = "", worker: str = "", stale_after: int =
     scope = plan.get("run_tag", "") if primary else _pipeline_run()
     if scope:
         if run_tag and run_tag != scope:
-            return json.dumps({"error": "This tool is scoped to its pipeline run"})
+            return json.dumps({"error": _guidance_text("this_tool_is_scoped_to_its")})
         run_tag = scope
     try:
         conn = await asyncpg.connect(_dsn())
@@ -1648,60 +1444,21 @@ async def claim_question(run_tag: str = "", worker: str = "", stale_after: int =
     return json.dumps(out, ensure_ascii=False, default=str)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("propose_questions"))
 async def propose_questions(
     questions: list[QuestionProposal] | str, origin_run: str = "", origin_wave: int = 0, writer: str = ""
 ) -> str:
-    """Add questions to the bank. Duplicates are dropped, not rejected.
-
-    Each question needs ``okf_tags``: which branches of the knowledge source it is
-    grounded in. This is enforced rather than encouraged. A question no corpus branch
-    can answer still gets answered by the hypothesis agent — with citations it had to
-    invent, because being unable to find support is not an outcome the stage has. The
-    tag requirement is where that becomes impossible instead of merely discouraged.
-
-    Args:
-        questions: Array of objects (a JSON-encoded array is also accepted).
-            This required outer argument contains every proposal. Put rationale,
-            predictor_concepts, proposed_mapping, source_ids, okf_tags and (for
-            source-first OKF questions) concept_origins inside
-            each proposal, not at the top level of the tool arguments. Keep
-            rationale concise and complete the entire array before commentary.
-            Supply predictor_concepts (concrete phenotype/measurement names),
-            source_ids (exact document IDs from the permitted OKF reader), okf_tags (array of corpus tags), and rationale.
-            Under okf_source_first_v1, concept_origins is required inside EACH question:
-            one object per predictor_concept, in the same order, with concept,
-            packet_id, source_id and evidence_quote copied from okf_browse.
-            Do not put origins beside the outer questions array or inside rationale.
-            No Knowledge questions omit concept_origins and use no OKF sources.
-            Omit text and target:
-            the server binds both to the fixed run outcome. For follow-up questions,
-            also supply parent_task_ids from the provided feedback and learning_goal
-            explaining what the new experiment tests. Never use graph edge types as
-            predictor concepts. Check available tags with okf_list_domains.
-        origin_run: which run proposed these. The driver fills this in.
-        origin_wave: which wave within that run.
-
-    Returns:
-        ``{"added": [...], "duplicates": [...], "skipped": [...], "rejected": [...]}``.
-        ``duplicates`` are word-for-word repeats. ``skipped`` are questions on the same
-        tags whose wording is a reword of one already banked; each carries
-        ``duplicate_of`` and ``similarity`` so the caller can see *which* question it
-        collided with and go somewhere else instead of guessing. Neither is an error —
-        both mean the generator converged on something already known, which is worth
-        seeing. ``rejected`` is questions dropped for having no tags, with the reason.
-    """
     scope = _pipeline_run()
     if scope:
         if origin_run and origin_run != scope:
-            return json.dumps({"error": "This tool is scoped to its pipeline run"})
+            return json.dumps({"error": _guidance_text("this_tool_is_scoped_to_its")})
         origin_run = scope
     try:
         parsed = json.loads(questions or "[]") if isinstance(questions, str) else questions
     except json.JSONDecodeError as e:
-        return json.dumps({"error": f"questions is not valid JSON: {e}"})
+        return json.dumps({"error": _guidance_text("questions_is_not_valid_json").format(e=e)})
     if not isinstance(parsed, list):
-        return json.dumps({"error": "questions must be a JSON array"})
+        return json.dumps({"error": _guidance_text("questions_must_be_a_json_array")})
 
     from memstara.evaluation import active_plan
     from memstara.pipeline.question_contract import enabled, make_contract
@@ -1721,7 +1478,9 @@ async def propose_questions(
         from memstara.pipeline.hypothesis_storage import register_proposals
 
         if not parsed:
-            return json.dumps({"registered": [], "rejected": [{"reason": "Submit one or more proposals"}]})
+            return json.dumps(
+                {"registered": [], "rejected": [{"reason": _guidance_text("submit_one_or_more_proposals")}]}
+            )
         try:
             conn = await asyncpg.connect(_dsn())
             try:
@@ -1731,7 +1490,7 @@ async def propose_questions(
         except ValueError as exc:
             return json.dumps({"error": str(exc)})
         except Exception:
-            return json.dumps({"error": "Concept registration unavailable; retry the same submission"})
+            return json.dumps({"error": _guidance_text("concept_registration_unavailable_retry_the_same")})
         return json.dumps(registration, ensure_ascii=False)
 
     comparison_wave = int(origin_wave) if independent_questions(plan) else None
@@ -1744,9 +1503,7 @@ async def propose_questions(
                 {
                     "code": "empty_question_batch",
                     "why": "No candidate was submitted, so no scientific or mapping validation occurred.",
-                    "action": "Reassess the fixed contract and permitted evidence, then submit a concrete "
-                    "supported proposal. An empty list does not establish corpus exhaustion or "
-                    "predictor leakage. If support remains insufficient, report the precise limitation.",
+                    "action": _guidance_text("reassess_the_fixed_contract_and_permitted"),
                 }
             ],
         }
@@ -1767,7 +1524,7 @@ async def propose_questions(
                 failure = {
                     "code": "mapping_preflight_unavailable",
                     "why": type(exc).__name__,
-                    "action": "Retry when the mapping service is available; do not infer missing data.",
+                    "action": _guidance_text("retry_when_the_mapping_service_is"),
                 }
             if failure:
                 preflight_rejected.append(failure)
@@ -1909,21 +1666,17 @@ async def propose_questions(
 
     response = {"added": added, "duplicates": duplicates, "skipped": skipped, "rejected": rejected}
     if duplicates or skipped:
-        response["recovery_hint"] = (
-            "Choose a different knowledge-supported predictor combination; "
-            "rewording the same question will not resolve a duplicate."
-        )
+        response["recovery_hint"] = _guidance_text("choose_a_different_knowledge_supported_predictor")
     save_feedback(plan, origin_wave, writer, response)
     return json.dumps(response, ensure_ascii=False)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("record_question_outcomes"))
 async def record_question_outcomes(run_tag: str, retire_after: int = 3) -> str:
-    """Fold a finished run's scores back into the question bank, and retire used-up ones."""
     scope = _pipeline_run()
     if scope:
         if run_tag and run_tag != scope:
-            return json.dumps({"error": "This tool is scoped to its pipeline run"})
+            return json.dumps({"error": _guidance_text("this_tool_is_scoped_to_its")})
         run_tag = scope
     try:
         conn = await asyncpg.connect(_dsn())

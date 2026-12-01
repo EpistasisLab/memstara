@@ -12,6 +12,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+
 VERSION = "cosine_ranked_unique_combinations_v1"
 
 
@@ -25,7 +29,7 @@ def frozen_policy(previous):
 
 def directory(config):
     if not config:
-        raise ValueError("Selection search requires an execution configuration")
+        raise ValueError(_guidance_text("selection_search_requires_an_execution_configuration"))
     return Path(config).resolve().parent / "selection_search"
 
 
@@ -55,22 +59,22 @@ def verified_mapping(config, plan, mappings):
     for mapping in mappings or []:
         identifier = mapping.get("retrieval_id", "")
         if not isinstance(identifier, str) or not re.fullmatch(r"[a-f0-9]{32}", identifier):
-            raise ValueError("Every feature_mapping needs a retrieval_id returned by the CSV matcher")
+            raise ValueError(_guidance_text("every_feature_mapping_needs_a_retrieval_id"))
         if identifier not in cache:
             root = directory(config) / "retrievals"
             path = root / f"{identifier}.json"
             if root.is_symlink() or path.is_symlink():
-                raise ValueError("Retrieval receipt symlinks are not allowed")
+                raise ValueError(_guidance_text("retrieval_receipt_symlinks_are_not_allowed"))
             record = json.loads(path.read_text())
             if (record.get("run_tag") != plan.get("run_tag") or record.get("version") != VERSION
                     or record.get("dataset_sha256") != plan.get("dataset_sha256")):
-                raise ValueError("Retrieval receipt does not belong to this run and dataset")
+                raise ValueError(_guidance_text("retrieval_receipt_does_not_belong_to_this"))
             cache[identifier] = record
         query = mapping.get("matcher_query")
         hits = [candidate for row in cache[identifier]["results"] if row["concept"] == query
                 for candidate in row["candidates"] if candidate["feature_name"] == mapping["column"]]
         if len(hits) != 1:
-            raise ValueError("Selected column and matcher_query must occur in the referenced retrieval")
+            raise ValueError(_guidance_text("selected_column_and_matcher_query_must_occur"))
         comparison = cache[identifier].get("similarity_comparison")
         recorded_comparison = None
         if isinstance(comparison, dict):
@@ -116,7 +120,7 @@ async def prepare(conn, plan, trial, columns, mappings, question_id):
     config = os.environ.get("MEMSTARA_RUN_CONFIG", "")
     verified = verified_mapping(config, plan, mappings)
     if set(columns) != {item["column"] for item in verified}:
-        raise ValueError("Every selected column must have a recorded matcher candidate")
+        raise ValueError(_guidance_text("every_selected_column_must_have_a_recorded"))
     record = {"version": VERSION, **selected_scope, "run_tag": plan["run_tag"], "trial": trial,
               "question_id": question_id, "signature": signature(columns), "columns": list(columns),
               "mappings": verified, "at": datetime.now(timezone.utc).isoformat()}
@@ -140,15 +144,13 @@ async def prepare(conn, plan, trial, columns, mappings, question_id):
     if duplicate:
         event = {**record, "decision": "request_lower_ranked_alternative", "duplicate_of": dict(duplicate)}
         event_id = save(config, "attempts", event)
-        return None, {"error": "This predictor combination is already used in this experiment and hypothesis skill",
-                      "code": "duplicate_predictor_combination", "event_id": event_id,
-                      "duplicate_of": dict(duplicate), "instruction": (
-                          "Preserve every assigned concept. Select next-ranked CSV matcher alternatives and explain "
-                          "each change in feature_mapping.rationale. Request the next candidate page with offset "
-                          "if needed; no similarity floor applies. Do not merely reorder columns. "
-                          "Keep target/eligibility and source boundaries. Do not use previous outcomes. "
-                          "If no eligible alternative exists, report the actual exhaustion for recovery; "
-                          "do not claim completion or invent a column.")}
+        return None, {
+            "error": _guidance_text("this_predictor_combination_is_already_used"),
+            "code": "duplicate_predictor_combination",
+            "event_id": event_id,
+            "duplicate_of": dict(duplicate),
+            "instruction": (_guidance_text("preserve_every_assigned_concept_select_next")),
+        }
     record["decision"] = "accept_unique_combination"
     record["attempt_id"] = save(config, "attempts", record)
     # A written attempt is not a committed task: acceptance is authoritative only
@@ -159,21 +161,4 @@ async def prepare(conn, plan, trial, columns, mappings, question_id):
 def instructions(plan, wave=0):
     if scope(plan, wave) is None:
         return ""
-    return """
-CSV MAPPING POLICY: For both OKF and No Knowledge conditions, call match_concepts
-for every assigned question concept. The matcher searches only the CSV catalog,
-not OKF. Copy retrieval_id and the exact matcher_query into every feature_mapping.
-Use the highest-ranked eligible candidates first; explain any lower-ranked choice
-and measurement mismatch in rationale. Multiple columns may represent a concept.
-Cosine similarity has no minimum cutoff and is not evidence of equivalence.
-Use offset/next_offset to inspect further candidates without repeating prior pages.
-create_task detects order-independent duplicate predictor combinations within the
-same experiment, dataset, target and hypothesis skill (including replicates).
-On duplicate_predictor_combination, select next-ranked alternatives, preserve all
-question concepts and resubmit the mappings with explicit change reasons. Do not
-read previous results or append all failure history to the next request. The full
-retrievals and attempts are saved separately. If the eligible alternatives are
-exhausted, record the limitation for recovery, never fabricate success.
-No Knowledge still cannot retrieve OKF or cite graph evidence; label its rationale
-as general knowledge. OKF conditions still use actually retrieved OKF evidence.
-"""
+    return "\n" + _guidance_text("csv_mapping_policy_for_both_okf") + "\n"

@@ -93,7 +93,10 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
         from memstara.paths import AGENT_GUIDANCE_DIR
         from memstara.pipeline.prompts import prompt_file
 
-        contract = (AGENT_GUIDANCE_DIR / prompt_file("board/_two_way_data")).read_text()
+        from memstara.guidance_text import CONDITIONAL_MARKER
+
+        contract_path = AGENT_GUIDANCE_DIR / prompt_file("board/_two_way_data")
+        contract = contract_path.read_text(encoding="utf-8").partition(CONDITIONAL_MARKER)[0]
         for key, prompt in resolved.items():
             if key.startswith("board/data:"):
                 prompt["system_prompt"] += "\n\n" + contract

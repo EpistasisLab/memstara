@@ -83,6 +83,12 @@ from motoro.services.mcp_service import (
     update_server,
 )
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("explanation_agent/instructions/report")
+_blind_exploration_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+_claim_preamble_text = guidance_document("shared/_claim_preamble")
+
 OUT_DIR = DEFAULT_OUTPUT_DIR
 
 # The stages that take work off the board, in the order a task passes through them.
@@ -457,7 +463,7 @@ _EXECUTION_GATE = None
 async def call_agent(*args, **kwargs):
     from memstara.pipeline.repair_state import attempt_context
     if attempt := attempt_context.get():
-        suffix = f"\nRepair attempt ID: {attempt}. This is a fresh attempt in the same scheduled item."
+        suffix = "\n" + _claim_preamble_text("repair_attempt_id_this_is_a").format(attempt=attempt)
         if len(args) > 1:
             args = (args[0], args[1] + suffix, *args[2:])
         else:
@@ -884,7 +890,7 @@ async def _call_report_default(*args, **kwargs) -> tuple[str, dict[str, Any]]:
             from memstara.explanation_length import refine
 
             async def revise(previous, guidance):
-                prompt = args[1] + "\n\n" + guidance + "\n\nPrevious narrative:\n" + previous
+                prompt = args[1] + "\n\n" + guidance + ("\n\n" + _guidance_text("previous_narrative") + "\n") + previous
                 return await call_agent(args[0], prompt, **{**kwargs, "tools": []})
 
             return await refine(text, entry, (active_plan() or {}).get("explanation_words"), revise)
@@ -1582,13 +1588,7 @@ async def questions_for_wave(
     # prompt describes both, so without it the agent has to infer from the tools it was
     # handed which half of its own instructions applies — and inferring is exactly what
     # the per-call message exists to make unnecessary.
-    ask = (
-        "This call is the question-writing half of your work: decide what gets asked, "
-        "and do not investigate anything. "
-        f"Propose {want} question(s) for wave {wave} of run '{run_tag}'. "
-        "Call propose_questions, repair any rejection using its feedback, "
-        f"with origin_run='{run_tag}' and origin_wave={wave}. "
-    )
+    ask = _blind_exploration_text("this_call_is_the_question_writing").format(want=want, wave=wave, run_tag=run_tag) + " "
     from memstara.evaluation import active_plan
     from memstara.pipeline.question_contract import generation_instructions
     from memstara.pipeline.iteration_learning import enabled as learning_enabled, summarize, save_feedback, instructions
@@ -1625,14 +1625,9 @@ async def questions_for_wave(
     elif hybrid_condition:
         ask += hybrid_instructions(snapshot, wave)
     elif snapshot and snapshot.get("no_knowledge_condition"):
-        ask += "Generate a primary hypothesis using only the fixed study contract and general model knowledge. "
+        ask += _blind_exploration_text("generate_a_primary_hypothesis_using_only") + " "
     else:
-        ask += (
-            "Generate a primary, knowledge-driven hypothesis using only KG/OKF evidence. "
-            "Use read_question_catalog only to avoid duplicate questions. Do not use previous "
-            "AUC, feature importance, successful features or failed features to choose the question. "
-            "Keep any evidence-informed refinement separate from this primary hypothesis."
-        )
+        ask += _blind_exploration_text("generate_a_primary_knowledge_driven_hypothesis")
     from memstara.pipeline.combination_questions import (
         enabled as independent_questions,
         instructions as combination_instructions,
@@ -1648,12 +1643,9 @@ async def questions_for_wave(
 
     ask += selection_instructions(snapshot, wave)
     if snapshot and snapshot.get("question"):
-        ask += " Research question: " + snapshot["question"]
+        ask += (" " + _blind_exploration_text("research_question") + " ") + snapshot["question"]
     if skill and not (snapshot or {}).get("no_knowledge_condition"):
-        ask += (
-            f" The corpus is confined to {skill} for this run; okf_search and okf_read "
-            f"return that branch and nothing else, so ask what that branch can answer."
-        )
+        ask += " " + _blind_exploration_text("the_corpus_is_confined_to_for").format(skill=skill)
     try:
         # The response supplies regeneration feedback only. Success still requires
         # reading verified questions back from the bank.
@@ -1684,8 +1676,7 @@ async def questions_for_wave(
                 ask
                 + repair
                 + writer_feedback(key)
-                + f" Your writer identity is '{key}'. Pass writer='{key}' to propose_questions. "
-                f"Propose exactly up to {allocation} grounded questions; this replaces the total requested above.",
+                + (" " + _blind_exploration_text("your_writer_identity_is_pass_writer").format(key=key, allocation=allocation)),
                 tools=by_stage["question"],
                 registry=registry,
                 stage=f"question{wave}-{slot + 1}",
@@ -1714,17 +1705,13 @@ async def questions_for_wave(
                 return fresh[:want], False
             if attempt:
                 ask += (
-                    " Recovery attempt: no valid question was persisted. Check tool rejection reasons. "
-                    "Use concrete clinical entities from Instances, source_ids from okf_read, "
-                    "an array of okf_tags, and "
-                    "parent_task_ids plus learning_goal when prior evidence is supplied. "
+                    (" " + _blind_exploration_text("recovery_attempt_no_valid_question_was") + " ")
                     + (
-                        "A supported question from an earlier Loop is permitted; submit it for this Loop. "
+                        (_blind_exploration_text("a_supported_question_from_an_earlier") + " ")
                         if independent_questions(snapshot)
-                        else "Do not repeat an already banked question from an earlier wave."
+                        else _blind_exploration_text("do_not_repeat_an_already_banked")
                     )
-                    + "Search relevant domains and read source documents before declaring no support; "
-                    "do not infer corpus exhaustion from title search alone."
+                    + _blind_exploration_text("search_relevant_domains_and_read_source")
                 )
             tasks = [asyncio.create_task(write_one(i, k, a)) for i, (k, a) in enumerate(writers)]
             try:
@@ -1824,12 +1811,7 @@ def report_skill_note(skill: str) -> str:
     """
     if not skill:
         return ""
-    return (
-        f" The knowledge bundle is confined to {skill} for this run. okf_search and "
-        f"okf_read return that branch and nothing else, so use them to check a claim "
-        f"against what that branch says — and say plainly that the reading was that "
-        f"branch, not the whole corpus."
-    )
+    return " " + _guidance_text("the_knowledge_bundle_is_confined_to").format(skill=skill)
 
 
 #: The stages `--playbook-*` exists for. Not `BOARD_AGENT_NAMES` and not `stores.HOME`,
@@ -2121,8 +2103,9 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             note("call the explanation agent once (the only LLM call of this run)")
             text, report_entry = await call_report(
                 agents["report"],
-                f"Write the report for run '{args.run_tag}'. Call read_results with that "
-                f"run_tag.{report_skill_note(args.skill)}",
+                _guidance_text("write_the_report_for_run_call").format(
+                    run_tag=args.run_tag, skill_note=report_skill_note(args.skill)
+                ),
                 tools=by_stage["report"],
                 registry=registry,
                 stage="report",
@@ -2422,10 +2405,9 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                             k,
                             call_agent(
                                 agents.get(stage if k == 1 else f"{stage}#{k}", agents[stage]),
-                                f"You are worker '{wid}'. Claim a '{ttype}' task from run_tag "
-                                f"'{args.run_tag}' and do your part. Pass worker='{wid}' to "
-                                f"both claim_task and submit_result. A final text answer does not save results. "
-                                "Call submit_result and verify its ok response before finishing.",
+                                _claim_preamble_text("you_are_worker_claim_a_task").format(
+                                    wid=wid, ttype=ttype, run_tag=args.run_tag
+                                ),
                                 tools=by_stage[stage],
                                 registry=registry,
                                 # Each worker gets its own trace file. Left as `stage`, two
@@ -2496,11 +2478,9 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                     f"{wave}:report",
                     lambda agents=agents, seeded_total=seeded_total, waves_run=waves_run: call_report(
                         agents["report"],
-                        f"Write an interim report for run '{args.run_tag}'. Call read_results "
-                        f"with that run_tag. {seeded_total} trials were requested across "
-                        f"{waves_run} rounds. Exploration is ongoing. Identify missing and "
-                        "failed results explicitly. Rank useful hypotheses by evidence and "
-                        "limitations; interpretations are not independent experiments.",
+                        _guidance_text("write_an_interim_report_for_run").format(
+                            run_tag=args.run_tag, seeded_total=seeded_total, waves_run=waves_run
+                        ),
                         tools=by_stage["report"],
                         registry=registry,
                         stage="report",
@@ -2608,17 +2588,15 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         tasks = await report_tasks(args.run_tag, run_dir, detailed=validate_reserve)
         if validate_reserve:
             final_validation = run_final_validation(run_dir, frozen_config, tasks)
-            note("final independent validation: " + str(final_validation.get("status", "unknown")))
+            note(
+                (_guidance_text("final_independent_validation") + " ") + str(final_validation.get("status", "unknown"))
+            )
         validation_note = (
-            " Two-way train/test policy: report each task's saved test metrics. There is no independent "
-            "validation reserve and no final refit. Do not describe these test results as independent "
-            "validation. Training-only CV may choose settings; test results must not tune them. "
+            (" " + _guidance_text("two_way_train_test_policy_report") + " ")
             if two_way_evaluation
-            else " Final independent-validation record, computed once after every exploration Loop: "
+            else (" " + _guidance_text("final_independent_validation_record_computed_once") + " ")
             + json.dumps(final_validation, ensure_ascii=False, allow_nan=False)
-            + ". This record was withheld from all Loops. Describe its scope accurately; if its status is not "
-            "completed, say independent validation metrics are unavailable. Do not tune or select candidates "
-            "using this same reserve. "
+            + (_guidance_text("this_record_was_withheld_from_all") + " ")
         )
         incomplete = [
             {"trial": t["trial"], "status": t["status"], "error": t.get("error", "")}
@@ -2630,22 +2608,23 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             "final_report",
             lambda: call_report(
                 agents["report"],
-                f"Write the report for run '{args.run_tag}'. Call read_results with that run_tag. "
-                f"{seeded_total} trials were seeded across {waves_run} wave(s)"
+                _guidance_text("write_the_report_for_run_call_2").format(
+                    run_tag=args.run_tag, seeded_total=seeded_total, waves_run=waves_run
+                )
                 + (
-                    f" (of {args.waves} requested; some scheduled Loops did not seed an analysis)"
+                    (" " + _guidance_text("of_requested_some_scheduled_loops_did").format(waves=args.waves))
                     if not args.continuous and waves_run < args.waves
                     else ""
                 )
-                + f". State how many of those {seeded_total} produced a result.{lost_note}"
-                + " Skipped question-generation Loops (not completed analyses): "
+                + _guidance_text("state_how_many_of_those_produced").format(
+                    seeded_total=seeded_total, lost_note=lost_note
+                )
+                + (" " + _guidance_text("skipped_question_generation_loops_not_completed") + " ")
                 + json.dumps(round_summary(run_dir))
-                + " Each result may contain several interpretations of ONE ML evaluation. "
-                "Compare all interpreter perspectives, including disagreement and unavailable interpretations. "
-                "Do not count interpretations as independent hypotheses or repeated ML experiments. "
+                + (" " + _guidance_text("each_result_may_contain_several_interpretations") + " ")
                 + validation_note
                 + report_skill_note(args.skill)
-                + " Unfinished trials (report these explicitly): "
+                + (" " + _guidance_text("unfinished_trials_report_these_explicitly") + " ")
                 + json.dumps(incomplete),
                 tools=by_stage["report"],
                 registry=registry,

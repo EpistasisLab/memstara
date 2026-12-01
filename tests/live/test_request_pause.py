@@ -5,6 +5,10 @@ from uuid import uuid4
 
 import pytest
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("README")
+
 pytestmark = pytest.mark.live
 
 
@@ -37,8 +41,10 @@ def test_real_haiku_request_pause_resume(monkeypatch):
         task = None
         try:
             async def operation():
-                return await PipelineLLMService().complete_text(model, [
-                    {'role':'user', 'content':'Reply with exactly: READY'}])
+                return await PipelineLLMService().complete_text(
+                    model, [{"role": "user", "content": _guidance_text("pause_resume_reply")}]
+                )
+
             task = asyncio.create_task(gate.call(operation))
             async with asyncio.timeout(30):
                 while not (root/'request_events.jsonl').exists():

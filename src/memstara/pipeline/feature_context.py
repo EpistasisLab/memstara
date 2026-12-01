@@ -5,6 +5,10 @@ from pathlib import Path
 
 from memstara.matcher.catalog import build_catalog
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+
 
 def minimum_predictors(mode):
     return 1 if mode == "matcher_no_feedback" else 4
@@ -74,11 +78,4 @@ def instructions(snapshot: dict | None) -> str:
     target = snapshot.get("y_column")
     if any(row.get("column") == target for row in features):
         raise ValueError("Outcome leaked into predictor context")
-    return (
-        "\nGenerate concepts from the fixed research contract and the skill's permitted knowledge. "
-        "Variable availability is not evidence of association. Do not use a predictor catalog "
-        "to originate or replace question concepts. A later mapping stage uses semantic matcher "
-        "results for exact column names and measurement descriptions; these are not a validated "
-        "clinical data dictionary. Report unsupported mappings and unknown timing, units or coding "
-        "without inventing measurements. Preserve the driver's assigned stage and output schema.\n"
-    )
+    return "\n" + _guidance_text("generate_concepts_from_the_fixed_research") + "\n"

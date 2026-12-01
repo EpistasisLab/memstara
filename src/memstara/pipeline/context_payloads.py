@@ -10,6 +10,10 @@ import json
 import re
 from pathlib import Path
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("shared/mcp_tools")
+
 VERSION = "referenced_payloads_v1"
 LIMIT = 16000
 READ_WINDOW = 32000
@@ -60,10 +64,10 @@ def reference(root, owner, content):
     ref = hashlib.sha256((str(owner) + "\n" + content).encode()).hexdigest()
     directory = Path(root) / "context_payloads"
     if directory.is_symlink():
-        raise ValueError("Context store must not be a symlink")
+        raise ValueError(_guidance_text("context_store_must_not_be_a_symlink"))
     path = directory / (ref + ".json")
     if path.is_symlink():
-        raise ValueError("Context payload must not be a symlink")
+        raise ValueError(_guidance_text("context_payload_must_not_be_a_symlink"))
     if not path.exists():
         write_private(path, {"owner": str(owner), "content": content})
     try:
@@ -101,37 +105,35 @@ def reference(root, owner, content):
             "context_reference": ref,
             "partial_view": True,
             "index": preview,
-            "instruction": "This is an index, not the full evidence. Use read_context_payload with this reference "
-            "and a JSON pointer to inspect omitted fields before relying on them. "
-            "Never infer missing values or rerun a completed tool merely to recover its output.",
+            "instruction": _guidance_text("this_is_an_index_not_the"),
         }
     )
 
 
 def read(root, ref, pointer="", offset=0, limit=8000):
     if not re.fullmatch(r"[0-9a-f]{64}", ref):
-        raise ValueError("Invalid context reference")
+        raise ValueError(_guidance_text("invalid_context_reference"))
     if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 12000:
-        raise ValueError("Use a nonnegative offset and a limit from 1 to 12000")
+        raise ValueError(_guidance_text("use_a_nonnegative_offset_and_a"))
     directory = Path(root) / "context_payloads"
     path = directory / (ref + ".json")
     if directory.is_symlink() or path.is_symlink():
-        raise ValueError("Context symlinks are not allowed")
+        raise ValueError(_guidance_text("context_symlinks_are_not_allowed"))
     saved = json.loads(path.read_text())
     text = saved["content"]
     if hashlib.sha256((saved["owner"] + "\n" + text).encode()).hexdigest() != ref:
-        raise ValueError("Context payload integrity check failed")
+        raise ValueError(_guidance_text("context_payload_integrity_check_failed"))
     selected = structured(text)
     if pointer:
         if not pointer.startswith("/"):
-            raise ValueError("Use a JSON pointer starting with /")
+            raise ValueError(_guidance_text("use_a_json_pointer_starting_with"))
         value = json.loads(text)
         for part in pointer[1:].split("/"):
             value = structured(value)
             part = part.replace("~1", "/").replace("~0", "~")
             if isinstance(value, list):
                 if not part.isdigit():
-                    raise ValueError("Invalid array index")
+                    raise ValueError(_guidance_text("invalid_array_index"))
                 value = value[int(part)]
             else:
                 value = value[part]
@@ -154,10 +156,7 @@ def read(root, ref, pointer="", offset=0, limit=8000):
                 else {"$pointer": pointer, "$items": len(selected)}
             )
         result["index"] = preview
-        result["instruction"] = (
-            "Use exact field pointers from this index to read only needed evidence. "
-            "For another page, keep reference and pointer unchanged and use next_offset."
-        )
+        result["instruction"] = _guidance_text("use_exact_field_pointers_from_this")
     return result
 
 
@@ -214,8 +213,7 @@ def prepare(messages, context):
                 {
                     **{k: page[k] for k in ("reference", "pointer", "offset", "next_offset")},
                     "content_omitted": True,
-                    "instruction": "Previously retrieved page omitted from this request's context. "
-                    "Read the SAME reference, pointer and offset again only if needed; do not rerun the source tool.",
+                    "instruction": _guidance_text("previously_retrieved_page_omitted_from_this"),
                 }
             )
     latest_exchange = max((i for i, m in enumerate(result) if m.get("tool_calls")), default=0)

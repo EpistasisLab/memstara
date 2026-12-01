@@ -18,6 +18,10 @@ import shutil
 import uuid
 from typing import Any
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+
 MAX_BYTES = 100 * 1024 * 1024
 MISSING = {"", "?", "na", "nan", "null", "none", "n/a"}
 FIELDS = {
@@ -51,7 +55,7 @@ def registry_root():
 
 def config(value):
     if not isinstance(value, dict) or set(value) - FIELDS:
-        raise ValueError("Use only the documented research input fields")
+        raise ValueError(_guidance_text("use_only_the_documented_research_input"))
     result = dict(value)
     result["knowledge_mode"] = result.get("knowledge_mode", "okf")
     result["data_mode"] = result.get("data_mode", "dataset")
@@ -87,11 +91,8 @@ def config(value):
         and not target["description"]
         and all(target[key] for key in ("column", "positive_label", "negative_label"))
     ):
-        target["description"] = (
-            f"Classify {target['column']}: positive label {target['positive_label']}, "
-            f"negative label {target['negative_label']}. "
-            "Generated from the selected column and label mapping; no further outcome definition supplied. "
-            "Do not infer measurement timing or a future prediction horizon when unspecified."
+        target["description"] = _guidance_text("default_objective").format(
+            column=target["column"], positive=target["positive_label"], negative=target["negative_label"]
         )
     excluded = result.get("excluded_columns", [])
     if not isinstance(excluded, list) or any(not isinstance(x, str) for x in excluded):
@@ -583,34 +584,28 @@ def instructions(profile):
     configuration = profile["configuration"]
     target = configuration["target"]
     data = (
-        "No dataset is attached. Produce a research proposal only; no training or measured metrics. "
+        (_guidance_text("no_dataset_is_attached_produce_a") + " ")
         if configuration.get("data_mode", "dataset") == "proposal"
-        else "The analysis copy encodes the specified positive label as 1 and negative label as 0. "
-        "Use only available predictor columns. The target is never a predictor. "
+        else (_guidance_text("the_analysis_copy_encodes_the_specified") + " ")
     )
     knowledge = (
-        "No OKF corpus is attached. Use model knowledge, identify it as unverified, and never invent citations. "
+        (_guidance_text("no_okf_corpus_is_attached_use") + " ")
         if configuration.get("knowledge_mode", "okf") == "llm_only"
-        else "Use only the selected corpus. Discover domains and supported filters with knowledge tools; "
-        "do not assume any prior study taxonomy. "
+        else (_guidance_text("use_only_the_selected_corpus_discover") + " ")
     )
     return (
-        "\n\nUSER RESEARCH CONTRACT (applies to every stage)\n"
+        ("\n\n" + _guidance_text("user_research_contract_applies_to_every") + "\n")
         + json.dumps(target, ensure_ascii=False)
         + "\n"
         + data
         + knowledge
         + (
-            "User approved training-only imputation: the ML pipeline fits means for continuous predictors "
-            "and modes for binary or declared categorical predictors inside each training split/CV fold, "
-            "then applies them to held-out data. Never fill values before splitting or remove rows. "
+            (_guidance_text("user_approved_training_only_imputation_the") + " ")
             if configuration.get("missing_policy") == "impute_train_v1"
-            else "Missing predictor values block execution without user consent. Do not fill values or remove rows. "
+            else (_guidance_text("missing_predictor_values_block_execution_without") + " ")
         )
-        + "Empty prediction_time or horizon means unspecified. Do not claim verified predictor timing, "
-        "temporal leakage protection or prospective risk prediction without supporting information. "
-        + "Do not substitute a prior study target or assume undocumented timing or label meanings. "
-        "Avoid predictors unavailable at the specified prediction time; report uncertainty explicitly.\n"
+        + (_guidance_text("empty_prediction_time_or_horizon_means") + " ")
+        + (_guidance_text("do_not_substitute_a_prior_study") + "\n")
     )
 
 

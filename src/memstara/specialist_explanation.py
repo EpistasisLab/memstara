@@ -11,6 +11,10 @@ from pathlib import Path
 from memstara import expert_knowledge
 from memstara.specialist_xai import digest
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("explanation_agent/instructions/report")
+
 VERSION = "scoped_explanation_v1"
 SKILLS = {"shared-addiction": "addiction", "shared-hiv": "hiv"}
 
@@ -293,14 +297,11 @@ async def prepare(snapshot, rows, loop, directory):
     }
     # No credentials, connection names, or raw dataset rows are put in the model message.
     visible = {k: payload[k] for k in ("run_tag", "loop", "expert", "results")}
-    message = "Input for the selected Explanation skill:\n" + json.dumps(visible, ensure_ascii=False, default=str)
+    message = (_guidance_text("specialist_explanation_input_for_the_selected_explanation_skill") + "\n") + json.dumps(
+        visible, ensure_ascii=False, default=str
+    )
     if no_okf:
-        message += (
-            "\nNO-OKF CONDITION: No external knowledge was retrieved or supplied. "
-            "Explain only the supplied analysis and Interpretation results. General model knowledge "
-            "must be identified as unverified. Do not invent citations or claim database evidence. "
-            "This condition overrides the skill's retrieval and source-citation requirements."
-        )
+        message += "\n" + _guidance_text("no_okf_condition_no_external_knowledge")
     payload["user_prompt"] = message
     receipt = write_record(directory, "input", payload)
     return {"payload": payload, "receipt": receipt, "prompt": message}

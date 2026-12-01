@@ -13,6 +13,10 @@ import tempfile
 import time
 from typing import Any
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("explanation_agent/instructions/report")
+
 
 POLICY = "every_completed_hypothesis_development_refit_v2"
 
@@ -270,9 +274,7 @@ def evaluate_candidate(candidate: dict[str, Any], config: dict, run_dir: Path) -
         "final_fit_seed": parameters.get("random_state"),
         "metrics": metrics,
         "duration_seconds": time.perf_counter() - began,
-        "interpretation": "This is the one-time reserve estimate for this hypothesis task. "
-        "The same reserve is scored separately for each completed hypothesis task; "
-        "do not use reserve outcomes to tune settings or choose hypotheses.",
+        "interpretation": _guidance_text("this_is_the_one_time_reserve"),
     }
 
 
@@ -406,7 +408,7 @@ def run(run_dir: Path, config: dict, tasks: list[dict]) -> dict:
             "status": "not_applicable",
             "policy": "two_way_stratified_v1",
             "results": [],
-            "reason": "Use each task train/test evaluation. No reserve scoring or final refit.",
+            "reason": _guidance_text("use_each_task_train_test_evaluation"),
         }
     from memstara.pipeline.checkpoint import atomic_json
 

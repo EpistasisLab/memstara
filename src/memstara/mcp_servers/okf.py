@@ -22,6 +22,10 @@ import yaml  # the frontmatter is YAML
 from memstara.mcp_servers.frontmatter import matches, merge_locked, parse_field_filter, values_for
 from memstara.knowledge_provenance import document_provenance
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("shared/mcp_tools")
+
 #: The name of the tag PyYAML attaches when it decides "this is a date". Below,
 #: only the rules that attach this tag are picked out and removed.
 _TIMESTAMP_TAG = "tag:yaml.org,2002:timestamp"
@@ -427,19 +431,8 @@ def _split(raw: str) -> list[str]:
 # --------------------------------------------------------------------------- #
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("okf_list_domains"))
 def okf_list_domains() -> str:
-    """List the bundle's domains and how many documents each holds.
-
-    Call this first. It is the cheapest possible picture of what the knowledge source
-    covers, before a single search is spent finding out.
-
-    Returns:
-        JSON with domains (slug, title, documents), total, and — if any file was passed
-        over — skipped, naming each one and why. A non-empty skipped list means the
-        bundle holds files this surface did not read; report it rather than assuming the
-        total is the whole bundle.
-    """
     try:
         root = _bundle_root()  # the bundle location the env var points at
         docs, skipped = _load(root)
@@ -474,9 +467,7 @@ def okf_list_domains() -> str:
         "domains": domains,
         "total": len(docs),
         "filter_options": _filter_options(docs),
-        "filter_guidance": (
-            "Use only listed filters. Put topics such as HIV in queries; omit filters for no additional restriction."
-        ),
+        "filter_guidance": (_guidance_text("use_only_listed_filters_put_topics")),
     }
     if skipped:
         out["skipped"] = skipped  # included only when something was passed over
@@ -516,7 +507,7 @@ def _locked_filter() -> dict[str, str]:
     try:
         return parse_field_filter(raw)
     except ValueError as e:
-        raise OKFError(f"{_LOCK_VAR}={raw!r} is not a filter: {e}") from e
+        raise OKFError(_guidance_text("lock_var_raw_r_is_not_a").format(_LOCK_VAR=_LOCK_VAR, raw=raw, e=e)) from e
 
 
 def _render(wanted: dict[str, str]) -> str:
@@ -533,7 +524,7 @@ def _filter_options(docs: list[_Doc]) -> dict[str, list[str]]:
     }
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("okf_search"))
 def okf_search(
     queries: str,
     k: int = _DEFAULT_K,
@@ -542,48 +533,12 @@ def okf_search(
     fields: str = "",
     filters: dict[str, str] | None = None,
 ) -> str:
-    """Search the bundle by what its authors said each document is about.
-
-    Titles, tags, descriptions and journals are searched. **Bodies are not.** A hit
-    therefore means the bundle says this document is about your query — not that the
-    word appears somewhere inside it. Search by idea, not by column name — a column
-    name lives in the body or in the data, never in the title of a paper.
-
-    The score is the sum of (the field's weight) x (the worth of the word that
-    matched). It carries no absolute meaning and is used **only to order the results
-    within one search.**
-
-    Args:
-        queries: comma-separated; each is searched separately and results are merged.
-            e.g. "adherence to therapy, viral load monitoring"
-        k: results per query. Default 8, raised to at most 20.
-        domain: restrict to one domain slug; "" = all. See okf_list_domains.
-        tags: comma-separated; keep only documents carrying ANY of these tags.
-        filters: Structured branch choices from okf_list_domains.filter_options.
-            Omit for no additional restriction. Never infer a category from a topic.
-        fields: Legacy front matter equalities, `key=value` separated by commas — e.g.
-            "terminus_kind=sud" or "mechanism_family=treatment-toxicity,terminus_kind=sud".
-            **ALL of them must hold**, which is what names one branch of the bundle.
-            Use this and not `tags` to ask for a branch: this bundle's `terminus_kind`
-            field says `psychiatric` on 212 documents and only 81 of them carry the
-            matching tag, so the same question asked through `tags` quietly shows a
-            third of the answer. Which keys exist is a property of the bundle, not of
-            this tool; okf_list_domains and okf_read show what a document carries.
-            A run may be confined to one branch from outside, in which case this
-            argument may narrow further within it and an attempt to leave it is
-            answered with an error naming the branch.
-
-    Returns:
-        JSON with one entry per query: its hits as catalogue rows (id, title, domain,
-        tags, journal, published, strength, n, pmid) with a score, ordered best first.
-        Open the promising ones with okf_read.
-    """
     return _search_documents(queries, k, domain, tags, fields, filters)
 
 
 def _search_documents(queries, k, domain="", tags="", fields="", filters=None, *, collection=None, offset=0):
     if type(offset) is not int or offset < 0:
-        return json.dumps({"error": "offset must be a nonnegative integer"})
+        return json.dumps({"error": _guidance_text("offset_must_be_a_nonnegative_integer")})
     try:
         root = _bundle_root()
         docs, _ = _load(root)
@@ -601,7 +556,7 @@ def _search_documents(queries, k, domain="", tags="", fields="", filters=None, *
 
     wanted = queries if isinstance(queries, list) else _split(queries)
     if not wanted:
-        return json.dumps({"error": "queries must not be empty"})
+        return json.dumps({"error": _guidance_text("queries_must_not_be_empty")})
 
     if collection and not accessible:
         return json.dumps({"results": [{"query": q, "matched": 0, "hits": [], "next_offset": None} for q in wanted], "searched": 0})
@@ -620,7 +575,12 @@ def _search_documents(queries, k, domain="", tags="", fields="", filters=None, *
         pool = [d for d in pool if d.domain == domain]
         if not pool:
             # When the domain name was mistyped, hand back the list of real names too.
-            return json.dumps({"error": f"no domain {domain!r}", "domains": sorted({d.domain for d in accessible})})
+            return json.dumps(
+                {
+                    "error": _guidance_text("no_domain").format(domain=domain),
+                    "domains": sorted({d.domain for d in accessible}),
+                }
+            )
     keep_tags = {t.lower() for t in _split(tags)}
     if keep_tags:
         # Kept when the intersection is not empty = ANY one tag in common passes (not AND).
@@ -631,9 +591,9 @@ def _search_documents(queries, k, domain="", tags="", fields="", filters=None, *
         asked = parse_field_filter(fields)
         for key, value in (filters or {}).items():
             if not isinstance(value, str) or not value.strip():
-                raise ValueError(f"filter {key!r} requires a non-empty string")
+                raise ValueError(_guidance_text("filter_key_r_requires_a_non_empty").format(key=key))
             if key in asked and asked[key].casefold() != value.casefold():
-                raise ValueError(f"conflicting legacy and structured filter for {key!r}")
+                raise ValueError(_guidance_text("conflicting_legacy_and_structured_filter_for_key").format(key=key))
             asked[key] = value
         wanted_fields = merge_locked(locked, asked)
         invalid = {
@@ -644,17 +604,14 @@ def _search_documents(queries, k, domain="", tags="", fields="", filters=None, *
         if invalid:
             return json.dumps(
                 {
-                    "error": "Unknown filter value; search was not executed.",
+                    "error": _guidance_text("unknown_filter_value_search_was_not"),
                     "code": "invalid_filter",
                     "requested_filters": asked,
                     "invalid_filters": invalid,
                     "values": {key: values_for((doc.fields for doc in accessible), key) for key in asked},
                     "filter_options": _filter_options(accessible),
                     "searched": 0,
-                    "guidance": (
-                        "Choose an available value or explicitly omit the filter. "
-                        "Put topics such as HIV in queries. No filter was changed automatically."
-                    ),
+                    "guidance": (_guidance_text("choose_an_available_value_or_explicitly")),
                 }
             )
     except (OKFError, ValueError) as e:
@@ -678,7 +635,7 @@ def _search_documents(queries, k, domain="", tags="", fields="", filters=None, *
             # reported as absent only when the bundle never uses it.
             return json.dumps(
                 {
-                    "error": f"no document matches {_render(wanted_fields)!r}",
+                    "error": _guidance_text("no_document_matches").format(filters=_render(wanted_fields)),
                     "values": {key: values_for((d.fields for d in accessible), key) for key in wanted_fields},
                 }
             )
@@ -770,7 +727,7 @@ def _read_documents(refs: str, section: str = "", max_chars: int = 0) -> str:
     by_ref = _index(docs)  # the phone book of names
     wanted = _split(refs)
     if not wanted:
-        return json.dumps({"error": "refs must not be empty"})
+        return json.dumps({"error": _guidance_text("refs_must_not_be_empty")})
 
     out: list[dict[str, Any]] = []
     for ref in wanted:
@@ -778,14 +735,14 @@ def _read_documents(refs: str, section: str = "", max_chars: int = 0) -> str:
         # gets its reason written in place.
         found = by_ref.get(ref.strip().lower(), [])
         if not found:
-            out.append({"ref": ref, "error": "no document answers to that reference"})
+            out.append({"ref": ref, "error": _guidance_text("no_document_answers_to_that_reference")})
             continue
         accessible = [doc for doc in found if matches(doc.fields, locked)] if locked else found
         if not accessible:
             # Keep an explicit scope error without listing inaccessible candidates.
             denied: dict[str, Any] = {
                 "ref": ref,
-                "error": f"outside {_render(locked)}, which this run is confined to",
+                "error": _guidance_text("outside_which_this_run_is_confined").format(locked_filters=_render(locked)),
             }
             if len(found) == 1:
                 denied["id"] = found[0].address
@@ -813,7 +770,7 @@ def _read_documents(refs: str, section: str = "", max_chars: int = 0) -> str:
                     {
                         "ref": ref,
                         "id": doc.address,
-                        "error": f"no section {section!r}",
+                        "error": _guidance_text("no_section").format(section=section),
                         "sections": headings,
                     }
                 )
@@ -849,19 +806,8 @@ def _read_documents(refs: str, section: str = "", max_chars: int = 0) -> str:
     return json.dumps({"documents": out}, default=str)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("okf_read"))
 def okf_read(refs: str, section: str = "", max_chars: int = 0) -> str:
-    """Read OKF documents and persist failed references in this run's source audit.
-
-    refs: comma-separated document IDs or paths returned by search.
-    section: exact heading, empty for full text, or "auto" for KG Instances /
-        literature Bottom line (full text if neither exists). The response lists
-        actual headings; copy them exactly for subsequent evidence reads.
-    max_chars: 0 means no truncation. Truncation is explicitly marked.
-    The read journal records reference/status metadata. New evidence-review runs
-    also keep bounded returned excerpts in a private index for quote checks.
-    Relation labels describe graph edges, not clinical predictors.
-    """
     result = _read_documents(refs, section, max_chars)
     config = os.environ.get("MEMSTARA_RUN_CONFIG", "")
     if not config:
@@ -897,7 +843,7 @@ def okf_read(refs: str, section: str = "", max_chars: int = 0) -> str:
         fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         try:
             if os.write(fd, event) != len(event):
-                raise OSError("incomplete audit write")
+                raise OSError(_guidance_text("incomplete_audit_write"))
         finally:
             os.close(fd)
     except OSError:
@@ -959,10 +905,16 @@ def _draw_units(docs, collection, seen, count, rng, *, uniform=False):
     return selected, sum(totals.values())
 
 
-@mcp.tool()
-def okf_read_random(origin_wave: int, collection: str, pipeline: int, replicate: int,
-                    draw_number: int, seen: list[str], count: int | None = None) -> str:
-    """Draw a replayable batch of distinct source units, with no query or relevance ranking."""
+@mcp.tool(description=_guidance_text("okf_read_random"))
+def okf_read_random(
+    origin_wave: int,
+    collection: str,
+    pipeline: int,
+    replicate: int,
+    draw_number: int,
+    seen: list[str],
+    count: int | None = None,
+) -> str:
     from memstara.pipeline import source_discovery
     from memstara.pipeline.evidence_review import record_reads
     from memstara.pipeline.no_knowledge import scope
@@ -970,20 +922,20 @@ def okf_read_random(origin_wave: int, collection: str, pipeline: int, replicate:
 
     config = os.environ.get("MEMSTARA_RUN_CONFIG")
     if not config or collection not in (*source_discovery.SEARCH, "all"):
-        return json.dumps({"error": "Missing execution or invalid collection"})
+        return json.dumps({"error": _guidance_text("missing_execution_or_invalid_collection")})
     if draw_number < 0 or origin_wave < 0 or min(pipeline, replicate) < 1:
-        return json.dumps({"error": "Invalid random read position"})
+        return json.dumps({"error": _guidance_text("invalid_random_read_position")})
     plan = scope(json.loads(pathlib.Path(config).read_text()), origin_wave)
     version = plan.get("hypothesis_policy", {}).get("random_read")
     pooled = version in source_discovery.SHARED
     if not enabled(plan) or version not in (source_discovery.RANDOM_READ, *source_discovery.SHARED):
-        return json.dumps({"error": "Random reading is unavailable for this condition"})
+        return json.dumps({"error": _guidance_text("random_reading_is_unavailable_for_this")})
     if pooled != (collection == "all"):
-        return json.dumps({"error": "Collection differs from the frozen sampling policy"})
+        return json.dumps({"error": _guidance_text("collection_differs_from_the_frozen_sampling")})
     if pooled and count not in (None, 1):
-        return json.dumps({"error": "The sampling policy fixes the draw size"})
+        return json.dumps({"error": _guidance_text("the_sampling_policy_fixes_the_draw")})
     if not pooled and count is not None and (draw_number == 0 or not 1 <= count <= 5):
-        return json.dumps({"error": "Specify count (1 to 5) only on a subsequent draw"})
+        return json.dumps({"error": _guidance_text("specify_count_1_to_5_only")})
     seed = json.dumps([version, plan["run_tag"], pipeline, replicate, origin_wave, collection, draw_number])
     rng = random.Random(seed)
     size = 1 if pooled else (count if count is not None else rng.randint(2, 5))
@@ -1029,9 +981,8 @@ def okf_read_random(origin_wave: int, collection: str, pipeline: int, replicate:
     return json.dumps({**payload, "packet_id": packet}, ensure_ascii=False)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("okf_source_overview"))
 def okf_source_overview(focus: str) -> str:
-    """Provide a bounded, source-balanced reading before the first model search."""
     from memstara.path_inventory import visible_paths
 
     try:
@@ -1076,7 +1027,7 @@ def okf_source_overview(focus: str) -> str:
 
 def _topics(values):
     if not isinstance(values, list) or not values or any(not isinstance(v, str) or not v.strip() for v in values):
-        raise ValueError("Provide a nonempty list of nonempty search topics")
+        raise ValueError(_guidance_text("provide_a_nonempty_list_of_nonempty"))
     return [v.strip() for v in values]
 
 
@@ -1103,17 +1054,15 @@ def _graph_row_results(query, offset):
             "hits": [{"source_id": source, **path} for _, source, path in ranked[offset:end]]}
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("okf_search_literature"))
 def okf_search_literature(queries: str | list[str], offset: int = 0) -> str:
-    """Find published-study evidence documents in the permitted OKF corpus."""
     if isinstance(queries, list):
         queries = _topics(queries)
     return _search_documents(queries, _DEFAULT_K, collection="literature", offset=offset)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("okf_search_addiction_kb"))
 def okf_search_addiction_kb(queries: str | list[str], offset: int = 0) -> str:
-    """Find AddictionKB documents outside its link-prediction collection."""
     if isinstance(queries, list):
         topics = _topics(queries)
         result = json.loads(_search_documents(topics, _DEFAULT_K, collection="addiction_kb", offset=offset))
@@ -1123,9 +1072,8 @@ def okf_search_addiction_kb(queries: str | list[str], offset: int = 0) -> str:
     return _search_documents(queries, _DEFAULT_K, collection="addiction_kb", offset=offset)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("okf_search_link_predictions"))
 def okf_search_link_predictions(query: str | list[str], offset: int = 0, document_offset: int = 0) -> str:
-    """Find predicted endpoint rows and topic-matched documents in the predictions collection."""
     if isinstance(query, list):
         rows, documents = [], []
         for topic in _topics(query):
@@ -1145,9 +1093,8 @@ def okf_search_link_predictions(query: str | list[str], offset: int = 0, documen
     return json.dumps(rows, ensure_ascii=False)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("okf_search_prediction_edges"))
 def okf_search_prediction_edges(query: str, offset: int = 0) -> str:
-    """Find a literal topic phrase in either endpoint of a Predicted Edges row."""
     return _prediction_edge_results(query, offset, addiction_only=False)
 
 
@@ -1155,9 +1102,9 @@ def _prediction_edge_results(query, offset, *, addiction_only):
     from memstara.path_inventory import visible_paths
 
     if not isinstance(query, str) or not query.strip():
-        return json.dumps({"error": "Supply a nonempty endpoint phrase"})
+        return json.dumps({"error": _guidance_text("supply_a_nonempty_endpoint_phrase")})
     if type(offset) is not int or offset < 0:
-        return json.dumps({"error": "offset must be a nonnegative integer"})
+        return json.dumps({"error": _guidance_text("offset_must_be_a_nonnegative_integer")})
     try:
         docs, _ = _load(_bundle_root())
         locked = _locked_filter()
@@ -1201,34 +1148,25 @@ def _prediction_edge_results(query, offset, *, addiction_only):
                        "next_offset": end if end < len(hits) else None}, ensure_ascii=False)
 
 
-@mcp.tool()
-def okf_browse(origin_wave: int, domain: str = "", offset: int = 0, text_offset: int = 0, source_id: str = "", collection: str = "") -> str:
-    """Read a page in catalog order or open a permitted document by its full source_id.
-
-    domain: exact slug from okf_list_domains, or empty for all permitted domains.
-    offset: document page offset (next_offset is returned); two documents per page.
-    text_offset: character offset within each document for reading later source text.
-    origin_wave: controller-supplied zero-based Pipeline/Replicate position.
-    Cite returned packet_id and exact source text in concept_origins at submission.
-    """
+@mcp.tool(description=_guidance_text("okf_browse"))
+def okf_browse(
+    origin_wave: int, domain: str = "", offset: int = 0, text_offset: int = 0, source_id: str = "", collection: str = ""
+) -> str:
     return _browse(origin_wave, domain, offset, text_offset, source_id, collection)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("okf_read_literature_passage"))
 def okf_read_literature_passage(origin_wave: int, source_id: str, text_offset: int = 0) -> str:
-    """Read a bounded passage of a literature review at a search hit."""
     return _browse(origin_wave, "", 0, text_offset, source_id, "literature", typed=True)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("okf_read_graph_path"))
 def okf_read_graph_path(origin_wave: int, source_id: str, path_id: str = "", text_offset: int = 0) -> str:
-    """Read one identified existing-graph path, or a narrative passage when no row is specified."""
     return _browse(origin_wave, "", 0, text_offset, source_id, "existing_graph", typed=True, path_id=path_id)
 
 
-@mcp.tool()
+@mcp.tool(description=_guidance_text("okf_read_predicted_edge"))
 def okf_read_predicted_edge(origin_wave: int, source_id: str, path_id: str = "", text_offset: int = 0) -> str:
-    """Read one identified predicted edge, or prediction-document prose when no row is specified."""
     return _browse(origin_wave, "", 0, text_offset, source_id, "predicted_edges", typed=True, path_id=path_id)
 
 
@@ -1238,39 +1176,39 @@ def _browse(origin_wave, domain, offset, text_offset, source_id, collection, *, 
 
     config = os.environ.get('MEMSTARA_RUN_CONFIG', '')
     if not config:
-        return json.dumps({'error': 'Source-first browsing requires an execution configuration'})
+        return json.dumps({"error": _guidance_text("source_first_browsing_requires_an_execution")})
     if any(type(n) is not int or n < 0 for n in (origin_wave, offset, text_offset)):
-        return json.dumps({'error': 'origin_wave, offset and text_offset must be nonnegative integers'})
+        return json.dumps({"error": _guidance_text("origin_wave_offset_and_text_offset")})
     try:
         plan = json.loads(pathlib.Path(config).read_text())
         from memstara.pipeline.no_knowledge import scope
         from memstara.pipeline.okf_concept_origin import enabled, save_packet
         if not enabled(scope(plan, origin_wave)):
-            return json.dumps({'error': 'Source-first OKF browsing is not enabled for this condition'})
+            return json.dumps({"error": _guidance_text("source_first_okf_browsing_is_not")})
         docs, skipped = _load(_bundle_root())
         docs = [doc for doc in docs if matches(doc.fields, _locked_filter())]
         if collection:
             from memstara.pipeline.source_discovery import SEARCH, classify
 
             if collection not in (*SEARCH, "all"):
-                return json.dumps({"error": "Unknown discovery collection"})
+                return json.dumps({"error": _guidance_text("unknown_discovery_collection")})
             skipped = []  # Unparsed files cannot be assigned to a discovery session.
             docs = [d for d in docs if classify(d.address, _text(d.fields.get("type"))) in
                     (SEARCH if collection == "all" else (collection,))]
         if typed and (not source_id or plan.get("hypothesis_policy", {}).get("source_followup") != TYPED_READ):
-            return json.dumps({"error": "Source-specific reading requires a source ID and the typed reading policy"})
+            return json.dumps({"error": _guidance_text("source_specific_reading_requires_a_source")})
         domains = sorted({doc.domain for doc in docs})
         if domain and domain not in domains:
-            return json.dumps({'error': 'Use an existing domain slug', 'domains': domains})
+            return json.dumps({"error": _guidance_text("use_an_existing_domain_slug"), "domains": domains})
         docs = sorted((doc for doc in docs if not domain or doc.domain == domain), key=lambda doc: doc.address)
         if source_id:
             if not plan.get("hypothesis_policy", {}).get("okf_topic_search"):
-                return json.dumps({"error": "Direct source lookup is unavailable for this execution"})
+                return json.dumps({"error": _guidance_text("direct_source_lookup_is_unavailable_for")})
             if offset:
-                return json.dumps({"error": "Use text_offset to continue reading one source_id"})
+                return json.dumps({"error": _guidance_text("use_text_offset_to_continue_reading")})
             docs = [doc for doc in docs if doc.address == source_id]
             if not docs:
-                return json.dumps({"error": "Source ID not found in the permitted documents"})
+                return json.dumps({"error": _guidance_text("source_id_not_found_in_the")})
         page = []
         for doc in docs[offset:offset + 2]:
             text = doc.body[text_offset:text_offset + 8000]
@@ -1285,7 +1223,7 @@ def _browse(origin_wave, domain, offset, text_offset, source_id, collection, *, 
                     selected = [p for p in visible_paths(doc.body, doc.fields, 0, len(doc.body), include_offset=True)
                                 if p["path_id"] == path_id]
                     if not selected or (collection == "predicted_edges" and selected[0]["status"] != "predicted"):
-                        return json.dumps({"error": "Select a valid row ID returned for this source and collection"})
+                        return json.dumps({"error": _guidance_text("select_a_valid_row_id_returned")})
                     start = selected[0]["text_offset"]
                     text = doc.body[start:].splitlines()[0]
                     kind = "predicted_edge" if collection == "predicted_edges" else "graph_path"
@@ -1295,10 +1233,10 @@ def _browse(origin_wave, domain, offset, text_offset, source_id, collection, *, 
                     if collection != "literature":
                         # Graph text receipts contain prose only, never a table row relabeled as prose.
                         if doc.body[doc.body.rfind("\n", 0, start) + 1:start].lstrip().startswith("|"):
-                            return json.dumps({"error": "Use a path_id to read a table row"})
+                            return json.dumps({"error": _guidance_text("use_a_path_id_to_read")})
                         text = re.split(r"(?m)^\s*\|", text, maxsplit=1)[0]
                     if not text.strip():
-                        return json.dumps({"error": "No narrative passage here; select a row ID or another passage"})
+                        return json.dumps({"error": _guidance_text("no_narrative_passage_here_select_a")})
                     selected = []
                     kind = "literature_passage" if collection == "literature" else "document_text"
                 end = start + len(text)
@@ -1346,17 +1284,7 @@ def register_search_schema() -> None:
     mcp.add_tool(
         search,
         name="okf_search",
-        description=(
-            "Search knowledge document metadata using topic words in queries (comma-separated). "
-            "Use okf_list_domains first. Optional filters select ONLY the corpus categories "
-            "listed in this schema; omit filters for no additional restriction. The retired fields "
-            "argument accepts only an empty string; use filters instead. HIV can be a "
-            "query word without being a category. Never guess category values. All supplied "
-            "filters must match the same document; run confinement is always enforced. "
-            "k limits results per query (maximum 20); domain and tags optionally narrow further. "
-            "After a rejected request, correct it using the returned choices; do not repeat "
-            "the same invalid request. Existing agent step limits still apply."
-        ),
+        description=(_guidance_text("search_knowledge_document_metadata_using_topic")),
     )
 
 

@@ -53,6 +53,10 @@ from memstara.mcp_servers.debug_hook import quiet_child, wait_for_debugger
 
 from memstara.paths import DEFAULT_OUTPUT_DIR
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("data_agent/instructions/data")
+
 quiet_child()  # silences the three startup messages a child prints
 wait_for_debugger("memstara-data")
 
@@ -70,13 +74,10 @@ def _dataset_path() -> Path:
     if not raw:
         # Rather than a bare KeyError, say **which file to fix**. This error is
         # almost always caused by a missing entry in the allowlist.
-        raise RuntimeError(
-            "MEMSTARA_DATASET_PATH is not set. Check that you exported it, and that it "
-            "appears in mcp_allowed_env_vars in src/memstara/config.py."
-        )
+        raise RuntimeError(_guidance_text("memstara_dataset_path_is_not_set_check"))
     path = Path(raw)
     if not path.is_file():
-        raise RuntimeError(f"dataset file not found: {path}")
+        raise RuntimeError(_guidance_text("dataset_file_not_found_path").format(path=path))
     return path
 
 
@@ -156,7 +157,7 @@ def slice_columns(columns: list[str], y_column: str, tag: str) -> str:
 
     snapshot = active_plan()
     if snapshot and y_column != snapshot["y_column"]:
-        return json.dumps({"error": "Extraction target differs from the run's fixed target"})
+        return json.dumps({"error": _guidance_text("extraction_target_differs_from_the_run")})
     try:
         df = pd.read_csv(_dataset_path())
         out_dir = _output_dir()
@@ -174,10 +175,8 @@ def slice_columns(columns: list[str], y_column: str, tag: str) -> str:
     if isinstance(columns, str):
         return json.dumps(
             {
-                "error": "columns must be a list of column names, not a string",
-                "hint": 'Pass ["BMI", "LAB__HDL CHOLESTEROL, DIRECT"], not '
-                '"BMI, LAB__HDL CHOLESTEROL, DIRECT". Column names contain commas, '
-                "so a comma-separated string cannot be split back apart.",
+                "error": _guidance_text("columns_must_be_a_list_of"),
+                "hint": _guidance_text("pass_bmi_lab_hdl_cholesterol_direct"),
             }
         )
 
@@ -185,7 +184,7 @@ def slice_columns(columns: list[str], y_column: str, tag: str) -> str:
     # itself, commas included, is left exactly as given.
     wanted = [str(c).strip() for c in columns if str(c).strip()]
     if outcome_col and y_column != outcome_col:
-        return json.dumps({"error": "Target differs from the run's fixed target"})
+        return json.dumps({"error": _guidance_text("target_differs_from_the_run_s")})
     # If the outcome column is mixed into the feature list, drop it silently
     # (blocking leakage at the source).
     if outcome_col:
@@ -193,7 +192,7 @@ def slice_columns(columns: list[str], y_column: str, tag: str) -> str:
     baseline = (snapshot or {}).get("comparison_policy", {}).get("baseline_columns", [])
     wanted = list(dict.fromkeys([c for c in wanted if c != y_column] + baseline))
     if not wanted:
-        return json.dumps({"error": "columns is empty"})
+        return json.dumps({"error": _guidance_text("columns_is_empty")})
 
     if y_column not in df.columns:
         # Without the outcome column nothing can be done at all.
@@ -201,7 +200,9 @@ def slice_columns(columns: list[str], y_column: str, tag: str) -> str:
         # the agent learns that name it could use it as a feature on the next call,
         # which would be leakage.
         safe_cols = [c for c in df.columns if c != outcome_col] if outcome_col else list(df.columns)
-        return json.dumps({"error": f"y_column '{y_column}' is not in the dataset", "columns": safe_cols})
+        return json.dumps(
+            {"error": _guidance_text("y_column_is_not_in_the").format(y_column=y_column), "columns": safe_cols}
+        )
 
     # Feeding the outcome back in as a feature is leakage. Drop it if requested.
     # It amounts to reading the answer off the answer, so the AUC comes out close
@@ -212,9 +213,9 @@ def slice_columns(columns: list[str], y_column: str, tag: str) -> str:
     if not present:
         return json.dumps(
             {
-                "error": "none of the requested columns exist in the dataset",
+                "error": _guidance_text("none_of_the_requested_columns_exist"),
                 "columns_missing": missing,
-                "hint": "Call describe_dataset to see the real column names.",
+                "hint": _guidance_text("call_describe_dataset_to_see_the"),
             }
         )
 
@@ -264,17 +265,15 @@ def slice_columns(columns: list[str], y_column: str, tag: str) -> str:
     )
 
 
-@mcp.tool(name="describe_dataset")
+@mcp.tool(name="describe_dataset", description=_guidance_text("describe_dataset_async"))
 async def describe_dataset_async() -> str:
-    """Describe the configured clean dataset without exposing the target as a feature."""
     import asyncio
 
     return await asyncio.to_thread(describe_dataset)
 
 
-@mcp.tool(name="slice_columns")
+@mcp.tool(name="slice_columns", description=_guidance_text("slice_columns_async"))
 async def slice_columns_async(columns: list[str], y_column: str, tag: str) -> str:
-    """Extract only the requested feature columns and fixed target; no data cleaning."""
     import asyncio
 
     return await asyncio.to_thread(slice_columns, columns, y_column, tag)

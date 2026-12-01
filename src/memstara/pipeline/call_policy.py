@@ -10,6 +10,10 @@ from typing import Any
 
 from memstara.pipeline.concept_evidence_review import is_review_stage
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("shared/_claim_preamble")
+
 
 @dataclass(frozen=True)
 class PreparedCall:
@@ -53,7 +57,7 @@ def prepare_call(stage, prompt, tools, plan, loop):
         configuration = ((plan or {}).get("research_profile") or {}).get("configuration")
         if configuration:
             layers.append("research_input_metadata")
-            prompt += "\n\nResearch input metadata:\n" + json.dumps(
+            prompt += ("\n\n" + _guidance_text("research_input_metadata") + "\n") + json.dumps(
                 {
                     key: configuration[key]
                     for key in ("target", "data_mode", "knowledge_mode", "missing_policy", "predictor_types")

@@ -19,6 +19,12 @@ from memstara.pipeline.concept_evidence_review import is_review_stage
 from memstara.pipeline.motoro_transport import SingleAttemptLLMService
 from memstara.pipeline.runtime import provider_policy, runtime_timeouts, TRANSPORT_RETRY_DELAYS
 
+from memstara.guidance_text import guidance_document
+
+_blind_exploration_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+_interpreter_text = guidance_document("interpreter_agent/instructions/interpreter")
+_guidance_text = guidance_document("shared/_claim_preamble")
+
 _options: ContextVar[dict[str, Any] | None] = ContextVar("memstara_request_options", default=None)
 _installed = False
 
@@ -71,8 +77,9 @@ def question_submission_instructions(tools):
     from memstara.evaluation import active_plan
     from memstara.pipeline.question_isolation import enabled as blind_enabled
     proposal_fields = (
-        "rationale, source_ids and okf_tags" if blind_enabled(active_plan())
-        else "rationale, proposed_mapping, source_ids and okf_tags"
+        _blind_exploration_text("rationale_source_ids_and_okf_tags")
+        if blind_enabled(active_plan())
+        else _blind_exploration_text("rationale_proposed_mapping_source_ids_and")
     )
     for tool in tools:
         function = tool.get("function", {})
@@ -82,19 +89,7 @@ def question_submission_instructions(tools):
         schema = function.get("parameters", {})
         if "questions" not in schema.get("required", []):
             continue
-        return (
-            f"Submission format for {name}: the outer tool arguments MUST contain the key "
-            "questions, whose value is an array of proposal objects. Put predictor_concepts, "
-            f"{proposal_fields} INSIDE each proposal in "
-            "questions, never beside questions in the outer arguments. Only origin_run, "
-            "origin_wave and writer belong beside questions when needed by the declared schema. "
-            "Submit the requested number of concrete proposals; never substitute an empty list "
-            "or invented evidence to satisfy the schema. Keep each rationale concise, preserve "
-            "required evidence and limitations, and finish the complete tool arguments before "
-            "adding optional commentary. Do not repeat an already accepted submission."
-            " Call the submission tool in a separate turn from final_answer. "
-            "Wait for its actual result before claiming that the question was saved."
-        )
+        return _blind_exploration_text("submission_format_for_the_outer_tool").format(name=name, proposal_fields=proposal_fields)
     return ""
 
 
@@ -128,11 +123,16 @@ def defer_question_termination(result, tools, context):
     identity = {"run_id": context[1], "loop": loop, "stage": context[2]}
     if isinstance(loop, int) and loop > 0:
         identity["wave"] = loop - 1
-    record(context[0], identity,
-           "question_final_answer_deferred", decision="execute_requested_tools_before_completion",
-           retained_call_ids=[c.id for c in retained], deferred_call_ids=[c.id for c in deferred],
-           tools=[c.name for c in retained],
-           notice="Dispatch decision only; question persistence requires a tool receipt and bank read-back")
+    record(
+        context[0],
+        identity,
+        "question_final_answer_deferred",
+        decision="execute_requested_tools_before_completion",
+        retained_call_ids=[c.id for c in retained],
+        deferred_call_ids=[c.id for c in deferred],
+        tools=[c.name for c in retained],
+        notice=_blind_exploration_text("dispatch_decision_only_question_persistence_requires"),
+    )
     adjusted = copy.copy(result)
     adjusted.tool_calls = retained
     return adjusted
@@ -283,8 +283,7 @@ async def with_current_assignment(messages, worker, run_tag):
         await conn.close()
     if task_id is None:
         return messages
-    note = (f"Current board assignment: worker {worker} owns task_id={task_id}. "
-            "Continue this task and use this ID when submitting its result.")
+    note = _guidance_text("current_board_assignment_worker_owns_task").format(worker=worker, task_id=task_id)
     if not messages or messages[0]["role"] != "system":
         return [{"role": "system", "content": note}, *messages]
     first = messages[0]["content"]
@@ -569,12 +568,16 @@ class PipelineLLMService(SingleAttemptLLMService):
         required_submission = self._interpretation_submission(call_context.get(), history, tools)
         if required_submission:
             tools = [required_submission]
-            history.append({"role": "user", "content": (
-                f"Evidence collection has ended for task_id={self._interpretation_task_id}, "
-                f"worker={call_context.get()[2]}. Submit the interpretation now using the measured "
-                "evidence already retrieved. Follow the selected skill and state any evidence limitations. "
-                "If a genuine technical failure prevents interpretation, report it through submit_result."
-            )})
+            history.append(
+                {
+                    "role": "user",
+                    "content": (
+                        _interpreter_text("evidence_collection_has_ended_for_task").format(
+                            _interpretation_task_id=self._interpretation_task_id, value_2=call_context.get()[2]
+                        )
+                    ),
+                }
+            )
         pending_repairs = set()
         current_config = config
         for attempt in range(6):
@@ -627,12 +630,8 @@ class PipelineLLMService(SingleAttemptLLMService):
                     {
                         "role": "user",
                         "content": (
-                            "Your previous response was incomplete and was not executed. "
-                            "Use the existing tool results above; do not repeat successful actions. "
-                            "Keep the response concise and complete the pending task through its required tool. "
-                            "If an interpretation task is already claimed, call submit_result with the "
-                            "required interpretation and task_id; do not claim it again. "
-                            "Do not return an empty answer or invent missing evidence. " + submission_instructions
+                            (_guidance_text("your_previous_response_was_incomplete_and") + " ")
+                            + submission_instructions
                         ),
                     }
                 )
@@ -641,7 +640,7 @@ class PipelineLLMService(SingleAttemptLLMService):
             if required_submission and not reason:
                 calls = getattr(result, "tool_calls", [])
                 if len(calls) != 1 or calls[0].name != required_submission["function"]["name"]:
-                    reason = "tool_args_schema_invalid: this turn requires exactly one submit_result call"
+                    reason = _guidance_text("tool_args_schema_invalid_this_turn")
             if not reason:
                 record_repair_recovery(context, pending_repairs, attempt + 1)
                 return defer_question_termination(result, tools, context)
@@ -681,15 +680,14 @@ class PipelineLLMService(SingleAttemptLLMService):
                 raise ValueError(message)
             history.extend(
                 [
-                    {"role": "assistant", "content": "My proposed tool arguments were rejected before execution."},
+                    {"role": "assistant", "content": _guidance_text("my_proposed_tool_arguments_were_rejected")},
                     {
                         "role": "user",
                         "content": (
-                            f"Tool argument validation failed: {reason[:2000]}. "
-                            "Re-issue the intended tool calls using the declared schema. "
-                            "Object parameters (including filters) must be JSON objects, not "
-                            "JSON-encoded strings. Use only allowed keys and values. Do not repeat "
-                            "earlier successful actions; none of the rejected calls were executed. "
+                            (
+                                _guidance_text("tool_argument_validation_failed_re_issue").format(value_1=reason[:2000])
+                                + " "
+                            )
                             + submission_instructions
                         ),
                     },

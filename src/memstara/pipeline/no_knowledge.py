@@ -1,5 +1,9 @@
 """Per-condition isolation for the HIV model-knowledge control."""
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration_no_knowledge")
+
 VERSION = "isolated_no_knowledge_v1"
 SKILL = "hiv-no-knowledge"
 
@@ -66,16 +70,8 @@ def tools_for_condition(tools, plan=None):
             continue
         item = dict(tool)
         if name == "propose_questions":
-            item["description"] = (
-                "Save a model-knowledge question for this run and wave. Use predictor_concepts, "
-                "rationale and proposed_mapping with exact CSV columns. Set source_ids=[] and okf_tags=[], "
-                'and source_id="" in every mapping. No retrieved evidence or prior-outcome lineage is permitted.'
-            )
+            item["description"] = _guidance_text("save_a_model_knowledge_question_for")
         elif name == "create_task":
-            item["description"] = (
-                "Save the assigned, controller-claimed question as a task. Preserve its exact "
-                "question_id, trial, perspective and hypothesis. Supply validated CSV columns and feature_mapping. "
-                'Use okf_concept_ids=[], path_uses=[], and source_id="". Never claim retrieved evidence.'
-            )
+            item["description"] = _guidance_text("save_the_assigned_controller_claimed_question")
         result.append(item)
     return result

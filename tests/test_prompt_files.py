@@ -15,6 +15,9 @@ is worth more than an import that cannot run.
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import pytest
 
 from memstara.paths import AGENT_GUIDANCE_DIR
@@ -67,6 +70,21 @@ def test_retired_hybrid_skill_cannot_fall_back_to_the_generic_hypothesis_prompt(
         load_prompt("board/hypothesis", "hiv-model-knowledge-with-graph-augmentation")
 
 
+def runtime_documents():
+    root = Path(__file__).resolve().parents[1]
+    runtime = set()
+    for directory in ("src/memstara", "scripts"):
+        for path in (root / directory).rglob("*.py"):
+            source = path.read_text()
+            if "guidance_document(" in source:
+                runtime.update(
+                    n.args[0].value
+                    for n in ast.walk(ast.parse(source))
+                    if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "guidance_document"
+                )
+    return runtime
+
+
 def test_no_file_is_unaccounted_for():
     """A prompt nothing loads is a prompt nobody knows is dead.
 
@@ -74,7 +92,8 @@ def test_no_file_is_unaccounted_for():
     keeps working, and the stale file goes on being edited by whoever finds it first.
     """
     on_disk = {p.relative_to(AGENT_GUIDANCE_DIR).with_suffix("").as_posix() for p in prompt_files()}
-    assert on_disk - set(NOT_A_PROMPT) == {prompt_file(name).with_suffix("").as_posix() for name in AGENTS + FRAGMENTS}
+    expected = {prompt_file(name).with_suffix("").as_posix() for name in AGENTS + FRAGMENTS}
+    assert on_disk - set(NOT_A_PROMPT) == expected | (runtime_documents() - {"README"})
 
 
 @pytest.mark.parametrize("name", AGENTS)
@@ -199,6 +218,10 @@ def test_optional_local_rules_do_not_change_prompt_inventory(tmp_path, monkeypat
         path = tmp_path / prompt_file(name)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("test prompt", encoding="utf-8")
+    for document in runtime_documents():
+        path = tmp_path / (document + ".md")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
     if local_rules:
         (tmp_path / "CLAUDE.md").write_text("local instructions", encoding="utf-8")
     test_no_file_is_unaccounted_for()

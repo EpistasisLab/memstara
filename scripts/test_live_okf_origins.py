@@ -9,6 +9,10 @@ from pathlib import Path
 
 import asyncpg
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("README")
+
 SKILL = "addiction-psychiatric-substance-use-v2-AI"
 PAPER = "hiv-suppression/mental-health-substance-use/36541638_Lang"
 PRED = "addiction-kb/predictions/edges/diseaseassociateswithdisease-p9"
@@ -80,9 +84,9 @@ async def main():
     # The source set varies; no concept, path or predictor is prescribed.
     if sources:
         definition = plan["prompts"]["board/blind_exploration:" + SKILL]
-        definition["system_prompt"] += ("\nThis test input contains only the OKF source IDs listed below. "
-            "Browse the supplied sources before proposing. Decide for yourself which concepts and paths "
-            "to use, if any. You may abstain.\n" + "\n".join(sources))
+        definition["system_prompt"] += ("\n" + _guidance_text("this_test_input_contains_only_the") + "\n") + "\n".join(
+            sources
+        )
     config = root / "config.json"
     write(config, plan)
     os.environ["MEMSTARA_RUN_CONFIG"] = str(config)

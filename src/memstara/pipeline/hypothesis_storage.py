@@ -6,6 +6,10 @@ import json
 from memstara.combinations import loop_flavors
 from memstara.experiment_registry import identity
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+
 
 async def open_exploration(conn, run_tag, run_dir, schedule, loop):
     experiment, combination, _ = identity({"run_tag": run_tag}, run_dir)
@@ -35,7 +39,7 @@ async def register_concept(conn, exploration_id, question_id, position, name, ra
         exploration_id, question_id, position, name, rationale, json.dumps(evidence, allow_nan=False),
     )
     if concept_id is None:
-        raise ValueError("Concept replay conflicts with the registered evidence")
+        raise ValueError(_guidance_text("concept_replay_conflicts_with_the_registered_evidence"))
     return concept_id
 
 
@@ -48,7 +52,7 @@ async def complete_matches(conn, exploration_id, concept_id, scores):
             exploration_id, concept_id,
         )
         if status is None:
-            raise ValueError("Concept does not belong to this exploration")
+            raise ValueError(_guidance_text("concept_does_not_belong_to_this_exploration"))
         if status == "completed":
             return
         await conn.executemany(
@@ -78,7 +82,7 @@ async def register_proposals(conn, plan, wave, writer, proposals):
             plan["run_tag"], writer,
         )
         if run is None:
-            raise ValueError("No open exploration assigned to this writer")
+            raise ValueError(_guidance_text("no_open_exploration_assigned_to_this_writer"))
         schedule = plan.get("combination_plan")
         if schedule:
             position = loop_flavors(schedule, wave + 1)
@@ -86,7 +90,7 @@ async def register_proposals(conn, plan, wave, writer, proposals):
         else:
             belongs = (run["replicate"] - 1) // plan["trials"] == wave
         if not belongs:
-            raise ValueError("Proposal wave differs from the assigned exploration")
+            raise ValueError(_guidance_text("proposal_wave_differs_from_the_assigned_exploration"))
         if plan.get("hypothesis_policy", {}).get("concept_path_review") and not plan.get("no_knowledge_condition"):
             from memstara.pipeline.concept_path_review import offered_paths
 
@@ -97,16 +101,16 @@ async def register_proposals(conn, plan, wave, writer, proposals):
 
                 groups = ("all",) if plan["hypothesis_policy"]["source_discovery"] in SHARED else SEARCH
                 if state.get("source_group") not in groups:
-                    raise ValueError("No active source discovery session")
+                    raise ValueError(_guidance_text("no_active_source_discovery_session"))
                 plan = {**plan, "_discovery_group": state["source_group"]}
             plan = {**plan, "offered_review_paths": offered_paths(messages)}
         for index, item in enumerate(proposals):
             try:
                 if not isinstance(item, dict):
-                    raise ValueError("Each proposal must be an object")
+                    raise ValueError(_guidance_text("each_proposal_must_be_an_object"))
                 general = plan.get("no_knowledge_condition", False)
                 if general and set(item) != {"predictor_concepts", "rationale"}:
-                    raise ValueError("Submit only predictor_concepts and a general-knowledge rationale")
+                    raise ValueError(_guidance_text("submit_only_predictor_concepts_and_a"))
                 item = {**item, "origin_wave": wave}
                 contract = make_contract(item, plan)
                 if general:
@@ -125,7 +129,7 @@ async def register_proposals(conn, plan, wave, writer, proposals):
                     tags = ([o["discovery_source"] for o in origins] if plan.get("_discovery_group") == "all"
                             else item.get("okf_tags"))
                     if not isinstance(tags, list) or not tags or any(not isinstance(t, str) or not t.strip() for t in tags):
-                        raise ValueError("Supply nonempty OKF tags")
+                        raise ValueError(_guidance_text("supply_nonempty_okf_tags"))
             except ValueError as exc:
                 rejected.append({"proposal_index": index, "reason": str(exc)})
                 continue

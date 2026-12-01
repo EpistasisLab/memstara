@@ -7,6 +7,10 @@ import importlib.metadata
 import json
 from pathlib import Path
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("interpreter_agent/instructions/interpreter")
+
 VERSION = "paired_specialist_xai_v1"
 SKILLS = {"shared-shap": "shap", "shared-lime": "lime"}
 
@@ -471,9 +475,7 @@ def handoff(snapshot, task, worker):
         "trial": task["trial"],
         "config_hash": snapshot["config_hash"],
         "models": outputs,
-        "instructions": "Interpret only the selected model using this method. "
-        "Do not introduce or compare an unrun model. "
-        "Raw row data and individual attribution arrays remain in local artifacts.",
+        "instructions": _guidance_text("interpret_only_the_selected_model_using"),
     }
 
 

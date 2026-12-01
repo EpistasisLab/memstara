@@ -18,6 +18,10 @@ from typing import Any, TypedDict
 
 from memstara.research_inputs import MAX_BYTES, MISSING, registry_root
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+
 MAX_UPLOAD = 5 * 1024 * 1024
 MAX_REQUEST_BYTES = 7_100_000
 
@@ -122,12 +126,9 @@ def setup_options(columns: list[str]) -> dict[str, Any]:
                 "column": TARGET,
                 "positive_label": "1",
                 "negative_label": "0",
-                "description": (
-                    "Classify the recorded chronic heart failure indicator (1 = present, 0 = absent). "
-                    "Software demonstration; clinical endpoint not independently validated."
-                ),
-                "prediction_time": "Timing not established in the supplied files; software demonstration only.",
-                "horizon": "Not established; do not interpret as future risk prediction.",
+                "description": (_guidance_text("classify_the_recorded_chronic_heart_failure")),
+                "prediction_time": _guidance_text("timing_not_established_in_the_supplied"),
+                "horizon": _guidance_text("not_established_do_not_interpret_as"),
             },
             "categorical_columns": ["essential_hypertension_stage"],
             "knowledge_path": sources[0]["path"] if sources else "",

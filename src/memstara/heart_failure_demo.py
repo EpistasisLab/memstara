@@ -5,6 +5,10 @@ import hashlib
 import json
 from pathlib import Path
 
+from memstara.guidance_text import guidance_document
+
+_guidance_text = guidance_document("hypothesis_agent/instructions/blind_exploration")
+
 FEATURES = (
     "age_years",
     "sex",
@@ -60,15 +64,9 @@ def prepare(source, corpus, destination):
             "column": TARGET,
             "positive_label": "1",
             "negative_label": "0",
-            "description": (
-                "Classify the supplied heart failure indicator. Software demonstration only; "
-                "clinical endpoint adjudication is unverified."
-            ),
-            "prediction_time": (
-                "Demo assumes age, sex and prior-history fields are available at admission. "
-                "Source timing requires clinical review."
-            ),
-            "horizon": "Not established by the supplied files; do not claim prospective risk prediction.",
+            "description": (_guidance_text("classify_the_supplied_heart_failure_indicator")),
+            "prediction_time": (_guidance_text("demo_assumes_age_sex_and_prior")),
+            "horizon": _guidance_text("not_established_by_the_supplied_files"),
         },
     }
     (destination / "research.json").write_text(json.dumps(config, indent=2) + "\n")
