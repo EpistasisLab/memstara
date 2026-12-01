@@ -184,15 +184,12 @@ def playbook_names() -> list[str]:
 # Stable run keys (e.g. board/report) are independent of the on-disk layout.
 BOARD_FOLDERS = {
     "_claim_preamble": "shared",
-    "_knowledge_reasoning": "hypothesis_agent",
     "_ml_common": "ml_agent",
     "_two_way_data": "data_agent",
     "blind_exploration": "hypothesis_agent",
     "blind_exploration_no_knowledge": "hypothesis_agent",
     "data": "data_agent",
     "final_feature_review": "hypothesis_agent",
-    "hypothesis": "hypothesis_agent",
-    "hypothesis_no_knowledge": "hypothesis_agent",
     "interpreter": "interpreter_agent",
     "ml": "ml_agent",
     "concept_evidence_review": "concept_evidence_review",
@@ -205,9 +202,11 @@ def prompt_file(name: str, playbook: str = "") -> Path:
     mode, _, key = name.partition("/")
     if mode == "board" and key == "question_review":
         key = "concept_evidence_review"
+    if mode == "board" and key == "hypothesis":
+        key = "blind_exploration"
     if mode != "board" or key not in BOARD_FOLDERS:
         return Path(name).with_suffix(".md")
-    if playbook == "hiv-no-knowledge" and key in ("hypothesis", "blind_exploration"):
+    if playbook == "hiv-no-knowledge" and key == "blind_exploration":
         key += "_no_knowledge"
     folder = Path(BOARD_FOLDERS[key])
     if folder.name != "shared":
@@ -259,6 +258,8 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
     from memstara.evaluation import active_plan
 
     snapshot = active_plan()
+    if name == "board/hypothesis" and snapshot and f"board/blind_exploration:{playbook}" in snapshot.get("prompts", {}):
+        name = "board/blind_exploration"
     if snapshot and f"{name}:{playbook}" in snapshot.get("prompts", {}):
         stored = dict(snapshot["prompts"][f"{name}:{playbook}"])
         if not include_skill_body:

@@ -42,40 +42,12 @@ def require(plan, wave):
 def freeze_policy(state, previous=None):
     if SKILL not in state.get("books", {}).get("hypothesis", []):
         return
-    if previous is not None:
-        if previous.get("hybrid_policy", {}).get("version") != VERSION:
-            raise ValueError("Historical hybrid execution has no verified protocol")
-        state["hybrid_policy"] = copy.deepcopy(previous["hybrid_policy"])
-        return
-    if (
-        not state.get("combination_plan")
-        or state["trials"] != 1
-        or state["hypotheses"] != 1
-        or state["evaluation"]["replicates"] != 1
-    ):
-        raise ValueError("Hybrid requires All Combinations, one hypothesis and one held-out split per Loop")
-    if (
-        state.get("knowledge_mode") != "okf"
-        or state.get("controlled_comparison")
-        or state["comparison_policy"]["baseline_columns"]
-    ):
-        raise ValueError("Hybrid requires selected OKF sources and no separate baseline/controlled protocol")
-    if state.get("ml_overrides", {}).get("folds") == 0:
-        raise ValueError("Hybrid requires training CV; remove the zero-fold override or select 2–5 folds")
-    from memstara.pipeline.prompts import load_prompt
-
-    prompt = load_prompt("board/hypothesis", "hiv-no-knowledge")
-    # A dedicated agent never receives the graph workflow or graph corpus metadata.
-    prompt["system_prompt"] = prompt["system_prompt"].replace("propose_questions", "freeze_hybrid_candidate")
-    state["hybrid_policy"] = {
-        "version": VERSION,
-        "selection_metric": "mean_training_cv_auroc",
-        "selection_rule": "strict_improvement_else_baseline",
-        "minimum_cv_folds": 2,
-        "baseline_prompt": prompt,
-        "baseline_tools": sorted(BASE_TOOLS),
-        "scope": "Exploratory paired comparison; no guaranteed improvement on unseen subjects",
-    }
+    if previous is None:
+        raise ValueError("The retired hybrid hypothesis skill requires a saved run prompt")
+    policy = previous.get("hybrid_policy", {})
+    if policy.get("version") != VERSION or not policy.get("baseline_prompt"):
+        raise ValueError("Historical hybrid execution has no verified protocol")
+    state["hybrid_policy"] = copy.deepcopy(policy)
 
 
 def baseline_scope(plan):

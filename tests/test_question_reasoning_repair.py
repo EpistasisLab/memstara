@@ -43,7 +43,7 @@ async def test_refusal_is_audited_but_not_reinjected_after_resume(tmp_path, monk
 @pytest.mark.asyncio
 @pytest.mark.parametrize('stage', ['question128-1', 'hypothesis128'])
 @pytest.mark.parametrize('no_knowledge', [False, True])
-async def test_actual_model_boundary_receives_rules_after_long_catalog(monkeypatch, stage, no_knowledge):
+async def test_retired_mapping_guidance_is_absent_at_model_boundary(monkeypatch, stage, no_knowledge):
     from memstara.pipeline import board
     from memstara.pipeline.no_knowledge import VERSION
     plan = {**PLAN, 'no_knowledge_condition': no_knowledge, 'no_knowledge_isolation': VERSION}
@@ -66,23 +66,7 @@ async def test_actual_model_boundary_receives_rules_after_long_catalog(monkeypat
     with pytest.raises(Captured):
         await board._call_agent_uncontrolled('agent', catalog, stage=stage, tools=[], registry=None)
     text = captured['user_input']
-    if no_knowledge:
-        assert 'Grounded hypotheses and predictor leakage' not in text
-    else:
-        assert text.index('Grounded hypotheses and predictor leakage') > len(catalog) - 1
-        assert 'A graph path need not terminate' in text
-        assert 'Unknown timing is neither proven leakage nor proof of safe temporal eligibility' in text
-        assert 'verified baseline timing is required' in text
-
-
-def test_system_and_call_rules_share_one_source_and_nk_remains_separate(monkeypatch):
-    from memstara.pipeline.prompts import load_prompt
-    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: {})
-    guide = qc.knowledge_reasoning_instructions(PLAN).strip()
-    assert guide in load_prompt('board/hypothesis', 'hiv-okf-whole-graph')['system_prompt']
-    assert guide not in load_prompt('board/hypothesis', 'hiv-no-knowledge')['system_prompt']
-    assert qc.knowledge_reasoning_instructions({**PLAN, 'no_knowledge_condition': True}) == ''
-    assert qc.knowledge_reasoning_instructions({**PLAN, '_hybrid_question': True}) == ''
+    assert 'Grounded hypotheses and predictor leakage' not in text
 
 
 @pytest.mark.asyncio

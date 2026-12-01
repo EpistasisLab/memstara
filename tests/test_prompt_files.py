@@ -24,11 +24,11 @@ AGENTS = [
     "board/hypothesis", "board/data", "board/ml", "board/interpreter",
     "board/concept_evidence_review", "board/blind_exploration",
     "board/final_feature_review", "board/report",
-    "board/blind_exploration_no_knowledge", "board/hypothesis_no_knowledge",
+    "board/blind_exploration_no_knowledge",
 ]
 
 #: Files that are not agents. A fragment has no goal and is never loaded on its own.
-FRAGMENTS = ["board/_claim_preamble", "board/_ml_common", "board/_two_way_data", "board/_knowledge_reasoning"]
+FRAGMENTS = ["board/_claim_preamble", "board/_ml_common", "board/_two_way_data"]
 
 #: Optional local instructions, never a runtime prompt. Fresh clones omit them.
 NOT_A_PROMPT = ["CLAUDE"]

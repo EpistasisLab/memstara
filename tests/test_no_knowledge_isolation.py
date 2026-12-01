@@ -93,9 +93,9 @@ def test_control_prompt_retains_skill_verbatim_without_graph_workflow(monkeypatc
     prompt = load_prompt("board/hypothesis", nk.SKILL)["system_prompt"]
     assert (AGENT_GUIDANCE_DIR / "hypothesis_agent/skills/hiv/archived_skills" / (nk.SKILL + ".md")).read_text().strip() in prompt
     assert "Read actual Instances" not in prompt and "Call okf" not in prompt
-    assert "controller has already claimed" in prompt
+    assert "pretrained general knowledge" in prompt
     normal = load_prompt("board/hypothesis", "hiv-okf-whole-graph")["system_prompt"]
-    assert "okf_read" in normal
+    assert "browse OKF before proposing concepts" in normal
 
 
 def test_control_create_task_rejects_path_evidence_before_db(monkeypatch):

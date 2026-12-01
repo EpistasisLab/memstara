@@ -31,7 +31,13 @@ def protocol(tmp_path, monkeypatch):
           'question_feasibility_policy':'explicit_columns_v1','recovery_policy':{'version':'artifact_checked_v1'},
           'feature_context':{'features':[{'column':f'x{i}','meaning':'Recorded measurement'} for i in range(8)]}}
     monkeypatch.delenv('MEMSTARA_RUN_CONFIG',raising=False)
-    hybrid.freeze_policy(plan)
+    with pytest.raises(ValueError, match="retired hybrid"):
+        hybrid.freeze_policy(plan)
+    hybrid.freeze_policy(plan, {"hybrid_policy": {
+        "version": hybrid.VERSION, "baseline_prompt": {
+            "goal": "Historical baseline", "system_prompt": "Record one general-knowledge baseline."
+        }
+    }})
     plan['feature_selection_policy']=fs.freeze(plan)
     path=tmp_path/'config.json'
     path.write_text(json.dumps(plan))

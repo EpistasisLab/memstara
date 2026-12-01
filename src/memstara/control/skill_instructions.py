@@ -21,6 +21,8 @@ def recorded_instructions(run_dir, run_tag, stage, skill, expected_hash=""):
     if expected_hash and entry.get("hash") != expected_hash:
         raise ValueError("Requested skill version does not match this execution")
     prompt = state.get("prompts", {}).get(f"board/{stage}:{skill}", {})
+    if stage == "hypothesis":
+        prompt = state.get("prompts", {}).get(f"board/blind_exploration:{skill}", prompt)
     content = prompt.get("system_prompt")
     if not isinstance(content, str) or not content.strip():
         raise FileNotFoundError("This execution has no saved instructions for this skill")

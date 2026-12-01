@@ -114,10 +114,11 @@ def test_snapshot_freezes_prompt_and_forces_model_and_seed(clean_data, tmp_path,
     assert snapshot['concept_evidence_review_policy'] == 'concept_evidence_review_v1'
     assert snapshot['selection_search_policy'] == 'cosine_ranked_unique_combinations_v1'
     assert 'board/concept_evidence_review:' in snapshot['prompts']
+    assert not any(key.startswith("board/hypothesis:") for key in snapshot["prompts"])
     monkeypatch.setattr(catalog.prompts, "AGENT_GUIDANCE_DIR", tmp_path / "no-longer-present")
     assert (
-        load_prompt("board/hypothesis", "treatment-toxicity")
-        == snapshot["prompts"]["board/hypothesis:treatment-toxicity"]
+        load_prompt("board/hypothesis", "treatment-toxicity", include_skill_body=True)
+        == snapshot["prompts"]["board/blind_exploration:treatment-toxicity"]
     )
     args.resume = True
     assert freeze(args, tmp_path, {"hypothesis": ["treatment-toxicity"]}) == snapshot

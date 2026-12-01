@@ -2017,6 +2017,16 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
     # file being edited afterwards. Null where a stage was given none, rather than absent,
     # so a reader can tell "no standard" from "written before playbooks existed".
     instruction_root = Path("src/memstara") / AGENT_GUIDANCE_DIR.relative_to(PACKAGE_ROOT)
+    from memstara.evaluation import active_plan
+
+    llm_only = (active_plan() or {}).get("hypothesis_policy", {}).get("llm_only_exploration")
+
+    def worker_prompt_file(worker, book):
+        stage = stage_of(worker)
+        if stage == "hypothesis" and llm_only:
+            return prompt_file("board/blind_exploration_no_knowledge")
+        return prompt_file(f"board/{stage}", book)
+
     (run_dir / "prompts.json").write_text(
         json.dumps(
             {
@@ -2025,7 +2035,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                     key: {
                         "agent": name,
                         "agent_id": str(agents[key]),
-                        "file": (instruction_root / prompt_file(f"board/{stage_of(key)}", book)).as_posix(),
+                        "file": (instruction_root / worker_prompt_file(key, book)).as_posix(),
                         "playbook": book or None,
                         **prompt_digest(f"board/{stage_of(key)}", book),
                     }

@@ -66,7 +66,7 @@ export const actors:Actor[] = [
     "kind": "agent",
     "subtitle": "Question design + feature grounding",
     "description": "First generates grounded questions with a restricted tool set, then investigates a selected question and creates a feature-bound analysis task. These are two phases of the same role.",
-    "source": "src/memstara/agent_guidance/hypothesis_agent/instructions/hypothesis.md",
+    "source": "src/memstara/pipeline/board.py",
     "x": 0,
     "y": 150,
     "profile": {
@@ -337,7 +337,7 @@ export const scenarios:Scenario[] = [
   {
     "id": "normal",
     "name": "One complete investigation",
-    "caption": "Follow knowledge into a measured result and an explanation.",
+    "caption": "Historical question-based workflow. Current dataset runs use concept exploration and a separate final feature review.",
     "steps": [
       {
         "id": "normal-1",
@@ -409,7 +409,7 @@ export const scenarios:Scenario[] = [
         "output": "Scoped document candidates",
         "operation": "Tool request",
         "owner": "hypothesis",
-        "source": "src/memstara/agent_guidance/hypothesis_agent/instructions/hypothesis.md"
+        "source": "src/memstara/pipeline/board.py"
       },
       {
         "id": "normal-7",
@@ -433,7 +433,7 @@ export const scenarios:Scenario[] = [
         "output": "Candidate question with evidence links",
         "operation": "Logical return via tools",
         "owner": "hypothesis",
-        "source": "src/memstara/agent_guidance/hypothesis_agent/instructions/hypothesis.md"
+        "source": "src/memstara/pipeline/board.py"
       },
       {
         "id": "normal-9",
@@ -469,7 +469,7 @@ export const scenarios:Scenario[] = [
         "output": "Claimed question and evidence context",
         "operation": "Logical return via claim_question",
         "owner": "hypothesis",
-        "source": "src/memstara/agent_guidance/hypothesis_agent/instructions/hypothesis.md"
+        "source": "src/memstara/pipeline/board.py"
       },
       {
         "id": "normal-12",
@@ -481,7 +481,7 @@ export const scenarios:Scenario[] = [
         "output": "Available predictor schema",
         "operation": "describe_dataset",
         "owner": "hypothesis",
-        "source": "src/memstara/agent_guidance/hypothesis_agent/instructions/hypothesis.md"
+        "source": "src/memstara/pipeline/board.py"
       },
       {
         "id": "normal-13",
@@ -493,7 +493,7 @@ export const scenarios:Scenario[] = [
         "output": "Ranked column candidates",
         "operation": "match_concept(s)",
         "owner": "hypothesis",
-        "source": "src/memstara/agent_guidance/hypothesis_agent/instructions/hypothesis.md"
+        "source": "src/memstara/pipeline/board.py"
       },
       {
         "id": "normal-14",
@@ -517,7 +517,7 @@ export const scenarios:Scenario[] = [
         "output": "Selected predictors and mapping provenance",
         "operation": "Tool response",
         "owner": "hypothesis",
-        "source": "src/memstara/agent_guidance/hypothesis_agent/instructions/hypothesis.md"
+        "source": "src/memstara/pipeline/board.py"
       },
       {
         "id": "normal-16",
@@ -529,7 +529,7 @@ export const scenarios:Scenario[] = [
         "output": "Analysis task ID",
         "operation": "create_task",
         "owner": "hypothesis",
-        "source": "src/memstara/agent_guidance/hypothesis_agent/instructions/hypothesis.md"
+        "source": "src/memstara/pipeline/board.py"
       },
       {
         "id": "normal-17",
@@ -1054,7 +1054,7 @@ export const scenarios:Scenario[] = [
         "output": "Scoped invocation sequence",
         "operation": "Dispatch",
         "owner": "hypothesis",
-        "source": "src/memstara/agent_guidance/hypothesis_agent/instructions/hypothesis.md"
+        "source": "src/memstara/pipeline/board.py"
       },
       {
         "id": "combinations-4",

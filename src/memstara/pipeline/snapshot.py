@@ -54,7 +54,11 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     if semantic_review:
         key = semantic_review.prompt + ":"
         resolved[key] = dict(previous["prompts"][key]) if previous else load_prompt(semantic_review.prompt)
-    for stage in ("hypothesis", "data", "ml", "interpreter", "report"):
+    # Preserve historical snapshot hashes on resume. New runs freeze only the
+    # exploration prompt used by the hypothesis worker below.
+    if previous:
+        resolved.update({k: v for k, v in previous["prompts"].items() if k.startswith("board/hypothesis:")})
+    for stage in ("data", "ml", "interpreter", "report"):
         for book in books.get(stage) or [""]:
             key = f"board/{stage}:{book}"
             stored = (previous or {}).get("prompts", {}).get(key)

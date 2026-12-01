@@ -290,20 +290,6 @@ def validate_saved(contract, text, plan):
     return contract
 
 
-def knowledge_reasoning_instructions(plan):
-    """Keep the KG decision rules consistent in the system and final call context.
-
-    No Knowledge and the hybrid baseline retain their separate source policies.
-    This clarifies scientific judgment; it does not relax server-side validation.
-    """
-    if not enabled(plan) or plan.get("no_knowledge_condition") or plan.get("_hybrid_question"):
-        return ""
-    from memstara.paths import AGENT_GUIDANCE_DIR
-    from memstara.pipeline.prompts import prompt_file
-
-    return "\n\n" + (AGENT_GUIDANCE_DIR / prompt_file("board/_knowledge_reasoning")).read_text().strip()
-
-
 def generation_instructions(plan):
     if not enabled(plan):
         return ""

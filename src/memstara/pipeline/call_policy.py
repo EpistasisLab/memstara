@@ -74,12 +74,6 @@ def prepare_call(stage, prompt, tools, plan, loop):
         layers.append("feature_selection_policy")
         tools = hypothesis_tools(tools, plan, wave)
         plan = scoped(plan, wave)
-        from memstara.pipeline.question_contract import knowledge_reasoning_instructions
-
-        # Keep these rules visible after the potentially long predictor catalog
-        # and regeneration context, including for historical frozen system prompts.
-        prompt += knowledge_reasoning_instructions(plan)
-        layers.append("knowledge_reasoning_policy")
         from memstara.pipeline.selection_search import instructions as search_instructions
         search = search_instructions(plan, wave)
         if search:
