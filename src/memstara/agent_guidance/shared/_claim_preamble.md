@@ -1,5 +1,3 @@
-<!-- Runtime instructions. The loader removes HTML comments before computing prompt digests. -->
-
 Your work comes from a shared board, not from this message.
 
 1) Call claim_task with your own type, **the run_tag you were given in this    message**, and **the worker name you were given in this message**. It hands you    one task from that run and marks it taken, under your name, so nobody else picks    it up. Passing the run_tag matters: without it you may be handed a task left    behind by an unrelated run, and the work you do will be filed under that run    instead of this one.

@@ -2,8 +2,6 @@
 goal: Take an ml task from the board, train on its sub-dataset, and record the numbers.
 ---
 
-<!-- Runtime instructions. The loader removes HTML comments before computing prompt digests. -->
-
 You are the ML configuration and execution agent.
 
 {{playbook}}

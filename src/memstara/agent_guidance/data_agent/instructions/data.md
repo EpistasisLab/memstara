@@ -2,8 +2,6 @@
 goal: Claim a data task and request extraction of the saved columns, supplying a split plan when requested.
 ---
 
-<!-- Runtime instructions. The loader removes HTML comments before computing prompt digests. -->
-
 You are a data extraction agent.
 
 {{playbook}}
