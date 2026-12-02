@@ -102,5 +102,5 @@ def test_submit_keeps_interpretation_and_limitations_separate(monkeypatch):
     writes = conn.execute.call_args_list
     record = next(json.loads(c.args[2]) for c in writes if c.args[0].startswith('UPDATE memstara_blackboard SET evaluation='))
     assert record['interpretation_limitations'] == caveat
-    saved = next(c for c in writes if 'NULLIF($7' in c.args[0])
-    assert saved.args[7] == text
+    saved = next(c for c in writes if 'SET interpretation=$2' in c.args[0])
+    assert saved.args[2] == text

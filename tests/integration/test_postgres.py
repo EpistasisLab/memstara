@@ -72,6 +72,36 @@ async def test_pipeline_persists_measured_evidence_and_checks_ownership(database
     assert result["results"][0]["evaluation"]["seed"] == 42
 
 
+@pytest.mark.parametrize("echoed_importance", [
+    "LAB__CD4 ABS # 0.115; other features follow",
+    "Holdout permutation AUC drop: signal = 0.0600",
+    '{"wrong_feature": 1}',
+])
+async def test_interpretation_only_updates_its_own_results(database, echoed_importance):
+    task = await create()
+    await database.execute(
+        """UPDATE memstara_blackboard SET task_type='interpret', status='in_progress',
+           claimed_by='interpret#1', subset_path='original.csv', columns_used='["signal"]',
+           columns_missing='["missing"]', auc=0.75, model='original', feature_importance='{"signal": 0.3}'
+           WHERE task_id=$1""", task,
+    )
+    reply = json.loads(await board.submit_result(
+        task, worker="interpret#1", interpretation="Measured result", limitations="Small sample",
+        subset_path="other.csv", columns_used=["wrong"], columns_missing=[],
+        auc=0.99, model="wrong", feature_importance=echoed_importance,
+    ))
+    assert reply.get("status") == "done", reply
+    for table in ("memstara_blackboard", "memstara_results"):
+        row = await database.fetchrow(f"SELECT * FROM {table} WHERE task_id=$1", task)
+        assert row["interpretation"] == "Measured result"
+        assert json.loads(row["evaluation"])["interpretation_limitations"] == "Small sample"
+        assert json.loads(row["feature_importance"]) == {"signal": 0.3}
+        assert json.loads(row["columns_used"]) == ["signal"]
+        assert json.loads(row["columns_missing"]) == ["missing"]
+        assert (row["auc"], row["model"]) == (0.75, "original")
+    assert await database.fetchval("SELECT subset_path FROM memstara_blackboard WHERE task_id=$1", task) == "original.csv"
+
+
 async def test_proposal_final_reconciliation_uses_local_stage_evidence(database, tmp_path, monkeypatch):
     from memstara.experiment_registry import reconcile
     from motoro import runner

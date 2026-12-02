@@ -1011,48 +1011,54 @@ async def submit_result(
                 new_status = "ready" if nxt else "done"  # waiting again if there is a next
                 new_type = nxt or stage  # on the last stage the type stays
 
-                # Each stage fills in different fields, so **only what was given is
-                # overwritten and the rest is left alone.** The COALESCE / NULLIF /
-                # CASE below is what does that.
-                #   NULLIF($2, '')  an empty string becomes NULL
-                #   COALESCE(a, b)  b when a is NULL (= keep the original value)
-                # Without it, the ml stage submitting its result would wipe the path
-                # the data stage wrote, replacing it with an empty string.
-                await conn.execute(
-                    """
-                    UPDATE memstara_blackboard SET
-                        subset_path        = COALESCE(NULLIF($2, ''), subset_path),
-                        columns_used       = CASE WHEN $3 <> '' THEN $3::jsonb ELSE columns_used END,
-                        columns_missing    = CASE WHEN $4 <> '' THEN $4::jsonb ELSE columns_missing END,
-                        auc                = COALESCE($5, auc),
-                        feature_importance = CASE WHEN $6 <> '' THEN $6::jsonb ELSE feature_importance END,
-                        -- $10 is last rather than beside $6 because appending a
-                        -- parameter cannot renumber the nine that were already here.
-                        model              = COALESCE(NULLIF($10, ''), model),
-                        interpretation     = COALESCE(NULLIF($7, ''), interpretation),
-                        status             = $8,
-                        task_type          = $9,
-                        claimed_at         = NULL,
-                        -- Released with claimed_at. The task is either waiting for the
-                        -- next stage or finished; either way the worker that just
-                        -- submitted is no longer holding it, and a row that went back
-                        -- to 'ready' still naming somebody would refuse that next
-                        -- stage's own submission.
-                        claimed_by         = '',
-                        updated_at         = now()
-                    WHERE task_id = $1
-                    """,
-                    task_id,
-                    subset_path,
-                    used_json,
-                    missing_json,
-                    auc,
-                    feature_importance,
-                    interpretation,
-                    new_status,
-                    new_type,
-                    model,
-                )
+                if stage == "interpret":
+                    # The task already holds measured ML results. A report may echo them
+                    # as prose in optional tool arguments; never write those values back.
+                    await conn.execute(
+                        """
+                        UPDATE memstara_blackboard
+                        SET interpretation=$2, status=$3, task_type=$4,
+                            claimed_at=NULL, claimed_by='', updated_at=now()
+                        WHERE task_id=$1
+                        """,
+                        task_id, interpretation, new_status, new_type,
+                    )
+                else:
+                    await conn.execute(
+                        """
+                        UPDATE memstara_blackboard SET
+                            subset_path        = COALESCE(NULLIF($2, ''), subset_path),
+                            columns_used       = CASE WHEN $3 <> '' THEN $3::jsonb ELSE columns_used END,
+                            columns_missing    = CASE WHEN $4 <> '' THEN $4::jsonb ELSE columns_missing END,
+                            auc                = COALESCE($5, auc),
+                            feature_importance = CASE WHEN $6 <> '' THEN $6::jsonb ELSE feature_importance END,
+                            -- $10 is last rather than beside $6 because appending a
+                            -- parameter cannot renumber the nine that were already here.
+                            model              = COALESCE(NULLIF($10, ''), model),
+                            interpretation     = COALESCE(NULLIF($7, ''), interpretation),
+                            status             = $8,
+                            task_type          = $9,
+                            claimed_at         = NULL,
+                            -- Released with claimed_at. The task is either waiting for the
+                            -- next stage or finished; either way the worker that just
+                            -- submitted is no longer holding it, and a row that went back
+                            -- to 'ready' still naming somebody would refuse that next
+                            -- stage's own submission.
+                            claimed_by         = '',
+                            updated_at         = now()
+                        WHERE task_id = $1
+                        """,
+                        task_id,
+                        subset_path,
+                        used_json,
+                        missing_json,
+                        auc,
+                        feature_importance,
+                        interpretation,
+                        new_status,
+                        new_type,
+                        model,
+                    )
 
                 # The results table is separate on purpose: the board holds what is
                 # still moving, this holds what was found. The copy happens **only at
