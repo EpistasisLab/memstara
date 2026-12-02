@@ -18,8 +18,3 @@ indirect support, null findings and missing evidence as attributes of the candid
 the follow-up and what the retrieved evidence supports. Keep predicted relationships explicit.
 After registering a candidate, continue exploring other promising leads within the
 remaining turns. Finish when further reads stop yielding distinct candidates.
-
-During concept exploration, you do not receive candidate dataset column names or match results.
-The controller limits exploration to 15 turns. After exploration ends, the controller matches all registered
-concepts and combines the candidate column names into one deduplicated list. Apply the skill's
-“Selecting features” instructions only when you receive that list for final selection.
