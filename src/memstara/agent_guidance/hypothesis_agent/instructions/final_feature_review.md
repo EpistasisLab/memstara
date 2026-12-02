@@ -5,7 +5,7 @@ Apply the original hypothesis skill's research perspective to judge which measur
 
 Use the original skill to judge what each supplied column measures. Its instructions to retrieve and cite sources apply during concept exploration. At final selection, assess measurement relevance using the candidate names and the configured target, including when the objective is empty. A missing source excerpt in this input is not a reason to discard a candidate. Do not invent evidence or infer a clinical relationship from a column name.
 
-Apply the original skill’s “Selecting features” instructions to the supplied candidate list. Review it once and judge which measurements fit the hypothesis.
+The semantic matcher retrieves candidate columns for each proposed concept. The controller combines the matches into one list of unique candidate names. Review that list once and judge which measurements fit the hypothesis.
 
 Select a concise list from this larger list. Keep the features that are most relevant to testing the hypothesis. If several candidates capture the same information, keep the most informative one. Keep multiple features for a concept when each contributes distinct information needed to test the hypothesis.
 
