@@ -158,6 +158,10 @@ ROLE_FOLDERS = {
 }
 
 
+def _is_hiv_v3_draft(path: Path, root: Path) -> bool:
+    return path.is_relative_to(root / "hypothesis_agent/skills/hiv/v3")
+
+
 def project_playbooks():
     """Discover each project skill in its role directory; specialist IDs use their own registry."""
     from memstara.control.catalog import SPECIALIST_SKILLS
@@ -166,7 +170,7 @@ def project_playbooks():
     for stage, folder in ROLE_FOLDERS.items():
         skills_dir = AGENT_GUIDANCE_DIR / folder / "skills"
         for path in sorted(skills_dir.rglob("*.md")):
-            if "originals" in path.relative_to(skills_dir).parts[:-1]:
+            if "originals" in path.relative_to(skills_dir).parts[:-1] or _is_hiv_v3_draft(path, AGENT_GUIDANCE_DIR):
                 continue
             if path.name not in specialists and not path.name.endswith("_KR.md"):
                 yield stage, path
@@ -390,7 +394,7 @@ def _verify_system_source(root: Path, content: str) -> None:
     paths.update(root.glob("shared/*.md"))
     fragments = set()
     for path in paths:
-        if path.stem.endswith("_KR") or "originals" in path.parts or not path.resolve().is_relative_to(root.resolve()):
+        if path.stem.endswith("_KR") or "originals" in path.parts or _is_hiv_v3_draft(path, root) or not path.resolve().is_relative_to(root.resolve()):
             continue
         front, body = _read(path)
         if front.get("goal"):
