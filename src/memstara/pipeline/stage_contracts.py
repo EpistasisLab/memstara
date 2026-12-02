@@ -67,7 +67,7 @@ STAGES = (
     StageContract("report", "Explanation", "board/report", "report",
                   ("saved analysis and interpretation", "permitted knowledge", "selected explanation skill"),
                   "Saved explanation; length/citation findings retained",
-                  frozenset({"read_results", "okf_search", "okf_read"}),
+                  frozenset({"read_results", "okf_search", "okf_read", "get_feature_evidence"}),
                   frozenset({"okf", "memstara-blackboard"}), "specialist_explanation; explanation_length",
                   None, ("explanation_io", "report_status", "step_evidence")),
 )

@@ -474,9 +474,6 @@ def okf_list_domains() -> str:
         "domains": domains,
         "total": len(docs),
         "filter_options": _filter_options(docs),
-        "filter_guidance": (
-            "Use only listed filters. Put topics such as HIV in queries; omit filters for no additional restriction."
-        ),
     }
     if skipped:
         out["skipped"] = skipped  # included only when something was passed over
@@ -651,10 +648,6 @@ def _search_documents(queries, k, domain="", tags="", fields="", filters=None, *
                     "values": {key: values_for((doc.fields for doc in accessible), key) for key in asked},
                     "filter_options": _filter_options(accessible),
                     "searched": 0,
-                    "guidance": (
-                        "Choose an available value or explicitly omit the filter. "
-                        "Put topics such as HIV in queries. No filter was changed automatically."
-                    ),
                 }
             )
     except (OKFError, ValueError) as e:
@@ -1312,7 +1305,7 @@ def _browse(origin_wave, domain, offset, text_offset, source_id, collection, *, 
         record_reads(config, page)
         return json.dumps({**payload, 'packet_id': packet}, ensure_ascii=False)
     except (OSError, ValueError, OKFError) as exc:
-        return json.dumps({'error': str(exc), 'action': 'No concept origin receipt was returned; resolve the source error before submission'})
+        return json.dumps({'error': str(exc), 'code': 'source_read_failed'})
 
 
 def register_search_schema() -> None:
@@ -1346,17 +1339,7 @@ def register_search_schema() -> None:
     mcp.add_tool(
         search,
         name="okf_search",
-        description=(
-            "Search knowledge document metadata using topic words in queries (comma-separated). "
-            "Use okf_list_domains first. Optional filters select ONLY the corpus categories "
-            "listed in this schema; omit filters for no additional restriction. The retired fields "
-            "argument accepts only an empty string; use filters instead. HIV can be a "
-            "query word without being a category. Never guess category values. All supplied "
-            "filters must match the same document; run confinement is always enforced. "
-            "k limits results per query (maximum 20); domain and tags optionally narrow further. "
-            "After a rejected request, correct it using the returned choices; do not repeat "
-            "the same invalid request. Existing agent step limits still apply."
-        ),
+
     )
 
 

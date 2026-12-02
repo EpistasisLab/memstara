@@ -111,7 +111,7 @@ def test_question_writer_retry_receives_exact_tool_failure(plan, monkeypatch):
         prompts.append(prompt)
         if len(prompts) == 1:
             repair.save_feedback(plan, 4, 'hypothesis',
-                                 {'rejected': [{'why': 'Specific missing medication class mapping'}]})
+                                 {'rejected': [{'code': 'missing_medication_class', 'why': 'Specific missing medication class mapping'}]})
         else:
             fresh.append({'question_id': 100, 'origin_run': 'r', 'origin_wave': 4})
     monkeypatch.setattr(board, 'call_board_tool', tool)
@@ -120,7 +120,8 @@ def test_question_writer_retry_receives_exact_tool_failure(plan, monkeypatch):
                            {'question': []}, run_tag='r', wave=4, want=1))
     assert rows[0]['question_id'] == 100 and not blocked
     assert 'Specific missing medication class mapping' not in prompts[0]
-    assert 'Specific missing medication class mapping' in prompts[1]
+    assert json.loads(prompts[1])["validation_failures"] == [{"code": "missing_medication_class"}]
+    assert 'Specific missing medication class mapping' not in prompts[1]
 
 
 @pytest.mark.parametrize("error", [RuntimeError("unavailable"), ValueError("stale cache")])

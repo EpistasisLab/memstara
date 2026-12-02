@@ -185,23 +185,3 @@ def verified_paths(refs, document):
         citations.append({**matches[0], 'source_id': ref['source_id'], 'packet_id': ref['packet_id'],
                           'reason': ref['reason'].strip(), 'validation': 'source_validated_declared_use'})
     return citations
-
-
-INSTRUCTIONS = '''
-SOURCE-FIRST QUESTION CONTRACT (overrides concept-search suggestions in the skill):
-Browse the actual OKF before choosing predictor concepts. Use okf_list_domains for
-its existing categories, then okf_browse to read documents in catalog order. The
-question stage has no keyword search, arbitrary document lookup, CSV or matcher.
-Do not start from a self-proposed clinical concept and search for supporting text.
-Name each predictor_concept as a concrete clinical entity or measurement motivated
-by the returned text. Do not add an unmentioned subtype, timing or history.
-The study target and selected skill guide the research scope, not extra predictors.
-For each question submit concept_origins in predictor_concepts order, each with
-concept, packet_id, source_id and an exact evidence_quote from the packet.
-Include those sources in source_ids. Explain the source relationship and inferential
-limits in rationale. A lexical occurrence is not proof of a mechanism or causality.
-Use returned next_offset to browse other documents and text_offset to read later
-text in the same page. Document/category order is not a scientific relevance score.
-Do not report corpus exhaustion after reading only part of it. The later agent maps
-these saved, source-extracted concepts to CSV; it must not substitute new concepts.
-'''

@@ -67,7 +67,7 @@ def test_job_capacity(monkeypatch):
         drafts.start(body())
 
 
-@pytest.mark.parametrize('stage', ['hypothesis','data','ml'])
+@pytest.mark.parametrize('stage', ['hypothesis', 'data', 'ml', 'interpreter', 'report'])
 def test_motoro_receives_selected_model_and_no_tools(monkeypatch, stage):
     import pytest
     pytest.importorskip("motoro", reason="Requires optional Motoro runtime; exercised in the full development suite")
@@ -96,10 +96,11 @@ def test_motoro_receives_selected_model_and_no_tools(monkeypatch, stage):
     result = asyncio.run(generate(body() | {'stage':stage}))
     assert result['stage'] == stage
     assert stage in captured['name']
-    from memstara.control.skill_draft_worker import ROLE_NAMES
-    assert ROLE_NAMES[stage] in captured['system_prompt']
+    from memstara.pipeline.prompts import load_prompt
+    assert captured['system_prompt'] == load_prompt('board/' + stage)['system_prompt']
+    assert captured['input']['artifact'] == 'agent_skill'
     assert captured['model_config'].model == 'selected-deployment'
-    assert captured['input']['population'] == body()['population']
+    assert captured['input']['preferences']['population'] == body()['population']
     assert result['content'] == '# Reviewed later'
     assert result['run_id'] == 'run'
 
@@ -131,11 +132,6 @@ def test_role_survives_validation(stage):
     assert drafts.validate(body() | {'stage': stage})['stage'] == stage
 
 
-def test_explanation_alias_and_role_boundaries():
-    from memstara.control.skill_draft_worker import system_prompt
+def test_explanation_alias():
     for stage in ('interpreter', 'report', 'explanation'):
         assert drafts.validate(body() | {'stage': stage})['stage'] == ('report' if stage == 'explanation' else stage)
-    assert 'Avoid speculation, causal claims, recommendations' in system_prompt('interpreter')
-    assert 'further validation' in system_prompt('report')
-    assert 'Do not clean, impute' in system_prompt('data')
-    assert 'Preserve frozen splits' in system_prompt('ml')

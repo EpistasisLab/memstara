@@ -22,6 +22,8 @@ def test_report_revision_uses_frozen_target_without_replaying_tools(monkeypatch)
     text, entry = asyncio.run(board._call_report_default('agent', 'Evidence', tools=['read'], registry=None))
     assert text == 'word ' * 100
     assert entry['explanation_length']['within_range']
+    assert json.loads(invoke.await_args_list[0].args[1]) == {'target_words': 100, 'report_input': 'Evidence'}
+    assert json.loads(invoke.await_args_list[1].args[1])['length_assessment']['actual_words'] == 2
     assert invoke.await_args_list[1].kwargs['tools'] == []
     assert 'Evidence' in invoke.await_args_list[1].args[1]
     assert 'Short report.' in invoke.await_args_list[1].args[1]

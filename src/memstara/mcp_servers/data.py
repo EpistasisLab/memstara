@@ -175,9 +175,6 @@ def slice_columns(columns: list[str], y_column: str, tag: str) -> str:
         return json.dumps(
             {
                 "error": "columns must be a list of column names, not a string",
-                "hint": 'Pass ["BMI", "LAB__HDL CHOLESTEROL, DIRECT"], not '
-                '"BMI, LAB__HDL CHOLESTEROL, DIRECT". Column names contain commas, '
-                "so a comma-separated string cannot be split back apart.",
             }
         )
 
@@ -214,7 +211,6 @@ def slice_columns(columns: list[str], y_column: str, tag: str) -> str:
             {
                 "error": "none of the requested columns exist in the dataset",
                 "columns_missing": missing,
-                "hint": "Call describe_dataset to see the real column names.",
             }
         )
 

@@ -168,7 +168,7 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
             mappings = json.loads(row["evaluation"])["feature_mapping"]
             from memstara.path_reporting import VERSION, handoff
             report = handoff({**plan, "path_reporting_policy": VERSION}, dict(row))
-            assert "documented exclusions" in report["instructions"]
+            assert "instructions" not in report
             assert all(o["path_review"]["offered_count"] == 1 for o in report["evidence"]["concept_origins"])
             for mapping in mappings:
                 paths = mapping["concept_origin"]["path_citations"]
@@ -406,11 +406,11 @@ async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypa
         if len(requests) == 1:
             message = {"role": "assistant", "content": ""}
         elif len(requests) == 2:
-            assert "No proposal was registered" in messages[-1]["content"]
+            assert json.loads(messages[-1]["content"])["registered"] == 0
             assert not any(m["role"] == "assistant" for m in messages)
             message = call(registration, {})
         elif len(requests) == 3:
-            assert messages[-1]["role"] == "user" and field in messages[-1]["content"]
+            assert messages[-1]["role"] == "user" and json.loads(messages[-1]["content"])["status"] == "invalid_tool_arguments"
             message = call(registration, {field: [proposal]})
         else:
             assert json.loads(requests[-1]["content"])["registered"][0]["concept_ids"]
@@ -619,7 +619,7 @@ async def test_no_proposal_requires_resolution(database, tmp_path, scenario, end
         if calls == 1:
             return {"role": "assistant", "content": ""}
         if messages[-1]["role"] == "user":
-            assert "No proposal was registered" in messages[-1]["content"]
+            assert json.loads(messages[-1]["content"])["registered"] == 0
             if ending == "recover":
                 return call("propose_questions", {"questions": [proposal]})
             if ending == "abstain":

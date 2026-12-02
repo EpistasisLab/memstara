@@ -146,10 +146,14 @@ async def execute(plan, loop, run_dir, args, kwargs, invoke, read):
         provenance_input = path_handoff(plan, row)
         if provenance_input is not None:
             record["path_provenance"] = provenance_input
+    from memstara.feature_evidence import attach, report_tools
+    tools = report_tools(kwargs.get("tools", []))
     outputs = []
     entry = {}
     for row, record in zip(rows, records, strict=True):
-        prompt = "Input for the selected Explanation skill:\n" + json.dumps(record, ensure_ascii=False)
+        if tools:
+            attach(record, row, plan, run_dir)
+        prompt = json.dumps(record, ensure_ascii=False)
         # Explicit bytes budget bounds even highly token-dense Unicode before a paid call.
         if len(prompt.encode("utf-8")) > 120000:
             raise ValueError("Projected report evidence exceeds its input budget; no model request sent")
@@ -162,7 +166,7 @@ async def execute(plan, loop, run_dir, args, kwargs, invoke, read):
             "original_result_sha256": hashlib.sha256(json.dumps(row, sort_keys=True, default=str).encode()).hexdigest(),
         }
         atomic_json(directory / f"loop-{loop}-result-{record['result_id']}-input.json", receipt)
-        text, entry = await invoke(args[0], prompt, **{**kwargs, "tools": []})
+        text, entry = await invoke(args[0], prompt, **{**kwargs, "tools": tools if "feature_evidence_reference" in record else []})
         path_disclosure = ({"input": record["path_provenance"],
                             "audit": audit_path(record["path_provenance"], text)}
                            if "path_provenance" in record else None)

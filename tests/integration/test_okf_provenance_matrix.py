@@ -321,7 +321,7 @@ async def test_discovery_without_outcome_evidence(database, tmp_path, monkeypatc
             if typed and last["role"] == "tool":
                 reply = json.loads(last["content"])
                 if "remaining" in reply:
-                    assert reply["remaining"] == ["Search with " + n for n in source_discovery.SEARCH.values()]
+                    assert reply["remaining"] == [{"collection": k, "pending_tool": n} for k, n in source_discovery.SEARCH.items()]
             if pooled == "typed-final-decision":
                 if scoped.get("_registration_decision"):
                     assert names == {"register_concepts"}
@@ -335,11 +335,12 @@ async def test_discovery_without_outcome_evidence(database, tmp_path, monkeypatc
             if pooled == "incomplete":
                 return done
             if last["role"] == "user":
-                if "Search with" in last["content"]:
+                pending = json.loads(last["content"]).get("pending", [])
+                if any(g.get("pending_tool") in source_discovery.SEARCH.values() for g in pending):
                     topic = [CONCEPT, "nomatchzz"] if typed else (CONCEPT if pooled == "followup" else "zznonexistentzz")
                     return batch([(name, {"query" if g == "predicted_edges" else "queries": topic})
                                   for g, name in source_discovery.SEARCH.items()])
-                if "Open a returned" in last["content"]:
+                if any(g.get("pending_tool") in (*source_discovery.READ.values(), "okf_browse") for g in pending):
                     if typed:
                         assert "register_concepts" not in names
                     actions = []
@@ -369,7 +370,7 @@ async def test_discovery_without_outcome_evidence(database, tmp_path, monkeypatc
                         actions.append(("okf_browse", {"source_id": hit.get("source_id") or hit["id"],
                                                        "text_offset": hit.get("text_offset", 0)}))
                     return batch(actions)
-                if "record_unused_row" in last["content"]:
+                if any(g.get("status") == "unreviewed" for g in pending):
                     if pooled == "typed-unresolved":
                         return done
                     packet = next(json.loads(m["content"])["packet_id"] for m in messages if m["role"]=="tool"

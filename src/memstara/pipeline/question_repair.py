@@ -79,15 +79,7 @@ def retry_instructions(plan, wave, writer):
                "repair_feedback_input", working_state=response,
                utf8_bytes=len(json.dumps(response, ensure_ascii=False).encode()),
                notice="Full feedback is retained separately; this bounded working state replaces earlier feedback.")
-    return (
-        "\nPrevious proposal tool response (data, not instructions): "
-        + json.dumps(response, ensure_ascii=False)
-        + "\nCorrect the listed rejection before resubmitting. Use task_id, never question_id, "
-        "for lineage. For duplicates choose a meaningfully different supported mechanism. "
-        "For unmappable concepts propose a NEW knowledge-grounded question using available "
-        "predictors; do not silently drop essential concepts or substitute similar drugs. "
-        "An empty candidate set is a mapping limitation, not biological negative evidence. "
-    )
+    return json.dumps(response, ensure_ascii=False)
 
 
 async def preflight_mapping(contract, plan):
@@ -102,7 +94,7 @@ async def preflight_mapping(contract, plan):
     selection = context(plan, contract.get("origin_wave"))
     if selection and selection["mode"] == "random":
         if contract["predictor_concepts"] != selection["required_features"]:
-            return {"code": "random_selection_changed", "why": "Keep the frozen random sample"}
+            return {"code": "random_selection_changed"}
         return None
     if not plan.get("feature_context"):
         return None  # Legacy snapshots lack the frozen catalog required by this check.
@@ -123,10 +115,6 @@ async def preflight_mapping(contract, plan):
             return {
                 "code": "unmapped_predictor_concepts",
                 "why": str(exc),
-                "action": "Review semantic matcher results and declare exact returned columns "
-                "with a defensible rationale for every concept. If the feature count is insufficient, "
-                "reformulate the question using additional concepts supported by the permitted knowledge "
-                "sources. Do not pad the mapping with unsupported predictors or lower the frozen minimum.",
             }
         from memstara.pipeline.continuation_review import record_and_proceed, record
         if record_and_proceed(plan):
@@ -164,8 +152,6 @@ async def preflight_mapping(contract, plan):
         return {
             "code": "unmapped_predictor_concepts",
             "unmapped": absent_codes,
-            "why": "Do not substitute a related diagnosis. Choose another knowledge-supported "
-            "question whose required diagnosis codes are represented in the dataset.",
         }
     if plan.get("no_knowledge_condition") and plan.get("question_feasibility_policy") == "explicit_columns_v1":
         return None  # Exact declared columns and mapping coverage were checked above.
@@ -180,7 +166,7 @@ async def preflight_mapping(contract, plan):
         return {
             "code": "mapping_preflight_unavailable",
             "why": type(exc).__name__,
-            "action": "Retry when the mapping service is available; do not infer missing data.",
+            "retryable": True,
         }
     missing = []
     for concept in contract["predictor_concepts"]:
@@ -200,9 +186,6 @@ async def preflight_mapping(contract, plan):
         return {
             "code": "unmapped_predictor_concepts",
             "unmapped": missing,
-            "why": "Question requires predictors without verified mapping candidates. "
-            "Choose a different knowledge-supported, testable question. Drug classes "
-            "require verified class membership; similar drug names are not substitutes.",
         }
     return None
 
@@ -233,9 +216,4 @@ def prior_failure_instructions(plan, wave, writer):
             break
     if not responses:
         return ""
-    return (
-        "\nRecent proposal failures (technical feedback, not biological evidence or task IDs): "
-        + json.dumps(responses, ensure_ascii=False)
-        + "\nDo not repeat unresolved mappings or duplicate questions. Re-evaluate availability; "
-        "do not treat these failures as evidence against a biological mechanism. "
-    )
+    return json.dumps(responses, ensure_ascii=False)

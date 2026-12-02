@@ -101,9 +101,7 @@ def reference(root, owner, content):
             "context_reference": ref,
             "partial_view": True,
             "index": preview,
-            "instruction": "This is an index, not the full evidence. Use read_context_payload with this reference "
-            "and a JSON pointer to inspect omitted fields before relying on them. "
-            "Never infer missing values or rerun a completed tool merely to recover its output.",
+            "retrieval_tool": "read_context_payload",
         }
     )
 
@@ -154,10 +152,6 @@ def read(root, ref, pointer="", offset=0, limit=8000):
                 else {"$pointer": pointer, "$items": len(selected)}
             )
         result["index"] = preview
-        result["instruction"] = (
-            "Use exact field pointers from this index to read only needed evidence. "
-            "For another page, keep reference and pointer unchanged and use next_offset."
-        )
     return result
 
 
@@ -214,8 +208,7 @@ def prepare(messages, context):
                 {
                     **{k: page[k] for k in ("reference", "pointer", "offset", "next_offset")},
                     "content_omitted": True,
-                    "instruction": "Previously retrieved page omitted from this request's context. "
-                    "Read the SAME reference, pointer and offset again only if needed; do not rerun the source tool.",
+                    "retrieval_tool": "read_context_payload",
                 }
             )
     latest_exchange = max((i for i, m in enumerate(result) if m.get("tool_calls")), default=0)

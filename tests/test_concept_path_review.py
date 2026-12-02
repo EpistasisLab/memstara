@@ -123,7 +123,7 @@ def test_graph_document_and_row_results_both_remain_openable():
         "results": [{"matched": 1, "hits": [{"id": doc}]}],
         "row_results": [{"total": 1, "hits": [{"source_id": row, "path_id": "line-27"}]}],
     })
-    assert "line-27" in search_read_gaps(progress)[0]
+    assert search_read_gaps(progress)[0]["arguments"] == {"source_id": row, "path_id": "line-27"}
     def read(source):
         record_followup(progress, "okf_read_graph_path", {
             "packet_id": "passage", "documents": [{"id": source, "text_offset": 0,

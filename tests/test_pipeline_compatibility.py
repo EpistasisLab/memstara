@@ -39,7 +39,7 @@ def test_qwen_normalizes_prefix_without_changing_history(model):
     messages = [{'role': 'system', 'content': s} for s in ['rules', 'skill', 'goal']]
     messages += [{'role': 'user', 'content': 'task'},
                  {'role': 'assistant', 'tool_calls': [{'id': 'x'}]},
-                 {'role': 'tool', 'tool_call_id': 'x', 'content': 'result'}]
+                 {'role': 'tool', 'tool_call_id': 'x', 'content': '{"status":"completed"}'}]
     before = copy.deepcopy(messages)
     normalized = provider_messages(messages, model)
     assert normalized == [{'role': 'system', 'content': 'rules\n\nskill\n\ngoal'}, *messages[3:]]
@@ -294,7 +294,7 @@ def test_timeout_is_not_retried_inside_motoro_service(monkeypatch):
     monkeypatch.setattr(llm_service, 'settings', NS(llm_call_timeout_seconds=1800))
     config = ModelConfig(provider=LLMProvider('openai'), model='qwen-test')
     with pytest.raises(TimeoutError):
-        asyncio.run(PipelineLLMService().complete_with_tools(config, [{'role': 'user', 'content': 'test'}], []))
+        asyncio.run(PipelineLLMService().complete_with_tools(config, [{'role': 'user', 'content': '{"test":true}'}], []))
     assert invoke.await_count == 6  # One outer retry owner; no multiplied SDK retries.
 
 

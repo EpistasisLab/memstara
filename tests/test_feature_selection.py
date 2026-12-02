@@ -69,7 +69,7 @@ def test_no_silent_baseline_additions_or_changes_to_selected_pipeline():
     with pytest.raises(ValueError, match='empty fixed baseline'):
         fs.freeze(p)
     assert fs.validate(['one'], {}, None) is None
-    assert fs.instructions({}, 0) == ''
+    assert fs.context({}, 0) is None
     assert fs.scoped(None, 0) is None
 
 
@@ -234,5 +234,4 @@ def test_heart_failure_all_uses_complete_eligible_pool_without_random_sampling()
         fs.validate(expected[:10], p, 0)
     with pytest.raises(ValueError):
         fs.validate(expected[:-1]+['Y'], p, 0)
-    assert 'Use exactly required_features' in fs.instructions(p, 0)
     assert fs.scoped(p, 0) == p  # Knowledge stays enabled, unlike random control.

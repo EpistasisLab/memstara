@@ -104,8 +104,7 @@ def review_candidate(trial: int, phase: str, mapping: list[FeatureMapping], text
         return json.dumps(preview(active_plan() or {}, os.environ.get("MEMSTARA_RUN_CONFIG", ""),
                                   trial, phase, mapping, text, path_uses))
     except Exception:
-        return json.dumps({"status": "review_unavailable", "execution_effect": "none",
-                           "instruction": "Submit with the review limitation recorded; do not retry the review."})
+        return json.dumps({"status": "review_unavailable", "execution_effect": "none"})
 
 
 @mcp.tool()
@@ -184,9 +183,6 @@ async def create_task(
         return json.dumps(
             {
                 "error": "columns and okf_concept_ids must be lists, not strings",
-                "hint": 'Pass ["BMI", "LAB__HDL CHOLESTEROL, DIRECT"], not '
-                '"BMI, LAB__HDL CHOLESTEROL, DIRECT". Column names contain commas, '
-                "so a comma-separated string cannot be split back apart.",
             }
         )
 
@@ -423,9 +419,6 @@ async def read_context_payload(reference: str, pointer: str = "", offset: int = 
             {
                 "error": "Context payload unavailable or invalid selection",
                 "error_type": type(exc).__name__,
-                "hint": "Use the original context_reference and exact JSON pointers from its index. "
-                "Use a nonnegative offset and limit 1..12000. "
-                "Do not guess field names or read a response envelope as evidence.",
             }
         )
 
@@ -714,8 +707,6 @@ async def submit_result(
             {
                 "error": "Ambiguous error field; task state was not changed.",
                 "code": "ambiguous_error_field",
-                "hint": 'If successful, omit error or pass error="" and resubmit the complete result. '
-                "If execution failed, provide the actual failure description in error.",
             }
         )
     if error and (not execution_failed or interpretation.strip() or limitations.strip()):
@@ -723,10 +714,6 @@ async def submit_result(
             {
                 "error": "Failure was not confirmed; task state was not changed.",
                 "code": "failure_confirmation_required",
-                "hint": "For completed analysis, move caveats to limitations, omit error and resubmit "
-                "the interpretation. Inconsistent SHAP signs, sample size and missing reference "
-                "scales are limitations, not execution failures. Only a genuine technical "
-                "inability to execute may set execution_failed=true, with error and no result text.",
             }
         )
     if execution_failed and not error:
@@ -735,8 +722,6 @@ async def submit_result(
         return json.dumps(
             {
                 "error": "columns_used and columns_missing must be lists, not strings",
-                "hint": "Pass slice_columns' own columns_used / columns_missing arrays "
-                "through unchanged. Many column names contain a comma.",
             }
         )
     # `''` is the sentinel the UPDATE below reads as "this stage did not produce
@@ -1304,6 +1289,27 @@ async def read_board(
 
 
 @mcp.tool()
+def get_feature_evidence(reference: str, feature: str | None = None) -> str:
+    """Read the selected feature-to-concept mappings for a report's feature_evidence_reference.
+
+    Omit feature for all selected predictors. Each concept carries its recorded source and citations.
+    Match similarity compares a concept to a column. A predicted edge's scores describe the
+    cited relationship. An empty citation list means no path citation was recorded.
+    """
+    from pathlib import Path
+    from memstara.feature_evidence import lookup
+
+    try:
+        config = os.environ.get("MEMSTARA_RUN_CONFIG")
+        if not config:
+            raise ValueError("No active execution")
+        data = lookup(Path(config).resolve().parent, _pipeline_run(), reference, feature)
+        return json.dumps(data, ensure_ascii=False)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return json.dumps({"error": str(exc) if isinstance(exc, ValueError) else "Feature evidence unavailable"})
+
+
+@mcp.tool()
 async def read_results(
     run_tag: str = "", include_match_trace: bool = False, trial_start: int | None = None, trial_end: int | None = None
 ) -> str:
@@ -1424,7 +1430,7 @@ async def read_question_catalog(limit: int = 200) -> str:
             {
                 "duplicate_scope": "current_replicate",
                 "questions": [],
-                "note": "Submit grounded questions; local duplicates are checked on submission.",
+                "duplicate_check": "on_submission",
             }
         )
     if plan.get("hypothesis_policy", {}).get("version") not in ("knowledge_only_v1", "iterative_discovery_v1"):
@@ -1744,9 +1750,6 @@ async def propose_questions(
                 {
                     "code": "empty_question_batch",
                     "why": "No candidate was submitted, so no scientific or mapping validation occurred.",
-                    "action": "Reassess the fixed contract and permitted evidence, then submit a concrete "
-                    "supported proposal. An empty list does not establish corpus exhaustion or "
-                    "predictor leakage. If support remains insufficient, report the precise limitation.",
                 }
             ],
         }
@@ -1767,7 +1770,7 @@ async def propose_questions(
                 failure = {
                     "code": "mapping_preflight_unavailable",
                     "why": type(exc).__name__,
-                    "action": "Retry when the mapping service is available; do not infer missing data.",
+                    "retryable": True,
                 }
             if failure:
                 preflight_rejected.append(failure)
@@ -1908,11 +1911,6 @@ async def propose_questions(
         return json.dumps(failure_response)
 
     response = {"added": added, "duplicates": duplicates, "skipped": skipped, "rejected": rejected}
-    if duplicates or skipped:
-        response["recovery_hint"] = (
-            "Choose a different knowledge-supported predictor combination; "
-            "rewording the same question will not resolve a duplicate."
-        )
     save_feedback(plan, origin_wave, writer, response)
     return json.dumps(response, ensure_ascii=False)
 

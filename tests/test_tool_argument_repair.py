@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 pytest.importorskip('motoro')
-from memstara.pipeline.llm import PipelineLLMService, question_submission_instructions
+from memstara.pipeline.llm import PipelineLLMService, tool_contracts
 from memstara.pipeline.diagnostics import call_context
 from memstara.pipeline.failures import PipelineExecutionFailure
 
@@ -42,8 +42,7 @@ def test_schema_repair_preserves_history_and_returns_only_valid_turn(context, mo
     assert len(calls) == 2
     assert history == original
     assert calls[0] == original
-    assert 'JSON objects' in calls[1][-1]['content']
-    assert reason in calls[1][-1]['content']
+    assert json.loads(calls[1][-1]['content']) == {'executed': False, 'tool_call_status': 'tool_args_schema_invalid'}
     assert not (context / 'pipeline_failure.json').exists()
 
 
@@ -112,7 +111,7 @@ def test_fifth_schema_retry_succeeds_without_replaying_prior_tool_history(contex
     messages = [
         {'role': 'assistant', 'tool_calls': [{'id': 'already-done', 'type': 'function',
          'function': {'name': 'read_question_catalog', 'arguments': '{}'}}]},
-        {'role': 'tool', 'tool_call_id': 'already-done', 'content': 'Saved result'},
+        {'role': 'tool', 'tool_call_id': 'already-done', 'content': '{"status":"saved"}'},
     ]
     original = copy.deepcopy(messages)
     assert asyncio.run(service.complete_with_tools(
@@ -120,7 +119,7 @@ def test_fifth_schema_retry_succeeds_without_replaying_prior_tool_history(contex
     assert len(histories) == 6 and messages == original
     for index, history in enumerate(histories):
         assert history[:2] == original
-        assert len(history) == 2 + index * 2
+        assert len(history) == 2 + index
         assert sum(row.get('role') == 'tool' for row in history) == 1
     assert not (context / 'pipeline_failure.json').exists()
 
@@ -191,8 +190,8 @@ def test_question_envelope_repair_validates_before_return(context, monkeypatch, 
     assert len(observed) == 2
     assert [x[0] for x in observed] == [4096, 8192 if capped else 4096]
     assert history == original and QUESTION_TOOLS == tools_before and config.max_tokens == 4096
-    assert 'INSIDE each proposal' in observed[0][1][-1]['content']
-    assert 'INSIDE each proposal' in observed[1][1][-1]['content']
+    assert observed[0][1] == original
+    assert json.loads(observed[1][1][-1]['content'])['executed'] is False
     # Repair never inserts a fabricated candidate or blank submission.
     assert all('tool_calls' not in m for _, messages in observed for m in messages)
     log = context / ('model_completion_repairs.jsonl' if capped else 'tool_argument_repairs.jsonl')
@@ -202,11 +201,11 @@ def test_question_envelope_repair_validates_before_return(context, monkeypatch, 
     assert not (context / 'pipeline_failure.json').exists()
 
 
-def test_submission_guidance_does_not_add_tools_or_leak_knowledge_to_other_roles():
-    assert question_submission_instructions([]) == ''
-    other = copy.deepcopy(QUESTION_TOOLS)
-    other[0]['function']['name'] = 'freeze_hybrid_candidate'
-    assert question_submission_instructions(other) == ''
-    guidance = question_submission_instructions(QUESTION_TOOLS)
-    assert 'okf_read' not in guidance and 'okf_search' not in guidance
-    assert 'never substitute an empty list' in guidance
+def test_tool_schema_retains_field_names_without_prose():
+    schema = {"type": "object", "properties": {"description": {"type": "string", "description": "extra"}},
+              "required": ["description"]}
+    tools = [{"function": {"name": "save", "description": "extra", "parameters": schema}}]
+    contract, = tool_contracts(tools)
+    assert contract["function"] == {"name": "save", "parameters": {
+        "type": "object", "properties": {"description": {"type": "string"}}, "required": ["description"]}}
+    assert tools[0]["function"]["description"] == "extra"

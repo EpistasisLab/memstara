@@ -56,9 +56,8 @@ def test_generator_receives_target_even_when_research_question_is_empty(monkeypa
     asyncio.run(board.questions_for_wave(None, {'hypothesis': 'agent'}, {'question': []},
                                         run_tag='new-run', wave=14, want=1))
     prompt = call.call_args.args[1]
-    assert "ONLY prediction target is 'FIXED_TARGET'" in prompt
-    assert 'Do not use previous AUC' in prompt
-    assert 'predictor_concepts' in prompt
+    assert json.loads(prompt)["target"] == "FIXED_TARGET"
+    assert "prior_iteration" not in json.loads(prompt)
 
 
 def test_proposal_rejects_bad_target_without_inserting(monkeypatch):
@@ -147,7 +146,7 @@ def test_absence_marker_cannot_mark_task_failed(monkeypatch, error):
     monkeypatch.setattr(bb.asyncpg, 'connect', unexpected_connection)
     reply = json.loads(asyncio.run(bb.submit_result(1, worker='interpret#1', error=error)))
     assert reply['code'] == 'ambiguous_error_field'
-    assert 'resubmit' in reply['hint']
+    assert 'hint' not in reply
     assert reply.get('ok') is not True
 
 
@@ -160,4 +159,4 @@ def test_interpretation_caveat_cannot_become_terminal_failure(monkeypatch, confi
         interpretation='Measured SHAP results.',
         error='SHAP signs differ across replicates; only 8 rows were explained.', execution_failed=confirmed)))
     assert result['code'] == 'failure_confirmation_required'
-    assert 'limitations' in result['hint']
+    assert 'hint' not in result

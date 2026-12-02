@@ -142,38 +142,9 @@ async def prepare(conn, plan, trial, columns, mappings, question_id):
         event_id = save(config, "attempts", event)
         return None, {"error": "This predictor combination is already used in this experiment and hypothesis skill",
                       "code": "duplicate_predictor_combination", "event_id": event_id,
-                      "duplicate_of": dict(duplicate), "instruction": (
-                          "Preserve every assigned concept. Select next-ranked CSV matcher alternatives and explain "
-                          "each change in feature_mapping.rationale. Request the next candidate page with offset "
-                          "if needed; no similarity floor applies. Do not merely reorder columns. "
-                          "Keep target/eligibility and source boundaries. Do not use previous outcomes. "
-                          "If no eligible alternative exists, report the actual exhaustion for recovery; "
-                          "do not claim completion or invent a column.")}
+                      "duplicate_of": dict(duplicate)}
     record["decision"] = "accept_unique_combination"
     record["attempt_id"] = save(config, "attempts", record)
     # A written attempt is not a committed task: acceptance is authoritative only
     # when this record appears in the committed task evaluation.
     return record, None
-
-
-def instructions(plan, wave=0):
-    if scope(plan, wave) is None:
-        return ""
-    return """
-CSV MAPPING POLICY: For both OKF and No Knowledge conditions, call match_concepts
-for every assigned question concept. The matcher searches only the CSV catalog,
-not OKF. Copy retrieval_id and the exact matcher_query into every feature_mapping.
-Use the highest-ranked eligible candidates first; explain any lower-ranked choice
-and measurement mismatch in rationale. Multiple columns may represent a concept.
-Cosine similarity has no minimum cutoff and is not evidence of equivalence.
-Use offset/next_offset to inspect further candidates without repeating prior pages.
-create_task detects order-independent duplicate predictor combinations within the
-same experiment, dataset, target and hypothesis skill (including replicates).
-On duplicate_predictor_combination, select next-ranked alternatives, preserve all
-question concepts and resubmit the mappings with explicit change reasons. Do not
-read previous results or append all failure history to the next request. The full
-retrievals and attempts are saved separately. If the eligible alternatives are
-exhausted, record the limitation for recovery, never fabricate success.
-No Knowledge still cannot retrieve OKF or cite graph evidence; label its rationale
-as general knowledge. OKF conditions still use actually retrieved OKF evidence.
-"""

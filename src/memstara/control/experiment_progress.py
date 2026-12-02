@@ -6,7 +6,7 @@ from pathlib import Path
 from memstara.logical_experiment import lineage, read, selected_loops
 
 
-def summarize(record):
+def summarize(record, *, source_indexes=None):
     if not record:
         return None
     try:
@@ -14,7 +14,7 @@ def summarize(record):
         config = read(directory / "config.json")
         if not config.get("combination_plan"):
             return None
-        sources = lineage(config, directory)
+        sources = lineage(config, directory, source_indexes=source_indexes)
         total = config["combination_plan"]["total_loops"]
         attempts: Counter[int] = Counter()
         completed: set[int] = set()

@@ -290,45 +290,6 @@ def validate_saved(contract, text, plan):
     return contract
 
 
-def generation_instructions(plan):
-    if not enabled(plan):
-        return ""
-    from memstara.pipeline.question_isolation import enabled as blind_enabled, instructions as blind_instructions
-    if blind_enabled(plan):
-        return blind_instructions(plan)
-    if plan.get("no_knowledge_condition"):
-        return (
-            f" The ONLY prediction target is {plan['y_column']!r}. Call propose_questions with "
-            "a questions array; inside each proposal supply predictor_concepts, "
-            "a general-knowledge rationale, source_ids=[], okf_tags=[], and proposed_mapping "
-            'with exact CSV columns and source_id="". Omit text and target; the server binds them. '
-            "Do not cite retrieved documents or supply prior-result lineage."
-        )
-    if plan.get("_hybrid_question"):
-        return " Preserve the frozen baseline and justify only actual graph-grounded additions."
-    from memstara.pipeline.iteration_learning import enabled as learning_enabled
-
-    rationale = (
-        "a rationale citing knowledge and supplied prior evidence"
-        if learning_enabled(plan)
-        else "a knowledge-only rationale"
-    )
-    return (
-        f" The ONLY prediction target is {plan['y_column']!r}; this is an outcome, never an input feature. "
-        "Knowledge graph endpoints are candidate predictor concepts, not alternative outcomes. "
-        "Call propose_questions with a questions array. Inside each proposal supply predictor_concepts "
-        "(a list of phenotype/measurement names), source_ids (exact document IDs read with okf_read), "
-        f"okf_tags, and {rationale}. "
-        "Omit target and text: the server binds them to the fixed run target. "
-        "Read the source's actual section headings and concrete Instances; relation names such as "
-        "SYMPTOMMANIFESTATIONOFDISEASE or ISA are not clinical predictors. Do not put prediction "
-        "instructions in predictor_concepts. Distinguish retrieved relationships from the hypothesis "
-        "linking them to the fixed target; an exact-target edge is not required. If no defensible "
-        "candidate remains after checking the permitted sources and predictors, report the concrete "
-        "limitation; an empty proposal is not completed work."
-    )
-
-
 class MappingValidationError(ValueError):
     """Structural submission defects, not a finding of clinical unavailability."""
 

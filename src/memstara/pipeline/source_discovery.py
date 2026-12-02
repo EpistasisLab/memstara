@@ -19,19 +19,6 @@ SEARCH = {
     "predicted_edges": "okf_search_link_predictions",
 }
 OUTCOME_EVIDENCE = ("directly_reported", "indirect", "inconclusive_or_null", "not_established")
-INSTRUCTIONS = (
-    "This independent discovery session overrides any skill instructions about consulting other "
-    "collections, confirming a hypothesis, or filtering candidates by strength of support. Use only "
-    "the assigned collection. Search and browse to discover potential predictor concepts, then register "
-    "every distinct candidate you identify promptly. The quote establishes where a concept was found. "
-    "Register it even if direct evidence for the outcome is absent, indirect, weak, or null. Record "
-    "outcome_evidence_status for each concept and explain uncertainty in the rationale. Preserve the "
-    "provenance of predicted edges by citing the actual row when used. Do not invent support. You may "
-    "finish without candidates if you found none. Do not omit a discovered candidate for lack of evidence. "
-    "Five model turns are available. Open a promising example immediately by source_id, then "
-    "register before continuing to search. Submit compact entries using the offered tool schema, "
-    "one concept per entry. Use a concise concept label and quote the source text exactly."
-)
 
 
 def begin(state, system, plan, group, turns):
@@ -41,79 +28,15 @@ def begin(state, system, plan, group, turns):
     state["finished"] = False
     initial = {"target": plan["y_column"], "objective": plan.get("question"),
                "collection": group}
-    instructions = INSTRUCTIONS
-    if plan["hypothesis_policy"].get("random_read") == RANDOM_READ:
-        instructions = instructions.replace("Open a promising example immediately by source_id", "Call okf_read_random first")
-        instructions += (" The first draw size is randomized. Use returned text or graph rows immediately. "
-                         "Open literature sections by their character offsets. Based on what you find, "
-                         "register candidates, follow up with a search, or draw again. On later draws "
-                         "choose a smaller count for depth or a larger count for breadth.")
-        state["draw_number"] = 0
-        state["read_items"] = []
-    elif group == "all":
-        sampling = ("Each call draws one unseen item independently from each available source."
-                    if plan["hypothesis_policy"].get("random_read") == PER_SOURCE
-                    else "Each call draws exactly one unseen item from their combined pool.")
-        instructions = (
-            "Explore literature, existing graph paths, and predicted edges in one conversation. "
-            "Call okf_read_random first. " + sampling + " "
-            "Follow up in any collection. Register every distinct candidate from opened source text, "
-            "even without direct outcome evidence. Copy an exact supporting quote, packet and source ID. Cite rows "
-            "that inspired it and record outcome_evidence_status separately. Up to 15 turns are available."
-        )
-        if plan["hypothesis_policy"].get("source_followup") in (SEARCH_AND_OPEN, TYPED_READ):
-            instructions += (
-                " After the first draw, choose terms independently for each collection using the objective, "
-                "skill and that collection's own clues. Search all three early; you may batch calls. "
-                "For each collection with hits, choose a promising hit and use okf_browse at its source_id "
-                "and text_offset. For a predicted endpoint hit inspect its actual row. If no hits are found, "
-                "you may refine the query or continue. Register plausible concepts from any source; "
-                "a search or read does not require proposing or citing a concept."
-            )
-            state["source_followup"] = {group_name: {} for group_name in SEARCH}
-            if plan["hypothesis_policy"].get("source_followup") == TYPED_READ:
-                instructions = instructions.replace("use okf_browse at its source_id and text_offset",
-                                                    "use its source-specific reader")
-                instructions += (
-                    " Send each independent topic as one array entry. Select a literature hit by source_id "
-                    "and text_offset, a graph path or predicted edge by source_id and path_id from row_results. "
-                    "For existing graph document hits, read the returned source and passage offset. For predicted edge hits, inspect the returned row. A row receipt links "
-                    "its exact path automatically to each concept registered from it. For each specifically read "
-                    "row that yields no concept, call record_unused_row with its packet_id and your reason. "
-                    "Batch independent calls early. Do not cite a reviewed but unused row as evidence."
-                )
-                if plan["hypothesis_policy"].get("candidate_retention") == EXPLORATORY:
-                    instructions += (
-                        " Inspect each named endpoint, intermediate or measurement for a candidate in scope. "
-                        "Register each plausible predictor even when the mechanism is hard to explain, the "
-                        "prediction is low-ranked, evidence is null, or no paper confirms it. State what the "
-                        "source actually contains and what remains unknown; use not_established for an "
-                        "unknown outcome relationship. Do not invent a mechanism or an expected direction. "
-                        "Use record_unused_row only when no new eligible predictor can be named. Give "
-                        "a concrete eligibility reason; uncertainty alone is not a reason to omit a lead."
-                    )
-                if plan["hypothesis_policy"].get("concept_label_policy") == AGENT_LABEL:
-                    instructions += (
-                        " You may name a candidate in your own words. If the label changes the meaning or "
-                        "scope of the quoted measurement, explain the difference in the rationale and mark "
-                        "the outcome relationship as uncertain where appropriate. The evidence_quote must "
-                        "be an exact excerpt from the opened packet."
-                    )
-                if plan["hypothesis_policy"].get("read_each_before_registration"):
-                    instructions += (
-                        " Before your first registration, search all three collections and open at least "
-                        "one returned hit from each collection with matches. You may batch the three searches "
-                        "and then batch independent reads. A zero-hit search completes that collection. "
-                        "The initial random draw does not replace these reads. Registration becomes available "
-                        "once the required reads are complete; you may then submit any number of concepts "
-                        "from any of the sources."
-                    )
-                for entry in state["source_followup"].values():
-                    entry["row_reviews"] = {}
+    policy = plan["hypothesis_policy"]
+    if policy.get("random_read") == RANDOM_READ or group == "all":
         state.update(draw_number=0, read_items=[])
     else:
         initial["overview"] = state["source_overview"][group]
-    state["messages"].extend([{"role": "system", "content": system + "\n\n" + instructions},
+    if group == "all" and policy.get("source_followup") in (SEARCH_AND_OPEN, TYPED_READ):
+        typed = policy["source_followup"] == TYPED_READ
+        state["source_followup"] = {name: ({"row_reviews": {}} if typed else {}) for name in SEARCH}
+    state["messages"].extend([{"role": "system", "content": system},
                               {"role": "user", "content": json.dumps(initial, ensure_ascii=False)}])
 
 
@@ -167,10 +90,10 @@ def search_read_gaps(progress):
     gaps = []
     for group, entry in progress.items():
         if not entry.get("searched"):
-            gaps.append("Search with " + SEARCH[group])
+            gaps.append({"collection": group, "pending_tool": SEARCH[group]})
         elif entry.get("had_matches") and not entry.get("opened"):
             reader = READ[group] if "row_reviews" in entry else "okf_browse"
-            message = "Open a returned " + group + " hit at its matching position with " + reader
+            message = {"collection": group, "pending_tool": reader}
             if targets := entry.get("targets"):
                 target = targets[0]
                 args = {"source_id": target["source_id"]}
@@ -178,7 +101,7 @@ def search_read_gaps(progress):
                     args["path_id"] = target["path_id"]
                 else:
                     args["text_offset"] = target["offset"]
-                message += "; one exact call is " + reader + "(" + json.dumps(args) + ")"
+                message["arguments"] = args
             gaps.append(message)
     return gaps
 
@@ -188,7 +111,7 @@ def followup_gaps(progress):
     for entry in progress.values():
         for packet, row in entry.get("row_reviews", {}).items():
             if not row.get("concept_ids") and not row.get("unused_reason"):
-                gaps.append(f"Register concepts from packet {packet} or record_unused_row with a reason")
+                gaps.append({"packet_id": packet, "status": "unreviewed"})
     return gaps
 
 

@@ -84,7 +84,7 @@ def test_legacy_fanout_handoff_uses_every_original_without_generated_headings(tm
     invoke = AsyncMock(return_value=(output, {'status': 'completed'}))
     text, _ = asyncio.run(execute({'run_tag': 'test'}, 13, tmp_path, ('agent',),
         {'registry': None}, invoke, AsyncMock(return_value={'results': [original]})))
-    payload = json.loads(invoke.call_args.args[1].split('\n', 1)[1])
+    payload = json.loads(invoke.call_args.args[1])
     assert payload['interpretation'] == '\n\n'.join(texts)
     assert [item['text'] for item in payload['interpretations']] == texts
     assert payload['interpretations'][0]['limitations'] == 'caveat'

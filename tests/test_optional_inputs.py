@@ -78,9 +78,9 @@ def test_no_csv_full_workflow_records_six_handoffs_and_no_empirical_metrics(
         context.setattr(os,'environ',dict(os.environ))
         activate(profile)
         assert asyncio.run(run(args,root,invoke=invoke,persist=persist)) == 0
-    assert "approximately 375 words" in systems[-1]
-    assert all("Explanation report length:" not in system for system in systems[:5])
-    assert all("approximately 375 words" in system for system in systems[5:])
+    assert all("approximately 375 words" not in system for system in systems)
+    assert all(r["report_words"] is None for r in requests[:5])
+    assert all(r["report_words"] == 375 for r in requests[5:])
     assert json.loads((root/"config.json").read_text())["explanation_words"] == 375
     assert len(requests)==8  # Six stages plus two bounded narrative revisions.
     assert [len(r['prior_stages']) for r in requests]==list(range(6)) + [5, 5]

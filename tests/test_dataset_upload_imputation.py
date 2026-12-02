@@ -9,7 +9,6 @@ from memstara.dataset_upload import upload
 from memstara.missing_values import TrainingImputer, POLICY
 from memstara.research_inputs import inspect, register, prepare
 from memstara.evaluation import score, DataQualityError
-from memstara.reproducibility import replay
 
 
 def payload(raw):
@@ -173,6 +172,6 @@ def test_consented_study_freezes_and_informs_ml_agent(registered, tmp_path, monk
     assert frozen['missing_value_policy'] == POLICY
     assert 'a' in [f['column'] for f in frozen['feature_context']['features']]
     specification = context(frozen, frozen['evaluation'])
-    assert 'User approved imputation' in specification['preprocessing_contract']
+    assert specification['preprocessing_contract']['missing_policy'] == 'impute_train_v1'
     proposal = {**specification['proposal_template'], 'rationale': 'Verify consented training-only imputation'}
     validate_ml(proposal, frozen, frozen['evaluation'])

@@ -139,7 +139,14 @@ def execute(path, target, evaluation, snapshot, proposal):
         accepted_path = path.with_suffix(".ml-plan.json")
         result_path = path.with_suffix(".paired-evaluation.json")
         if accepted_path.exists():
-            if json.loads(accepted_path.read_text()) != record:
+            previous = json.loads(accepted_path.read_text())
+            # A retry can use either tool template. Compare effective settings and
+            # input identity while retaining the originally accepted raw proposal.
+            resolution = record.get("proposal_resolution")
+            original = previous.get("proposal_resolution")
+            if resolution and original and "agent_proposal" in original:
+                resolution["agent_proposal"] = original["agent_proposal"]
+            if previous != record:
                 raise ValueError("Accepted ML settings/input cannot change after evaluation starts")
             if result_path.exists():
                 result = json.loads(result_path.read_text())

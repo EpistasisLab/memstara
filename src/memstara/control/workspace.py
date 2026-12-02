@@ -142,6 +142,7 @@ class PipelineWorkspace:
         with self.lock, catalog_snapshot():
             out = []
             removed = []
+            source_indexes = {}
             for item in list(self.items):
                 manager = self.manager(item["id"])
                 current = manager.running()
@@ -195,7 +196,7 @@ class PipelineWorkspace:
                         "running": current,
                         "latest": latest,
                         "progress": progress,
-                        "experiment_progress": summarize(latest),
+                        "experiment_progress": summarize(latest, source_indexes=source_indexes),
                         "deleting": bool(item.get("deleting")),
                         "loop_totals": loop_totals(
                             manager.history_records()

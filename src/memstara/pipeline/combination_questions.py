@@ -16,21 +16,6 @@ def enabled(plan):
     return (plan or {}).get("hypothesis_policy", {}).get("combination_questions") == VERSION
 
 
-def instructions():
-    return (
-        "\nINDEPENDENT COMBINATION EVALUATION: Earlier Loops test other scheduled configurations. "
-        "A supported question may be evaluated again in this Loop; a matching question in an "
-        "earlier Loop is NOT a reason to declare the corpus exhausted. Duplicate exclusion "
-        "applies within this Loop only. Do not select predictors from earlier ML performance. "
-        "Read source documents and submit a supported question with propose_questions even "
-        "when its predictors match a previous Loop. Do not claim every possible question has "
-        "been exhausted based on a few search results. Never invent missing measurements or "
-        "citations. If no supported question can be established, explain the specific limitation. "
-        "Independent generations need not be identical; do not attribute their differences "
-        "solely to downstream skill choices.\n"
-    )
-
-
 def skip_unavailable(plan, run_dir, wave, checkpoint, *, dry_streak, waves_run, seeded_total, missing_trials):
     """Advance only a verified empty bank, never a provider/DB exception."""
     if not enabled(plan):

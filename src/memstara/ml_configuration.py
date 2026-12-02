@@ -108,6 +108,18 @@ CHOICES: dict[str, dict[str, list[str | bool | None]]] = {
 INTEGERS = {"max_iter", "n_estimators", "max_depth", "max_bin", "random_state"}
 
 
+class MLPlanError(ValueError):
+    """A pre-fit rejection with machine-readable, server-defined constraints."""
+
+    def __init__(self, message, field, **constraints):
+        super().__init__(message)
+        self.field = field
+        self.constraints = constraints
+
+    def response(self):
+        return {"error": str(self), "code": "invalid_ml_plan", "field": self.field, **self.constraints}
+
+
 def override_schema():
     """The UI consumes the same bounded parameter contract as execution."""
     return {
@@ -204,7 +216,7 @@ def enabled(snapshot):
     return (snapshot or {}).get("ml_configuration_policy", {}).get("version") in {VERSION, "agent_paired_ml_v1"}
 
 
-def context(snapshot, evaluation):
+def context(snapshot, evaluation, *, editable_only=False):
     if uses_default(snapshot):
         if snapshot.get("controlled_comparison") or snapshot.get("ml_overrides"):
             raise ValueError("Default Logistic Regression does not accept model overrides")
@@ -222,7 +234,6 @@ def context(snapshot, evaluation):
                 "data_seed": evaluation["seed"],
                 "test_size": evaluation["test_size"],
             },
-            "instructions": "Call train_and_score without ml_plan. The server applies installed-library defaults.",
         }
     controls = (snapshot or {}).get("controlled_comparison")
     if controls:
@@ -233,9 +244,6 @@ def context(snapshot, evaluation):
             editable_parameter_choices={},
             editable_common_settings={},
             plan_source="server_frozen",
-            instructions="Matched comparison: the server applies proposal_template directly. "
-            "Call train_and_score with path and y_column; omit ml_plan. "
-            "Any supplied ml_plan is recorded but cannot override the frozen plan.",
         )
         base["fixed"]["controlled_comparison"] = True
         base["fixed"]["primary_model"] = controls["ml_plan"]["primary_model"]
@@ -291,51 +299,22 @@ def context(snapshot, evaluation):
             "system_parameters": "CPU execution, one worker/thread, binary-classification objective, "
             "and the installed-library compatibility contract remain server-owned.",
         },
-        "preprocessing_contract": "No row cleaning or imputation. LR requires complete predictors. "
-        "Categoricals use training-fold one-hot encoding. "
-        "Numeric scaling is agent-selected.",
-        "instructions": "Return the complete proposal_template with fresh stochastic choices and rationale. "
-        "For every new pipeline execution, choose new values for every editable statistical "
-        "parameter, numeric scaling, threshold, and CV folds; do not copy template defaults. "
-        "Configure only the selected model before seeing results. "
-        "Preserve upstream features/splits. "
-        "LR l1 requires liblinear. No hold-out tuning; accepted proposals are immutable.",
     }
     from memstara.evaluation import classifier_seed_policy, CLASSIFIER_SEED_POLICY
+    from memstara.missing_values import resolve_policy
+    from memstara.preprocessing_policy import typed_predictors
 
     if classifier_seed_policy(snapshot) == CLASSIFIER_SEED_POLICY:
         specification["fixed"]["classifier_seed_policy"] = CLASSIFIER_SEED_POLICY
-        specification["instructions"] += (
-            " The server applies each recorded split seed as classifier random_state "
-            "before fitting; any proposed random_state is recorded but cannot override the split seed."
-        )
-    if prepared_input:
-        specification["preprocessing_contract"] = (
-            "Require prepared numeric predictors. No automatic encoding or scaling. "
-            "Missing values block execution for every classifier; no imputation is permitted."
-        )
-        specification["instructions"] = (
-            specification["instructions"].replace("parameter, numeric scaling, threshold", "parameter, threshold")
-            + " Keep scale_numeric false."
-        )
-    from memstara.missing_values import resolve_policy
-
-    if resolve_policy(snapshot) == "impute_train_v1":
-        specification["preprocessing_contract"] = (
-            "User approved imputation: training-only mean for continuous predictors and mode for binary or "
-            "declared categorical predictors, fitted inside each CV fold and applied to test data. "
-            "Never impute before splitting, alter rows or impute target labels. "
-            + ("No automatic encoding or scaling." if prepared_input else "Encoding follows the frozen policy.")
-        )
-    from memstara.preprocessing_policy import typed_predictors
-
-    if typed_predictors(snapshot):
-        specification["preprocessing_contract"] = (
-            "User-approved training-only mean/mode imputation when enabled. "
-            "Use the frozen predictor_types: continuous means, categorical/binary modes. "
-            "Fit categorical encoding inside each training/CV fold; never on test data. "
-            "No scaling, row removal or target imputation."
-        )
+    typed = typed_predictors(snapshot)
+    specification["preprocessing_contract"] = {
+        "predictor_types": "frozen" if typed else "inferred",
+        "input": "numeric" if prepared_input and not typed else "mixed",
+        "categorical_encoding": "none" if prepared_input and not typed else "training_fold_one_hot",
+        "numeric_scaling": "disabled" if prepared_input or typed else "agent_selected",
+        "missing_policy": resolve_policy(snapshot),
+        "row_removal": False, "target_imputation": False,
+    }
     overrides = validate_overrides(snapshot.get("ml_overrides", {}))
     if prepared_input and any(v.get("scale_numeric") for v in overrides.get("models", {}).values()):
         raise ValueError("Automatic scaling is disabled; remove scale_numeric overrides")
@@ -354,10 +333,12 @@ def context(snapshot, evaluation):
                 specification["editable_parameter_ranges"][name].pop(key, None)
                 specification["editable_parameter_choices"][name].pop(key, None)
         specification["fixed"]["user_overrides"] = overrides
-        specification["instructions"] += (
-            " User overrides are fixed and take precedence. "
-            "Choose only remaining automatic settings; do not replace fixed user values."
-        )
+    if editable_only:
+        ranges = specification["editable_parameter_ranges"][chosen_model]
+        choices = specification["editable_parameter_choices"][chosen_model]
+        editable = ranges.keys() | choices.keys()
+        model = specification["proposal_template"]["models"][chosen_model]
+        model["parameters"] = {k: v for k, v in model["parameters"].items() if k in editable}
     return specification
 
 
@@ -373,7 +354,7 @@ def resolve(proposal, snapshot, evaluation):
     chosen = default_plan() if fallback else controls["ml_plan"] if controls else proposal
     if overrides:
         chosen = apply_overrides(chosen, overrides)
-    effective = validate(chosen, snapshot, evaluation)
+    effective = validate(chosen, snapshot, evaluation, agent_input=not (controls or fallback))
     return effective, {
         "source": (
             "sklearn_default"
@@ -392,7 +373,7 @@ def resolve(proposal, snapshot, evaluation):
     }
 
 
-def validate(proposal, snapshot, evaluation):
+def validate(proposal, snapshot, evaluation, *, agent_input=False):
     if uses_default(snapshot):
         expected = context(snapshot, evaluation)["proposal_template"]
         if proposal != expected:
@@ -405,58 +386,70 @@ def validate(proposal, snapshot, evaluation):
         snapshot = {k: v for k, v in snapshot.items() if k != "controlled_comparison"}
     spec = context(snapshot, evaluation)
     if not isinstance(proposal, dict) or set(proposal) != {"primary_model", "folds", "models", "rationale"}:
-        raise ValueError("ml_plan requires primary_model, folds, models and rationale")
-    if proposal["primary_model"] not in MODELS:
-        raise ValueError("primary_model must be logistic_regression or xgboost")
-    if (
-        not controls
-        and snapshot.get("_selected_ml_primary")
-        and (proposal["primary_model"] != snapshot["_selected_ml_primary"])
-    ):
-        raise ValueError("primary_model must match the selected ML skill")
+        raise MLPlanError("ml_plan requires primary_model, folds, models and rationale", "ml_plan",
+                          required_fields=["primary_model", "folds", "models", "rationale"])
+    proposal = copy.deepcopy(proposal)
+    primary = selected_model(snapshot)
+    if proposal["primary_model"] != primary:
+        raise MLPlanError("primary_model must match the selected ML skill", "primary_model", expected=primary)
     if type(proposal["folds"]) is not int or proposal["folds"] not in (0, 2, 3, 4, 5):
-        raise ValueError("folds must be 0 or 2–5")
+        raise MLPlanError("folds must be 0 or 2–5", "folds", choices=[0, 2, 3, 4, 5])
     if not isinstance(proposal["rationale"], str) or not 1 <= len(proposal["rationale"].strip()) <= 8000:
-        raise ValueError("Provide a non-empty rationale (up to 8000 characters)")
-    expected = {selected_model(snapshot)}
-    if not isinstance(proposal["models"], dict) or set(proposal["models"]) != expected:
-        raise ValueError("ml_plan must configure only the selected ML model")
-    for name in expected:
-        choice = proposal["models"][name]
-        if not isinstance(choice, dict) or set(choice) != {"parameters", "scale_numeric", "threshold"}:
-            raise ValueError("Each model requires parameters, scale_numeric and threshold")
-        if type(choice["scale_numeric"]) is not bool:
-            raise ValueError("scale_numeric must be boolean")
-        from memstara.preprocessing_policy import analysis_ready
+        raise MLPlanError("Provide a non-empty rationale (up to 8000 characters)", "rationale",
+                          minimum_length=1, maximum_length=8000)
+    if not isinstance(proposal["models"], dict) or set(proposal["models"]) != {primary}:
+        raise MLPlanError("ml_plan must configure only the selected ML model", "models", required_fields=[primary])
+    choice = proposal["models"][primary]
+    if not isinstance(choice, dict) or set(choice) != {"parameters", "scale_numeric", "threshold"}:
+        raise MLPlanError("Each model requires parameters, scale_numeric and threshold", primary,
+                          required_fields=["parameters", "scale_numeric", "threshold"])
+    from memstara.preprocessing_policy import analysis_ready
 
-        if analysis_ready(snapshot) and choice["scale_numeric"]:
-            raise ValueError("Automatic scaling is disabled; scale_numeric must be false")
-        number(choice["threshold"], 0.05, 0.95, "threshold")
+    prepared = analysis_ready(snapshot)
+    if agent_input and prepared:
+        choice["scale_numeric"] = False
+    if type(choice["scale_numeric"]) is not bool:
+        raise MLPlanError("scale_numeric must be boolean", "scale_numeric", choices=[True, False])
+
+    if prepared and choice["scale_numeric"]:
+        raise ValueError("Automatic scaling is disabled; scale_numeric must be false")
+    number(choice["threshold"], 0.05, 0.95, "threshold")
+    parameters = choice["parameters"]
+    defaults = spec["proposal_template"]["models"][primary]["parameters"]
+    if agent_input:
+        # Overrides have already been applied. Older callers can send the full
+        # library dictionary. Only explicitly configurable keys cross into the fit.
+        configurable = RANGES[primary].keys() | CHOICES[primary].keys()
+        if not isinstance(parameters, dict) or parameters.keys() - defaults.keys():
+            raise MLPlanError("Unsupported model parameters", "parameters", allowed_fields=sorted(configurable))
+        missing = configurable - parameters.keys()
+        if missing:
+            raise MLPlanError("Missing editable model parameters", "parameters", missing_fields=sorted(missing))
+        choice["parameters"] = {k: parameters[k] if k in configurable else v for k, v in defaults.items()}
         parameters = choice["parameters"]
-        defaults = spec["proposal_template"]["models"][name]["parameters"]
-        if not isinstance(parameters, dict) or set(parameters) != set(defaults):
-            raise ValueError("Supply the complete installed-library parameter dictionary from get_ml_configuration")
-        for key, value in parameters.items():
-            if key in RANGES[name]:
-                number(value, *RANGES[name][key], key)
-                if key in INTEGERS and type(value) is not int:
-                    raise ValueError(f"{key} must be an integer")
-            elif key in CHOICES[name]:
-                if not any(type(value) is type(item) and value == item for item in CHOICES[name][key]):
-                    raise ValueError(f"{key} is outside the supported choices")
-            elif type(value) is not type(defaults[key]) or value != defaults[key]:
-                raise ValueError(f"{name}.{key} is fixed by the server contract")
-        if name == "logistic_regression" and parameters["penalty"] == "l1" and parameters["solver"] != "liblinear":
-            raise ValueError("LR l1 requires liblinear")
+    if not isinstance(parameters, dict) or set(parameters) != set(defaults):
+        raise ValueError("Supply the complete installed-library parameter dictionary from get_ml_configuration")
+    for key, value in parameters.items():
+        if key in RANGES[primary]:
+            number(value, *RANGES[primary][key], key)
+            if key in INTEGERS and type(value) is not int:
+                raise MLPlanError(f"{key} must be an integer", key, expected_type="integer")
+        elif key in CHOICES[primary]:
+            if not any(type(value) is type(item) and value == item for item in CHOICES[primary][key]):
+                raise MLPlanError(f"{key} is outside the supported choices", key, choices=CHOICES[primary][key])
+        elif type(value) is not type(defaults[key]) or value != defaults[key]:
+            raise ValueError(f"{primary}.{key} is fixed by the server contract")
+    if primary == "logistic_regression" and parameters["penalty"] == "l1" and parameters["solver"] != "liblinear":
+        raise MLPlanError("LR l1 requires liblinear", "solver", expected="liblinear", penalty="l1")
     overrides = validate_overrides(snapshot.get("ml_overrides", {}))
     if overrides and apply_overrides(proposal, overrides) != proposal:
         raise ValueError("ML settings must preserve the fixed advanced user settings")
-    return copy.deepcopy(proposal)
+    return proposal
 
 
 def number(value, low, high, name):
     if type(value) not in (float, int) or not math.isfinite(value) or not low <= value <= high:
-        raise ValueError(f"{name} must be finite and within [{low}, {high}]")
+        raise MLPlanError(f"{name} must be finite and within [{low}, {high}]", name, minimum=low, maximum=high)
 
 
 def identity(path: Path, snapshot, evaluation, proposal):

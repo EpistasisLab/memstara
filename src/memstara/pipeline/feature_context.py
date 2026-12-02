@@ -60,25 +60,3 @@ def freeze_feature_context(
             {"column": entry.feature_name, "meaning": entry.match_text, "kind": entry.feature_type} for entry in entries
         ],
     }
-
-
-def instructions(snapshot: dict | None) -> str:
-    if snapshot is None:
-        return ""
-    context = snapshot.get("feature_context")
-    if context is None:
-        return ""  # Historical snapshots retain their original experimental conditions.
-    features = context.get("features")
-    if not isinstance(features, list) or not features:
-        raise ValueError("Frozen feature context is empty; cannot generate data-grounded questions")
-    target = snapshot.get("y_column")
-    if any(row.get("column") == target for row in features):
-        raise ValueError("Outcome leaked into predictor context")
-    return (
-        "\nGenerate concepts from the fixed research contract and the skill's permitted knowledge. "
-        "Variable availability is not evidence of association. Do not use a predictor catalog "
-        "to originate or replace question concepts. A later mapping stage uses semantic matcher "
-        "results for exact column names and measurement descriptions; these are not a validated "
-        "clinical data dictionary. Report unsupported mappings and unknown timing, units or coding "
-        "without inventing measurements. Preserve the driver's assigned stage and output schema.\n"
-    )

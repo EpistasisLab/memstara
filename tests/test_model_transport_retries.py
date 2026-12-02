@@ -22,13 +22,13 @@ def test_upstream_retry_wrapper_is_available_and_disabled_per_request(monkeypatc
     attempts = []
 
     @retry(stop=stop_after_attempt(3), wait=wait_none(), reraise=True)
-    async def upstream(self, marker):
+    async def upstream(self, marker, messages):
         attempts.append(marker)
         raise ConnectionResetError('synthetic transport failure')
 
     monkeypatch.setattr(LLMService, method, upstream)
     with pytest.raises(ConnectionResetError, match='synthetic transport failure'):
-        asyncio.run(getattr(PipelineLLMService(), method)('request'))
+        asyncio.run(getattr(PipelineLLMService(), method)('request', []))
     assert attempts == ['request']
 
 
@@ -171,7 +171,7 @@ def test_server_error_recovers_on_fifth_retry_with_unchanged_tool_history(contex
     messages = [{'role': 'system', 'content': 'synthetic'},
                 {'role': 'assistant', 'tool_calls': [{'id': 'done', 'type': 'function',
                  'function': {'name': 'read', 'arguments': '{}'}}]},
-                {'role': 'tool', 'tool_call_id': 'done', 'content': 'already executed'}]
+                {'role': 'tool', 'tool_call_id': 'done', 'content': '{"status":"executed"}'}]
     original = json.loads(json.dumps(messages))
     attempts = []
 
@@ -259,5 +259,5 @@ def test_upstream_retry_interface_preserved_without_multiplying_requests(method,
     invoke = getattr(PipelineLLMService(), method)
     assert callable(invoke.retry_with)
     with pytest.raises(ConnectionResetError):
-        asyncio.run(invoke())
+        asyncio.run(invoke('request', []))
     assert len(attempts) == 1

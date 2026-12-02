@@ -241,7 +241,7 @@ def model_records(directory, run_id):
     return records
 
 
-async def prepare(snapshot, rows, loop, directory):
+async def prepare(snapshot, rows, loop, directory, *, feature_tool=False):
     from memstara.pipeline.ablation import enabled
     from memstara.pipeline.no_knowledge import scope
 
@@ -259,10 +259,14 @@ async def prepare(snapshot, rows, loop, directory):
     expert = SKILLS[name]
     interpretations = handoffs(snapshot, rows, loop)
     items = []
+    originals = {row["result_id"]: row for row in rows}
     for row in interpretations:
         if no_okf:
             items.append(row)
             continue
+        if feature_tool:
+            from memstara.feature_evidence import attach
+            attach(row, originals[row["result_id"]], snapshot, directory.parent)
         # Deterministic query from the same hypothesis; never another Loop's findings.
         query = row["hypothesis"]
         write_record(
@@ -293,14 +297,8 @@ async def prepare(snapshot, rows, loop, directory):
     }
     # No credentials, connection names, or raw dataset rows are put in the model message.
     visible = {k: payload[k] for k in ("run_tag", "loop", "expert", "results")}
-    message = "Input for the selected Explanation skill:\n" + json.dumps(visible, ensure_ascii=False, default=str)
-    if no_okf:
-        message += (
-            "\nNO-OKF CONDITION: No external knowledge was retrieved or supplied. "
-            "Explain only the supplied analysis and Interpretation results. General model knowledge "
-            "must be identified as unverified. Do not invent citations or claim database evidence. "
-            "This condition overrides the skill's retrieval and source-citation requirements."
-        )
+    visible.update(knowledge_condition=payload["knowledge_condition"], target_words=snapshot.get("explanation_words"))
+    message = json.dumps(visible, ensure_ascii=False, default=str)
     payload["user_prompt"] = message
     receipt = write_record(directory, "input", payload)
     return {"payload": payload, "receipt": receipt, "prompt": message}
@@ -407,10 +405,12 @@ async def execute(snapshot, loop, run_dir, args, kwargs, invoke, read_board_tool
             raise ValueError("Could not read completed Interpretation results")
         if loop is not None and any(row.get("trial") != loop - 1 for row in data["results"]):
             raise ValueError("Explanation evidence is outside the current loop")
-        prepared = await prepare(snapshot, data["results"], loop, directory)
-        # A dedicated fresh run receives only the bound expert evidence. The
-        # framework final-answer mechanism remains available; broad tools do not.
-        text, entry = await invoke(args[0], prepared["prompt"], **{**kwargs, "tools": []})
+        from memstara.feature_evidence import report_tools
+        tools = report_tools(kwargs.get("tools", []))
+        prepared = await prepare(snapshot, data["results"], loop, directory, feature_tool=bool(tools))
+        if not any("feature_evidence_reference" in row for row in prepared["payload"]["results"]):
+            tools = []
+        text, entry = await invoke(args[0], prepared["prompt"], **{**kwargs, "tools": tools})
         write_record(
             directory,
             "response",

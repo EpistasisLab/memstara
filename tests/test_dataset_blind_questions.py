@@ -61,7 +61,7 @@ def test_tool_allowlist_excludes_all_dataset_and_indirect_readers(no_knowledge):
                             'read_board', 'read_results', 'read_file', 'shell', 'review_candidate']
     result = qi.tools_for([{'tool_name': n} for n in names], {'no_knowledge_condition': no_knowledge})
     assert {t['tool_name'] for t in result} == ({'propose_questions'} if no_knowledge else qi.TOOLS)
-    assert 'exact CSV' not in next(t['description'] for t in result if t['tool_name'] == 'propose_questions')
+    assert all('description' not in tool for tool in result)
 
 
 def test_runtime_boundary_rejects_indirect_and_direct_readers(monkeypatch):
@@ -107,7 +107,6 @@ def test_separate_question_agent_never_receives_dataset_or_repair_context(monkey
     call = AsyncMock(return_value=('saved', {}))
     monkeypatch.setattr(board, 'call_agent', call)
     monkeypatch.setattr('memstara.pipeline.question_repair.retry_instructions', lambda *a: pytest.fail('repair leak'))
-    monkeypatch.setattr('memstara.pipeline.feature_context.instructions', lambda *a: pytest.fail('catalog leak'))
     monkeypatch.setattr('memstara.pipeline.question_regeneration.writer_feedback', lambda *a: pytest.fail('feedback leak'))
     monkeypatch.setattr('memstara.pipeline.mapping_feedback.instructions', lambda *a: pytest.fail('mapping feedback leak'))
     rows, _ = asyncio.run(board.questions_for_wave(None, {'hypothesis': 'mapping-agent'},
@@ -144,9 +143,7 @@ def test_mapping_stage_still_has_catalog(monkeypatch):
 
 def test_submission_prompt_does_not_require_mapping(monkeypatch):
     monkeypatch.setattr('memstara.evaluation.active_plan', plan)
-    from memstara.pipeline.llm import question_submission_instructions
-    text = question_submission_instructions([{'function': {'name': 'propose_questions', 'parameters': {'required': ['questions']}}}])
-    assert 'proposed_mapping' not in text
+    assert json.loads(qi.instructions(plan())) == {"target": plan()["y_column"]}
 
 
 @pytest.mark.parametrize('stage', ['question0-1', 'concept-evidence-review-7'])
@@ -155,8 +152,6 @@ def test_call_boundary_does_not_append_research_or_feature_metadata(monkeypatch,
     monkeypatch.setattr('memstara.evaluation.active_plan', lambda: p)
     monkeypatch.setattr(board, 'require_ownership', lambda: None)
     monkeypatch.setattr('memstara.pipeline.failures.ensure_not_failed', lambda *a: None)
-    monkeypatch.setattr('memstara.research_inputs.instructions', lambda *a: pytest.fail('research metadata leaked'))
-    monkeypatch.setattr('memstara.pipeline.feature_selection.instructions', lambda *a: pytest.fail('selection leaked'))
     monkeypatch.setattr('memstara.stage_models.call_overrides', lambda *a: {})
     class Captured(Exception):
         pass
@@ -167,6 +162,7 @@ def test_call_boundary_does_not_append_research_or_feature_metadata(monkeypatch,
                     tools=[] if stage.startswith('concept-evidence-review') else [{'tool_name': 'propose_questions'}],
                     registry=None, stage=stage))
     content = create.call_args.kwargs['user_input']
+    assert json.loads(content) == {'target': p['y_column']}
     assert 'PRIVATE_CSV_COLUMN' not in content and '/secret.csv' not in content
 
 

@@ -13,6 +13,7 @@ from typing import Any, Protocol, cast
 
 from tenacity import retry, stop_after_attempt
 from motoro.services.llm_service import LLMService
+from memstara.pipeline.prompts import verify_model_messages
 
 
 class MotoroTransportCompatibilityError(RuntimeError):
@@ -51,19 +52,22 @@ class SingleAttemptLLMService(LLMService):
     # Preserve the upstream decorated-method interface without adding retries.
     # The request-level recovery loop remains the only transport retry owner.
     @retry(stop=stop_after_attempt(1), reraise=True)
-    async def _complete(self, *args, **kwargs):
+    async def _complete(self, config, messages, *args, **kwargs):
+        verify_model_messages(messages)
         return await cast(_RetryWrapped, LLMService._complete).retry_with(stop=stop_after_attempt(1))(
-            self, *args, **kwargs
+            self, config, messages, *args, **kwargs
         )
 
     @retry(stop=stop_after_attempt(1), reraise=True)
-    async def _complete_with_tools_once(self, *args, **kwargs):
+    async def _complete_with_tools_once(self, config, messages, *args, **kwargs):
+        verify_model_messages(messages)
         return await cast(_RetryWrapped, LLMService._complete_with_tools_once).retry_with(stop=stop_after_attempt(1))(
-            self, *args, **kwargs
+            self, config, messages, *args, **kwargs
         )
 
     @retry(stop=stop_after_attempt(1), reraise=True)
-    async def _complete_text(self, *args, **kwargs):
+    async def _complete_text(self, config, messages, *args, **kwargs):
+        verify_model_messages(messages)
         return await cast(_RetryWrapped, LLMService._complete_text).retry_with(stop=stop_after_attempt(1))(
-            self, *args, **kwargs
+            self, config, messages, *args, **kwargs
         )

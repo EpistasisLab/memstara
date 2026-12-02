@@ -577,43 +577,6 @@ def ensure_matcher(profile):
     return ensure(Path(profile["root"]) / "derived" / "matcher_catalog.json")
 
 
-def instructions(profile):
-    if not profile:
-        return ""
-    configuration = profile["configuration"]
-    target = configuration["target"]
-    data = (
-        "No dataset is attached. Produce a research proposal only; no training or measured metrics. "
-        if configuration.get("data_mode", "dataset") == "proposal"
-        else "The analysis copy encodes the specified positive label as 1 and negative label as 0. "
-        "Use only available predictor columns. The target is never a predictor. "
-    )
-    knowledge = (
-        "No OKF corpus is attached. Use model knowledge, identify it as unverified, and never invent citations. "
-        if configuration.get("knowledge_mode", "okf") == "llm_only"
-        else "Use only the selected corpus. Discover domains and supported filters with knowledge tools; "
-        "do not assume any prior study taxonomy. "
-    )
-    return (
-        "\n\nUSER RESEARCH CONTRACT (applies to every stage)\n"
-        + json.dumps(target, ensure_ascii=False)
-        + "\n"
-        + data
-        + knowledge
-        + (
-            "User approved training-only imputation: the ML pipeline fits means for continuous predictors "
-            "and modes for binary or declared categorical predictors inside each training split/CV fold, "
-            "then applies them to held-out data. Never fill values before splitting or remove rows. "
-            if configuration.get("missing_policy") == "impute_train_v1"
-            else "Missing predictor values block execution without user consent. Do not fill values or remove rows. "
-        )
-        + "Empty prediction_time or horizon means unspecified. Do not claim verified predictor timing, "
-        "temporal leakage protection or prospective risk prediction without supporting information. "
-        + "Do not substitute a prior study target or assume undocumented timing or label meanings. "
-        "Avoid predictors unavailable at the specified prediction time; report uncertainty explicitly.\n"
-    )
-
-
 def validate_skills(books, profile=None, *, knowledge_mode="okf"):
     """Validate the selected skills against the actual, explicitly bound corpus."""
     from memstara.corpus_skills import validate_hypotheses

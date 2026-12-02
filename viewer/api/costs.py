@@ -85,8 +85,8 @@ def with_ledgers(rows, tags):
 
 async def workspace_cost(run_tags):
     tags = sorted(set(run_tags))
-    if len(tags) > 32 or any(not tag or len(tag) > 180 for tag in tags):
-        raise HTTPException(400, 'Choose up to 32 execution IDs')
+    if any(not tag.strip() or len(tag) > 180 for tag in tags):
+        raise HTTPException(400, 'Execution IDs must be nonempty and at most 180 characters')
     async def read(conn, ids):
         return await conn.fetch(SQL, list(ids))
     try:
@@ -94,7 +94,9 @@ async def workspace_cost(run_tags):
             from continuations import tags as history_tags
             histories = await asyncio.to_thread(lambda: [history_tags(tag) for tag in tags])
             all_tags = list(dict.fromkeys(t for history in histories for t in history))
-            archives = await asyncio.to_thread(lambda: {t: run_artifacts.lookup(t) for t in all_tags})
+            archives = await asyncio.to_thread(
+                lambda: {t: run_artifacts.lookup(t, include_reports=False) for t in all_tags}
+            )
             def references(history):
                 return {uuid.UUID(call['run_id']) for t in history
                         for call in (archives[t] or {}).get('calls', []) if call.get('run_id')}

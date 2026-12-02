@@ -17,7 +17,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     previous = None
     if getattr(args, "resume", False) and (run_dir / "config.json").exists():
         previous = json.loads((run_dir / "config.json").read_text())
-    from memstara.explanation_length import frozen_words, instruction
+    from memstara.explanation_length import frozen_words
 
     explanation_words = frozen_words(args, previous)
     from memstara.data_allocation import TWO_WAY_VERSION
@@ -63,8 +63,6 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
             key = f"board/{stage}:{book}"
             stored = (previous or {}).get("prompts", {}).get(key)
             resolved[key] = dict(stored) if stored else load_prompt(f"board/{stage}", book)
-            if stage == "report" and not stored:
-                resolved[key]["system_prompt"] += instruction(explanation_words)
     retry_policy = json.loads(getattr(args, "retry_experiment_policy", "") or "{}") if previous is None else {}
     frozen_policy = (previous or retry_policy).get("hypothesis_policy", {})
     matcher_mode = getattr(args, "hypothesis_mode", "matcher_no_feedback")
@@ -153,16 +151,6 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     from memstara.study_comparison import resolve_comparison
 
     comparison_policy = resolve_comparison(json.loads(getattr(args, "baseline_columns", "[]")), args.y_column, dataset)
-    if ablate_okf:
-        from memstara.pipeline.ablation import INSTRUCTIONS
-
-        for key, prompt in resolved.items():
-            if llm_only_exploration and key.startswith("board/blind_exploration:"):
-                continue
-            if previous and key in previous["prompts"]:
-                continue
-            if not key.startswith(("board/interpreter:", "board/report:", "board/question:", "board/concept_evidence_review:", "board/question_review:")):
-                prompt["system_prompt"] = INSTRUCTIONS + "\n\n" + prompt["system_prompt"]
     digest = hashlib.sha256()
     with dataset.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -205,7 +193,8 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
         "pipeline_id": getattr(args, "pipeline_id", ""),
         "pipeline_name": getattr(args, "pipeline_name", ""),
         "y_column": args.y_column,
-        "question": args.question,
+        "question": (previous.get("question") if previous is not None else
+                     args.question or getattr(args, "research_objective", "")),
         "skill": getattr(args, "skill", ""),
         "provider": getattr(args, "provider", None),
         "model": getattr(args, "model", None),
@@ -249,6 +238,13 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     origin_policy = concept_origin_policy(previous)
     if origin_policy:
         state['question_concept_origin_policy'] = origin_policy
+    if previous is None:
+        from memstara.control.catalog import reference_knowledge
+        state["ml_reference_documents"] = [
+            {key: document[key] for key in ("source", "hash", "content")} for document in reference_knowledge()
+        ]
+    elif "ml_reference_documents" in previous:
+        state["ml_reference_documents"] = previous["ml_reference_documents"]
     if bindings:
         state["skill_bindings"] = bindings
     if blind_questions:

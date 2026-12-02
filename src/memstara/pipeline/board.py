@@ -1,6 +1,32 @@
 #!/usr/bin/env python3
 """Run experiments through the shared Board task queue."""
 
+# How to read this file
+# Start at run() to follow one replicate (trial) of a dataset experiment.
+# A wave groups the trials scheduled together. The six numbers below match
+# the progress messages printed during a run.
+#
+# (1) Prepare the agents. Resolve the selected skills and models for each role.
+# (2) Connect to the MCP servers that provide tools for this experiment.
+# (3) Pick the tools each role can call. See agent_guidance/ for the Markdown
+#     instructions and skills that tell an agent how to carry out its own work.
+# (4) Start hypothesis exploration in explore_matcher_wave(). Follow explore_wave()
+#     in blind_exploration.py for the steps within a trial. The hypothesis agent
+#     registers concepts, using OKF sources when enabled. The controller matches
+#     concepts to candidate columns and runs the configured reviews. The agent's
+#     final feature selection becomes the input to a new data task on the board.
+# (5) Process that task. Data prepares the selected columns and dataset splits.
+#     ML trains and scores the model. The interpreter explains the saved results.
+#     Each successful submit_result() in mcp_servers/blackboard.py updates the row:
+#         data/ready -> ml/ready -> interpret/ready -> done
+#     run() checks the board and launches workers for ready tasks. This keeps each
+#     trial in order while allowing workers on different trials to run concurrently.
+# (6) Check completion and produce the final report. For runs with per-wave
+#     explanations, run() also calls call_report() after the wave's analysis.
+#
+# To trace one worker's tool calls, follow call_agent() to Motoro's execute_run().
+# To trace the handoff to the next worker, follow the task's type and status.
+
 from __future__ import annotations
 
 # ---- standard library -------------------------------------------------------
@@ -85,57 +111,15 @@ from motoro.services.mcp_service import (
 
 OUT_DIR = DEFAULT_OUTPUT_DIR
 
-# The stages that take work off the board, in the order a task passes through them.
-#
-#
-# There are five processing roles but only three queue consumers here.
-# Hypothesis and report are outside this queue for
-# **different reasons.**
-#
-#   ┌ why the hypothesis person is missing
-#   │   they do not take work off, they **put it on.** When the board is empty they
-#   │   make the first sheet and pin it up. So there is no reason to ask them "is there
-#   │   anything to take" — ask and the answer is always no.
-#   │
-#   │   the timing of the pinning is different too. The hypothesis person is called in
-#   │   (4) below **a fixed number of times** (three trials, three calls). These three,
-#   │   by contrast, are called in (5) only when needed, **after looking at the board.**
-#   │
-#   └ why the reporter is missing
-#       they do not look at the board at all. They read the **finished drawer** (where
-#       only the completed ones collect). Whether sheets are left on the board makes no
-#       difference to them, which is why they are called exactly once, at the very end,
-#       in (6) after the (5) loop finishes.
-#
-#   The order is not just a listing either. It is the order one sheet actually travels
-#   in, and the loop in (5) sweeps **in this order every lap.** So with luck, in one lap
-#   a single sheet can pass straight through data -> ml -> interpretation. Reverse the
-#   order and that never happens; only the lap count goes up.
+# These workers claim tasks from the shared PostgreSQL queue.
 CLAIMING_STAGES = ("data", "ml", "interpreter")
 
 # How long to wait when every remaining task is in progress and none is stale yet.
 # Staring at the board without a pause keeps the computer busy for no gain.
 POLL_SECONDS = 15
 
-# **The person's name -> the name written on the sheet.**
-#
-#   Why such a table is needed — the two names are not always the same.
-#
-#       person's name      name on the sheet
-#       data          ->   data          same
-#       ml            ->   ml            same
-#       interpreter   ->   interpret     **different**  <- the table exists for this one
-#
-#   Only the last one differs. But because of that one, looking up
-#   `counts["interpreter/ready"]` always gives 0 and the interpreter is never called.
-#   With no error at all. So it is nailed down in a table to leave no room for confusion.
-#
-#   There are only three here for the same reason as CLAIMING_STAGES above — the
-#   hypothesis person and the reporter do not take sheets off the board, so there is
-#   never anything to look up for them.
-#
-#   TASK_TYPES contains data, ml and interpret. Hypothesis generation creates a
-#   data task directly; it never claims a hypothetical queue state.
+# Keys are agent roles. Values are the task types stored in PostgreSQL.
+# The interpreter worker therefore looks for tasks counted under "interpret/ready".
 STAGE_TASK_TYPE = {"data": "data", "ml": "ml", "interpreter": "interpret"}
 
 
@@ -457,11 +441,10 @@ _EXECUTION_GATE = None
 async def call_agent(*args, **kwargs):
     from memstara.pipeline.repair_state import attempt_context
     if attempt := attempt_context.get():
-        suffix = f"\nRepair attempt ID: {attempt}. This is a fresh attempt in the same scheduled item."
         if len(args) > 1:
-            args = (args[0], args[1] + suffix, *args[2:])
+            args = (args[0], json.dumps({"task_input": args[1], "repair_attempt": attempt}), *args[2:])
         else:
-            kwargs["prompt"] = kwargs.get("prompt", "") + suffix
+            kwargs["prompt"] = json.dumps({"task_input": kwargs.get("prompt", ""), "repair_attempt": attempt})
     try:
         if _EXECUTION_GATE is None:
             return await _call_agent_uncontrolled(*args, **kwargs)
@@ -579,12 +562,8 @@ async def _call_agent_uncontrolled(
     _CALLS.append(entry)
     write_execution_manifest(entry)
 
-    # ── this is where the LLM runs ─────────────────────────────────────────
-    # `execute_run` is a function of motoro. Inside, it repeats reason -> act
-    # (calling a tool) -> observe. **We do not go inside it** — `justMyCode: true` in
-    # launch.json steps F11 over it here. What we see is only the result.
-    #
-    # What happened inside is what _trace_one() below pulls out into a file.
+    # Motoro runs the selected agent with its allowed tools. One call can contain
+    # several model turns. The run ID links those turns to this stage in the trace.
     from memstara.pipeline.diagnostics import call_context, call_loop
 
     context_token = call_context.set((str(_TRACE_DIR.parent), str(run.id), stage)) if _TRACE_DIR else None
@@ -872,6 +851,12 @@ async def call_report(*args, **kwargs) -> tuple[str, dict[str, Any]]:
 
 async def _call_report_default(*args, **kwargs) -> tuple[str, dict[str, Any]]:
     """Retry the read-only reporting stage once; never replay data/ML writes."""
+    from memstara.evaluation import active_plan
+    from memstara.explanation_length import refine
+
+    words = (active_plan() or {}).get("explanation_words")
+    if words is not None:
+        args = (args[0], json.dumps({"target_words": words, "report_input": args[1]}), *args[2:])
     for attempt in range(2):
         try:
             text, entry = await call_agent(*args, **kwargs)
@@ -880,14 +865,16 @@ async def _call_report_default(*args, **kwargs) -> tuple[str, dict[str, Any]]:
         except Exception as exc:
             text, entry = "", {"status": "failed", "error": type(exc).__name__}
         if entry.get("status") == "completed" and text.strip():
-            from memstara.evaluation import active_plan
-            from memstara.explanation_length import refine
 
-            async def revise(previous, guidance):
-                prompt = args[1] + "\n\n" + guidance + "\n\nPrevious narrative:\n" + previous
+            async def revise(previous, assessment):
+                prompt = json.dumps({
+                    "report_input": args[1],
+                    "length_assessment": assessment,
+                    "previous_narrative": previous,
+                })
                 return await call_agent(args[0], prompt, **{**kwargs, "tools": []})
 
-            return await refine(text, entry, (active_plan() or {}).get("explanation_words"), revise)
+            return await refine(text, entry, words, revise)
         if attempt == 0:
             note("Report did not complete; retrying the read-only report once using saved results.")
     return text, entry
@@ -1578,82 +1565,24 @@ async def questions_for_wave(
             want=want, excluded_question_ids=excluded_question_ids, writer=writer,
         )
 
-    # The first sentence says which of the agent's two jobs this call is. Its system
-    # prompt describes both, so without it the agent has to infer from the tools it was
-    # handed which half of its own instructions applies — and inferring is exactly what
-    # the per-call message exists to make unnecessary.
-    ask = (
-        "This call is the question-writing half of your work: decide what gets asked, "
-        "and do not investigate anything. "
-        f"Propose {want} question(s) for wave {wave} of run '{run_tag}'. "
-        "Call propose_questions, repair any rejection using its feedback, "
-        f"with origin_run='{run_tag}' and origin_wave={wave}. "
-    )
-    from memstara.evaluation import active_plan
-    from memstara.pipeline.question_contract import generation_instructions
-    from memstara.pipeline.iteration_learning import enabled as learning_enabled, summarize, save_feedback, instructions
+    snapshot = active_plan() or {}
+    ask = {"origin_run": run_tag, "origin_wave": wave, "target": snapshot.get("y_column"),
+           "objective": snapshot.get("question"), "scope": skill}
+    from memstara.pipeline import hybrid, iteration_learning
 
-    snapshot = active_plan()
-    from memstara.pipeline.evidence_review import instructions as review_instructions
-    ask += review_instructions(snapshot, wave * max(1, (snapshot or {}).get("trials", 1)), "question")
-    from memstara.pipeline.hybrid import (
-        selected as hybrid_selected,
-        prepare_baseline,
-        instructions as hybrid_instructions,
-    )
-
-    hybrid_condition = hybrid_selected(snapshot, wave)
-    if hybrid_condition:
-        await prepare_baseline(snapshot, wave, registry, by_stage["hybrid_base"], call_agent)
-        snapshot = {**(snapshot or {}), "_hybrid_question": True}
-    from memstara.pipeline.feature_selection import scoped
-
-    snapshot = scoped(snapshot, wave)
-    if learning_enabled(snapshot):
-        history = (
-            await call_board_tool(
-                registry, "read_board", {"run_tag": run_tag, "feedback_before_trial": wave * snapshot["trials"]}
-            )
-            if wave
-            else {"tasks": []}
+    if hybrid.selected(snapshot, wave):
+        ask["baseline"] = await hybrid.prepare_baseline(
+            snapshot, wave, registry, by_stage["hybrid_base"], call_agent
         )
+    if iteration_learning.enabled(snapshot):
+        history = await call_board_tool(
+            registry, "read_board", {"run_tag": run_tag, "feedback_before_trial": wave * snapshot["trials"]}
+        ) if wave else {"tasks": []}
         if not isinstance(history, dict) or "tasks" not in history or history.get("error"):
-            raise RuntimeError("Cannot read prior iteration evidence; refusing to silently generate without feedback")
-        context = summarize(history["tasks"], snapshot, wave)
-        save_feedback(context)
-        ask += instructions(context)
-    elif hybrid_condition:
-        ask += hybrid_instructions(snapshot, wave)
-    elif snapshot and snapshot.get("no_knowledge_condition"):
-        ask += "Generate a primary hypothesis using only the fixed study contract and general model knowledge. "
-    else:
-        ask += (
-            "Generate a primary, knowledge-driven hypothesis using only KG/OKF evidence. "
-            "Use read_question_catalog only to avoid duplicate questions. Do not use previous "
-            "AUC, feature importance, successful features or failed features to choose the question. "
-            "Keep any evidence-informed refinement separate from this primary hypothesis."
-        )
-    from memstara.pipeline.combination_questions import (
-        enabled as independent_questions,
-        instructions as combination_instructions,
-    )
-
-    if independent_questions(snapshot) and not (snapshot or {}).get("no_knowledge_condition"):
-        ask += combination_instructions()
-    ask += generation_instructions(snapshot)
-    from memstara.pipeline.feature_context import instructions as feature_instructions
-
-    ask += feature_instructions(snapshot)
-    from memstara.pipeline.feature_selection import instructions as selection_instructions
-
-    ask += selection_instructions(snapshot, wave)
-    if snapshot and snapshot.get("question"):
-        ask += " Research question: " + snapshot["question"]
-    if skill and not (snapshot or {}).get("no_knowledge_condition"):
-        ask += (
-            f" The corpus is confined to {skill} for this run; okf_search and okf_read "
-            f"return that branch and nothing else, so ask what that branch can answer."
-        )
+            raise RuntimeError("Cannot read prior iteration evidence")
+        feedback = iteration_learning.summarize(history["tasks"], snapshot, wave)
+        iteration_learning.save_feedback(feedback)
+        ask["prior_iteration"] = feedback
     try:
         # The response supplies regeneration feedback only. Success still requires
         # reading verified questions back from the bank.
@@ -1672,20 +1601,23 @@ async def questions_for_wave(
             allocation = want // len(writers) + (slot < want % len(writers))
             if not allocation:
                 return
-            from memstara.pipeline.question_repair import retry_instructions, prior_failure_instructions
-
-            repair = retry_instructions(snapshot or {}, wave, key) + (
-                "" if independent_questions(snapshot) else prior_failure_instructions(snapshot or {}, wave, key)
-            )
-            from memstara.pipeline.question_regeneration import writer_feedback, remember_writer
-
+            from memstara.pipeline.question_regeneration import remember_writer, writer_feedback
+            request = {**ask, "writer": key, "limit": allocation}
+            feedback = writer_feedback(key)
+            if feedback:
+                request["regeneration"] = json.loads(feedback)
+            if attempt:
+                from memstara.pipeline.question_repair import retry_instructions
+                previous = retry_instructions(snapshot, wave, key)
+                if previous:
+                    rejected = json.loads(previous).get("rejected", [])
+                    request["validation_failures"] = [
+                        {field: item[field] for field in ("code", "column", "index", "question_id") if field in item}
+                        for item in rejected if isinstance(item, dict)
+                    ]
             result = await call_agent(
                 agent,
-                ask
-                + repair
-                + writer_feedback(key)
-                + f" Your writer identity is '{key}'. Pass writer='{key}' to propose_questions. "
-                f"Propose exactly up to {allocation} grounded questions; this replaces the total requested above.",
+                json.dumps(request),
                 tools=by_stage["question"],
                 registry=registry,
                 stage=f"question{wave}-{slot + 1}",
@@ -1713,19 +1645,7 @@ async def questions_for_wave(
             if fresh:
                 return fresh[:want], False
             if attempt:
-                ask += (
-                    " Recovery attempt: no valid question was persisted. Check tool rejection reasons. "
-                    "Use concrete clinical entities from Instances, source_ids from okf_read, "
-                    "an array of okf_tags, and "
-                    "parent_task_ids plus learning_goal when prior evidence is supplied. "
-                    + (
-                        "A supported question from an earlier Loop is permitted; submit it for this Loop. "
-                        if independent_questions(snapshot)
-                        else "Do not repeat an already banked question from an earlier wave."
-                    )
-                    + "Search relevant domains and read source documents before declaring no support; "
-                    "do not infer corpus exhaustion from title search alone."
-                )
+                ask["submission_status"] = "no_persisted_question"
             tasks = [asyncio.create_task(write_one(i, k, a)) for i, (k, a) in enumerate(writers)]
             try:
                 await asyncio.gather(*tasks)
@@ -1810,26 +1730,6 @@ def summarise(tasks: list[dict]) -> tuple[dict[str, int], list[tuple[int, int]]]
             retried.append((t["task_id"], extra))
 
     return counts, retried
-
-
-def report_skill_note(skill: str) -> str:
-    """What the explanation agent is told about the branch this run was confined to.
-
-    A function rather than a variable because the explanation agent is called from two
-    places — `--report-only`, which rescues a run that was interrupted, and the end of a
-    full run — and the rescue path is the one that is used when something has already
-    gone wrong. A note written into only one of them would be missing exactly then.
-
-    Empty when there is no skill, which is every run made before `--skill` existed.
-    """
-    if not skill:
-        return ""
-    return (
-        f" The knowledge bundle is confined to {skill} for this run. okf_search and "
-        f"okf_read return that branch and nothing else, so use them to check a claim "
-        f"against what that branch says — and say plainly that the reading was that "
-        f"branch, not the whole corpus."
-    )
 
 
 #: The stages `--playbook-*` exists for. Not `BOARD_AGENT_NAMES` and not `stores.HOME`,
@@ -1964,11 +1864,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
     print(f"   record dir  {run_dir}")
     print(f"   trace files {_TRACE_DIR.name}/  (one more each time a person is called)")
 
-    # -- (1) provision the configured agents ----------------------------------------
-    #
-    # Fetch the role description that says what each of them does. If this is the first
-    # time, write it. Running it again and again only finds the same people back; it
-    # does not multiply them.
+    # (1) Resolve the configured skills and models into agents for this run.
     step("(1)", "provision the configured agents", "fetch the role descriptions")
     playbooks = chosen_playbooks(args)
     # The worker roster reflects the selected hypothesis and interpretation standards.
@@ -2049,9 +1945,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
     )
     note("prompts.json — the sha256 of what each of them was told")
 
-    # -- (2) switch on the four machines ---------------------------------
-    #
-    # This is where there come to be five programs. This one file + four machines.
+    # (2) Connect the MCP tool servers before building the tool lists for each role.
     step("(2)", "switch on the four machines", "this is where there come to be five programs")
     from memstara.pipeline.scheduler import StageWorkers
 
@@ -2061,11 +1955,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         registry = await setup_tools()
     done("(2)", "paper store · data machine · learning machine · board window")
     try:
-        # -- (3) decide who gets which button ----------------------------
-        #
-        # Each person is handed **only the buttons they may use.** Give them all of them
-        # and they do other people's work too, and then there is no telling afterwards
-        # whose judgement a result was.
+        # (3) Build each role's tool list from its permitted servers and tool names.
         by_stage = {stage: tools_for(registry, BOARD_SERVERS[stage], only=BOARD_TOOLS[stage]) for stage in BOARD_TOOLS}
         # Questions use a separate isolated agent. Both provisioning and startup
         # validation resolve the frozen policy from the central stage inventory.
@@ -2104,15 +1994,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         # kind of number someone would later quote.
         done("(3)", f"{len(by_stage)} sets of buttons for {len(BOARD_TOOLS)} agents")
 
-        # -- report only ------------------------------------------------
-        # -- the path that does only (6) (--report-only) ------------------
-        #
-        # (4) and (5) are skipped and it **only wraps up.** It gathers the results of a
-        # run that already finished and writes them as one page. Only one person (the
-        # explanation agent) is called, so it is cheap.
-        #
-        # It also makes a report for a run that was interrupted or only partly finished,
-        # out of whatever had piled up by then.
+        # A report-only request uses saved results and skips exploration and analysis.
         if args.report_only:
             from memstara.pipeline.feature_audit import generate as generate_feature_audit
 
@@ -2121,8 +2003,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             note("call the explanation agent once (the only LLM call of this run)")
             text, report_entry = await call_report(
                 agents["report"],
-                f"Write the report for run '{args.run_tag}'. Call read_results with that "
-                f"run_tag.{report_skill_note(args.skill)}",
+                json.dumps({"run_tag": args.run_tag, "skill": args.skill}),
                 tools=by_stage["report"],
                 registry=registry,
                 stage="report",
@@ -2138,17 +2019,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             print(text)
             return 0
 
-        # -- waves ------------------------------------------------------
-        # (4) and (5) are wrapped in **waves.** One wave = make the questions → seed the
-        # board → work it all off.
-        #
-        # The wave boundary is what makes feedback possible at all. Seeding every trial
-        # up front means the questions are all written before a single result exists,
-        # so nothing any trial finds can affect what gets asked. A wave ends with
-        # results on the table, and the next wave's question step reads them.
-        #
-        # Trial numbers that were seeded but left nothing on the board. They accumulate
-        # across waves, and at the end they are handed to the explanation agent too.
+        # (4) Each wave has a range of trial IDs. Keep track of trials that produced
+        # no board task so the final status also accounts for missing analyses.
         if checkpoint is None:
             raise RuntimeError("Empirical execution requires a durable checkpoint")
         missing_trials: list[int] = list(checkpoint.state["missing_trials"])
@@ -2235,6 +2107,9 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 print(f"\n{'─' * 68}\n round {wave + 1}/{'continuous' if args.continuous else args.waves}\n{'─' * 68}")
 
             trials = range(base, base + args.trials)
+            # blind_exploration.explore_wave owns the sequence within each trial:
+            # explore concepts, match columns, apply configured reviews, then hand
+            # selected features to the data stage. The result identifies tasks and failures.
             matcher_wave = await explore_matcher_wave(
                 registry, run_dir, wave_plan, wave, trials,
                 checkpoint.state.get("exploration_failures", {}).get(str(wave)),
@@ -2365,20 +2240,9 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                         # Go round again so what was closed drops out of the status line.
                         continue
 
-                # Was anyone called at all this lap? If nobody was, fall through below.
-                #
-                # The calls are collected first and started together, rather than awaited
-                # one at a time as they were before. Two consequences worth being explicit
-                # about:
-                #
-                #   * Stages overlap as well as workers. data#1, data#2 and ml#1 all run
-                #     at once. There is nothing to serialise for — each one claims only
-                #     its own task_type, and claim_task takes its row in a single
-                #     FOR UPDATE SKIP LOCKED statement, so two claimers cannot take one
-                #     row (proved under 12-for-8 contention in scripts/check_blackboard.py).
-                #   * The sweep order in CLAIMING_STAGES no longer decides anything within
-                #     a lap. It still decides the order the launches are built in, which
-                #     is what keeps the printed output roughly in pipeline order.
+                # (5) Start workers for the task types currently marked ready.
+                # A data worker on one trial can run alongside an ML worker on another.
+                # Each worker claims its own row atomically in claim_task().
                 worked = False
                 for stage in CLAIMING_STAGES:  # data → ml → interpreter order
                     ttype = STAGE_TASK_TYPE[stage]
@@ -2422,10 +2286,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                             k,
                             call_agent(
                                 agents.get(stage if k == 1 else f"{stage}#{k}", agents[stage]),
-                                f"You are worker '{wid}'. Claim a '{ttype}' task from run_tag "
-                                f"'{args.run_tag}' and do your part. Pass worker='{wid}' to "
-                                f"both claim_task and submit_result. A final text answer does not save results. "
-                                "Call submit_result and verify its ok response before finishing.",
+                                json.dumps({"run_tag": args.run_tag, "worker": wid, "task_type": ttype}),
                                 tools=by_stage[stage],
                                 registry=registry,
                                 # Each worker gets its own trace file. Left as `stage`, two
@@ -2461,6 +2322,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             except Exception as e:  # noqa: BLE001 - bookkeeping must not fail the run
                 note(f"(could not write the score into the question bank: {type(e).__name__})")
 
+            # Read the board again after workers finish. A worker returning from a
+            # model call alone does not establish that its task reached "done".
             verified_state = await board_state(registry, args.run_tag, state_only=True)
             verified_tasks = [t for t in verified_state["tasks"] if base <= t["trial"] < base + args.trials]
             analysis_complete = (
@@ -2492,15 +2355,13 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 record_round(run_dir, wave + 1, "blocked", "Hypothesis exploration interrupted; see replicate failure stages.")
             elif combination_plan or args.continuous or args.waves > 1 or scoped_report:
                 write_progress(run_dir, wave + 1, "report")
+                # Save the explanation for this wave before final aggregation.
                 text, report_entry = await checkpoint.phase(
                     f"{wave}:report",
                     lambda agents=agents, seeded_total=seeded_total, waves_run=waves_run: call_report(
                         agents["report"],
-                        f"Write an interim report for run '{args.run_tag}'. Call read_results "
-                        f"with that run_tag. {seeded_total} trials were requested across "
-                        f"{waves_run} rounds. Exploration is ongoing. Identify missing and "
-                        "failed results explicitly. Rank useful hypotheses by evidence and "
-                        "limitations; interpretations are not independent experiments.",
+                        json.dumps({"run_tag": args.run_tag, "report_phase": "interim",
+                                    "trials_requested": seeded_total, "waves_run": waves_run}),
                         tools=by_stage["report"],
                         registry=registry,
                         stage="report",
@@ -2531,12 +2392,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 missing_trials=missing_trials,
             )
 
-        # -- report -----------------------------------------------------
-        # -- (6) wrap up at the end -------------------------------------
-        #
-        # The explanation agent reads **the finished drawer, not the board.** The board is a
-        # workbench and disappears when it is cleared; the finished drawer is the record
-        # that stays.
+        # (6) Leave the wave scope and evaluate the run as a whole. Check for
+        # interrupted exploration before final validation and report generation.
         _CURRENT_LOOP.set(None)
         _CURRENT_TRIAL_RANGE.set(None)
         summary = round_summary(run_dir)
@@ -2586,13 +2443,6 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         # cannot say it. read_results only returns rows that exist, so a trial that died
         # before create_task is invisible there — and a report that silently describes
         # three results as if three were all that were attempted is a false report.
-        lost_note = (
-            f" Trials {', '.join(str(i) for i in missing_trials)} produced no result at all "
-            f"(not created or failed during execution); they will be absent from "
-            f"read_results. Say so explicitly."
-            if missing_trials
-            else ""
-        )
         from memstara.pipeline.final_board import report_tasks, archive_board
         final_validation = None
         two_way_evaluation = False
@@ -2609,17 +2459,6 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         if validate_reserve:
             final_validation = run_final_validation(run_dir, frozen_config, tasks)
             note("final independent validation: " + str(final_validation.get("status", "unknown")))
-        validation_note = (
-            " Two-way train/test policy: report each task's saved test metrics. There is no independent "
-            "validation reserve and no final refit. Do not describe these test results as independent "
-            "validation. Training-only CV may choose settings; test results must not tune them. "
-            if two_way_evaluation
-            else " Final independent-validation record, computed once after every exploration Loop: "
-            + json.dumps(final_validation, ensure_ascii=False, allow_nan=False)
-            + ". This record was withheld from all Loops. Describe its scope accurately; if its status is not "
-            "completed, say independent validation metrics are unavailable. Do not tune or select candidates "
-            "using this same reserve. "
-        )
         incomplete = [
             {"trial": t["trial"], "status": t["status"], "error": t.get("error", "")}
             for t in tasks
@@ -2630,23 +2469,10 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             "final_report",
             lambda: call_report(
                 agents["report"],
-                f"Write the report for run '{args.run_tag}'. Call read_results with that run_tag. "
-                f"{seeded_total} trials were seeded across {waves_run} wave(s)"
-                + (
-                    f" (of {args.waves} requested; some scheduled Loops did not seed an analysis)"
-                    if not args.continuous and waves_run < args.waves
-                    else ""
-                )
-                + f". State how many of those {seeded_total} produced a result.{lost_note}"
-                + " Skipped question-generation Loops (not completed analyses): "
-                + json.dumps(round_summary(run_dir))
-                + " Each result may contain several interpretations of ONE ML evaluation. "
-                "Compare all interpreter perspectives, including disagreement and unavailable interpretations. "
-                "Do not count interpretations as independent hypotheses or repeated ML experiments. "
-                + validation_note
-                + report_skill_note(args.skill)
-                + " Unfinished trials (report these explicitly): "
-                + json.dumps(incomplete),
+                json.dumps({"run_tag": args.run_tag, "skill": args.skill, "trials_seeded": seeded_total,
+                            "waves_run": waves_run, "waves_requested": args.waves, "missing_trials": missing_trials,
+                            "rounds": round_summary(run_dir), "unfinished": incomplete,
+                            "two_way_evaluation": two_way_evaluation, "final_validation": final_validation}),
                 tools=by_stage["report"],
                 registry=registry,
                 stage="report",

@@ -367,6 +367,48 @@ def test_selected_model_fits_only_one_estimator(experiment,monkeypatch):
     assert set(result['model_results']) == {'xgboost'}
 
 
+@pytest.mark.parametrize("name,stale", [
+    ("logistic_regression", {"n_jobs": 1}),
+    ("xgboost", {"n_jobs": -1, "device": "cuda"}),
+])
+def test_server_assembles_parameters_before_fit(experiment, name, stale):
+    from memstara.mcp_servers.ml import get_ml_configuration, train_and_score
+    from memstara.pipeline.llm import tool_observations
+
+    path, snapshot, evaluation_plan, _ = experiment
+    snapshot["books"]["ml"] = ["ml_" + name]
+    spec = json.loads(asyncio.run(get_ml_configuration(str(path), "Y")))
+    proposal = spec["proposal_template"]
+    proposal["rationale"] = "Predeclared settings for synthetic data"
+    parameters = proposal["models"][name]["parameters"]
+    ranges = spec["editable_parameter_ranges"][name]
+    choices = spec["editable_parameter_choices"][name]
+    assert parameters.keys() == ranges.keys() | choices.keys()
+    assert parameters.keys().isdisjoint(stale)
+    field = "C" if name == "logistic_regression" else "max_depth"
+    low, high = spec["editable_parameter_ranges"][name][field]
+    parameters[field] = high + 1
+    raw = train_and_score(str(path), "Y", ml_plan=proposal)
+    observed, = tool_observations([{"role": "tool", "content": raw}])
+    assert json.loads(observed["content"]) == {
+        "error": "invalid_ml_plan", "code": "invalid_ml_plan", "field": field, "minimum": low, "maximum": high,
+    }
+    assert not path.with_suffix(".ml-plan.json").exists()
+    parameters[field] = 2
+    if name == "xgboost":
+        parameters["n_estimators"] = 10
+    effective, _ = config.resolve(proposal, snapshot, evaluation_plan)
+    parameters.update(stale)
+    result = json.loads(train_and_score(str(path), "Y", ml_plan=proposal))
+    assert result["model"] == name and result["evaluation"]["replicates"]
+    assert result["ml_plan_resolution"]["agent_proposal"] == proposal
+    assert result["ml_configuration"]["requested"] == effective
+    actual = effective["models"][name]["parameters"]
+    assert actual["n_jobs"] == (None if name == "logistic_regression" else 1)
+    if name == "xgboost":
+        assert actual["device"] == "cpu"
+
+
 @pytest.mark.parametrize('skill,primary', [('ml_logistic_regression', 'logistic_regression'),
                                           ('ml_xgboost', 'xgboost')])
 def test_selected_model_contract_reaches_tool_and_fits_selected_model_only(experiment, skill, primary):
@@ -435,6 +477,9 @@ def test_advanced_user_values_reach_real_models_and_replay_with_provenance(exper
         assert replayed.returncode==0,replayed.stdout+replayed.stderr
         assert json.loads(replayed.stdout)['status']=='verified'
     assert json.loads(train_and_score(str(path),'Y',ml_plan=proposal))==result
+    legacy = copy.deepcopy(proposal)
+    legacy["models"]["logistic_regression"]["parameters"]["n_jobs"] = 1
+    assert json.loads(train_and_score(str(path), "Y", ml_plan=legacy)) == result
 
 
 def test_unlimited_policy_accepts_large_fit_estimates():

@@ -155,49 +155,6 @@ def validate(columns, plan, trial):
     return result
 
 
-def instructions(plan, wave):
-    selected = context(plan, wave)
-    if selected is None or selected["mode"] == "matcher_no_feedback":
-        return ""
-    if selected["mode"] == "all":
-        return (
-            "\nFEATURE SELECTION INPUT: "
-            + json.dumps(selected, ensure_ascii=False)
-            + "\nUse exactly required_features in the recorded order; do not sample or select a subset."
-        )
-    message = (
-        "\nFEATURE SELECTION INPUT: "
-        + json.dumps(selected, ensure_ascii=False)
-        + "\nSelect 4–20 distinct original columns (before encoding), excluding the outcome. "
-        "create_task enforces the range and pool. Do not add baseline predictors. "
-    )
-    from memstara.pipeline.continuation_review import record_and_proceed
-    if record_and_proceed(plan) and selected["mode"] == "guided":
-        message = (
-            "\nFEATURE SELECTION INPUT: " + json.dumps(selected, ensure_ascii=False)
-            + "\nRECORD-AND-PROCEED POLICY: Aim for 4–20 eligible original predictors, but this count "
-            "is advisory for this run. If the defensible set is outside that range, explain why in "
-            "the question rationale and feature_mapping rationales, then submit that set. The server "
-            "records the exact count exception and continues analysis. Do not pad the set, fabricate "
-            "support, or refuse solely because the count is outside the range. This operational policy "
-            "supersedes count-based stop/regeneration instructions in the selected skill. At least one "
-            "unique eligible original predictor is required; never select the target or unknown columns. "
-        )
-    if selected["mode"] == "random":
-        message += (
-            "This is a random-feature control, not knowledge-grounded selection. "
-            "Use required_features exactly, including order, as predictor_concepts in propose_questions "
-            "and columns in create_task. Explain their label-derived meanings and the proposed joint "
-            "prediction, without claiming evidence of association. Supply source_ids=[], okf_tags=[], "
-            'okf_concept_ids=[]; map each exact column name to itself with source_id="". '
-            "Do not call knowledge or matcher tools, change the sample, or use feedback to select features. "
-            "These instructions override ordinary knowledge-grounding and clinical-concept instructions. "
-        )
-    if selected["minimum"] == selected["maximum"]:
-        message += f"This matched comparison REQUIRES EXACTLY {selected['minimum']} original predictor columns. "
-    return message
-
-
 def hypothesis_tools(tools, plan, wave):
     """Only the random condition removes knowledge retrieval and semantic remapping."""
     from memstara.pipeline.no_knowledge import selected as no_knowledge, tools_for_condition, scope

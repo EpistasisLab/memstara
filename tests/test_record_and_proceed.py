@@ -32,7 +32,6 @@ def test_nonempty_guided_count_exception_is_explicit(count):
     result=fs.validate([f'x{i}' for i in range(count)],p,0)
     assert result['requirement_exception']['actual_count']==count
     assert result['requirement_exception']['execution_effect']=='continue_with_recorded_exception'
-    assert 'advisory' in fs.instructions(p,0)
 
 
 @pytest.mark.parametrize('columns',[[],['x0','x0'],['x0','Y'],['not_a_column']])

@@ -44,7 +44,7 @@ def test_feedback_excludes_foreign_future_and_unfinished_tasks(plan):
     context = learning.summarize(rows, plan, 1)
     assert [t['task_id'] for t in context['evidence']] == [7, 11]
     assert context['evidence'][1]['auc'] is None
-    assert 'technical failure' in learning.instructions(context)
+    assert context['evidence'][1]['status'] == 'failed'
 
 
 def test_followup_contract_carries_target_and_lineage(plan):
@@ -93,7 +93,7 @@ def test_next_question_turn_receives_observed_results(plan, monkeypatch):
                                         run_tag='this-run', wave=1, want=1))
     prompt = call.call_args.args[1]
     assert '0.54' in prompt and 'Weak predictive evidence' in prompt
-    assert 'parent_task_ids' in prompt and 'learning_goal' in prompt
+    assert json.loads(prompt)['prior_iteration']['evidence'][0]['task_id'] == 7
     assert 'Do not use previous AUC' not in prompt
 
 

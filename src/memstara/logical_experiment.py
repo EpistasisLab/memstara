@@ -16,7 +16,25 @@ def read(path):
     return json.loads(Path(path).read_text())
 
 
-def lineage(snapshot, run_root):
+def _source_index(parent):
+    # Keep only directory paths: historical configs can contain large frozen plans.
+    index = {}
+    for candidate in parent.iterdir():
+        path = candidate / "config.json"
+        if not candidate.is_dir() or candidate.is_symlink() or not path.is_file() or path.is_symlink():
+            continue
+        try:
+            value = read(path)
+        except (OSError, ValueError):
+            continue
+        if isinstance(value, dict) and isinstance(value.get("run_tag"), str) and value.get("mode") != "report_only":
+            index.setdefault(value["run_tag"], []).append(candidate)
+    return index
+
+
+def lineage(snapshot, run_root, *, source_indexes=None):
+    if source_indexes is None:
+        source_indexes = {}
     run_root = Path(run_root)
     parent = run_root.parent.resolve()
     chain = [(snapshot, run_root)]
@@ -37,22 +55,18 @@ def lineage(snapshot, run_root):
             break
         if source in seen or len(chain) >= 64:
             raise ValueError("Continuation history is cyclic or too long")
-        matches = []
-        for candidate in parent.iterdir():
-            path = candidate / "config.json"
-            if not candidate.is_dir() or candidate.is_symlink() or not path.is_file() or path.is_symlink():
-                continue
-            try:
-                value = read(path)
-            except (OSError, ValueError):
-                continue
-            if not isinstance(value, dict):
-                continue
-            if value.get("run_tag") == source and value.get("mode") != "report_only":
-                matches.append((value, candidate))
+        if parent not in source_indexes:
+            source_indexes[parent] = _source_index(parent)
+        matches = source_indexes[parent].get(source, [])
         if len(matches) != 1:
             raise ValueError("Continuation source is missing or ambiguous")
-        value, candidate = matches[0]
+        candidate = matches[0]
+        path = candidate / "config.json"
+        if candidate.is_symlink() or path.is_symlink():
+            raise ValueError("Continuation source changed during lookup")
+        value = read(path)
+        if value.get("run_tag") != source or value.get("mode") == "report_only":
+            raise ValueError("Continuation source changed during lookup")
         for key in ("pipeline_id", "dataset_sha256", "y_column"):
             if not current.get(key) or current[key] != value.get(key):
                 raise ValueError("Continuation source belongs to a different study")

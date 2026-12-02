@@ -12,17 +12,6 @@ from copy import deepcopy
 
 VERSION = "path_provenance_v1"
 KEY = "path_reporting_policy"
-INSTRUCTIONS = (
-    "PATH PROVENANCE DISCLOSURE: Use the supplied path_provenance record, not filenames "
-    "or your own inference, to describe origins. When disclosure_required is true, "
-    "identify the supplied predicted/mixed source and path IDs and affected features "
-    "where attribution is resolved. State that the hypothesis is derived in part from "
-    "link-predicted OKF relationships and requires independent validation. Novelty is "
-    "relative to the recorded KG, not proof of literature-wide originality or causality. "
-    "Keep mapping similarity, prediction confidence and ML performance distinct. "
-    "Unknown or unresolved attribution must remain explicit. For not_applicable do not "
-    "introduce graph content. Preserve your required sections and original analysis."
-)
 
 
 def obj(value):
@@ -170,14 +159,9 @@ def handoff(plan, task):
             if evidence["status"] == "unavailable":
                 evidence["status"] = "concept_origins_recorded"
             evidence["evidence_sha256"] = digest({k: v for k, v in evidence.items() if k != "evidence_sha256"})
-    instructions = INSTRUCTIONS
-    if any("path_review" in origin for origin in evidence.get("concept_origins", [])):
-        instructions += (" For each relevant concept distinguish no paths offered, explicitly none reviewed, "
-                         "used paths, documented exclusions and unconfirmed review. Explain exclusions only "
-                         "from the recorded reasons. Excluded paths are not evidence of use or novelty.")
     return {"version": VERSION, "run_tag": task["run_tag"], "trial": trial,
             "source_task_id": obj(evaluation.get("interpretation_branch")).get("source_task_id", task["task_id"]),
-            "question_id": task.get("question_id"), "evidence": evidence, "instructions": instructions}
+            "question_id": task.get("question_id"), "evidence": evidence}
 
 
 def audit(handoff_record, text):

@@ -38,29 +38,6 @@ def request(snapshot, trial):
     if version == TWO_WAY_VERSION and not manual:
         low = high = 0.3 if base == "data_training_heavy" else 0.5
     prompt = snapshot["prompts"].get(f"board/data:{skill}", snapshot["prompts"].get("board/data:", {}))
-    instruction = (
-        "Supply data_plan with these three fields in submit_result. "
-        "Preserve all rows and exact hypothesis predictors. The server performs the split."
-    )
-    if version == VERSION:
-        instruction = (
-            "Supply data_plan with these six fields in submit_result. "
-            "Randomly choose the exploration hold-out fraction, independent-reserve fraction, "
-            "number of split replicates, and both integer seeds; do not derive them from a fixed code "
-            "value, "
-            "dataset, run name or date. The first allocation establishes the independent "
-            "validation fraction and validation_seed for this run. Later Loops must reuse both "
-            "validation settings exactly, and choose fresh exploration settings and a fresh "
-            "seed for each Loop. "
-            "Preserve all rows and exact hypothesis predictors. The server performs the split."
-        )
-    if version == TWO_WAY_VERSION:
-        instruction = (
-            "Use the recorded two-way allocation contract for the entire input dataset. "
-            "Submit only test_size, seed and stratify. Do not create a validation reserve "
-            "or extra inner replicates. Preserve all rows and predictors. "
-            "The server performs and records the split; any CV uses training rows only."
-        )
     result = {
         "version": version,
         "skill": skill,
@@ -84,7 +61,6 @@ def request(snapshot, trial):
             ),
             "stratify": True,
         },
-        "instruction": instruction,
     }
     if version == TWO_WAY_VERSION:
         result["population"] = "entire_registered_dataset"
@@ -93,7 +69,6 @@ def request(snapshot, trial):
         recorded_seed = task_seed(snapshot, trial)
         if recorded_seed is not None:
             result["required_data_plan"] = {"test_size": low, "seed": recorded_seed, "stratify": True}
-            result["instruction"] += " Submit required_data_plan exactly; never redraw a seed on retry."
     if version == VERSION:
         partition = snapshot.get("validation_partition")
         if snapshot.get("validation_partition_policy") == "data_agent_seed_v1" and partition:
@@ -101,7 +76,6 @@ def request(snapshot, trial):
                 "validation_seed": partition["seed"],
                 "validation_size": partition["fraction"],
             }
-            result["instruction"] += " Reuse required_validation_partition exactly; do not change it."
     if snapshot.get("controlled_comparison"):
         fixed = {k: snapshot["evaluation"][k] for k in ("test_size", "seed")}
         fixed["stratify"] = True
@@ -116,7 +90,6 @@ def request(snapshot, trial):
             raise ValueError("Controlled split conflicts with the selected Data skill")
         result.update(
             required_data_plan=fixed,
-            instruction="Matched comparison: submit required_data_plan exactly; no split changes are allowed.",
         )
     return result
 
@@ -297,7 +270,6 @@ def load_effective(path, snapshot, default):
         raise MLInputError(
             "ml_subset_missing",
             "The requested CSV file does not exist.",
-            "For pipeline tools use the claimed task_id and worker, not a retyped path.",
         )
     sidecar = Path(path).with_suffix(".comparison.json")
     if not sidecar.exists():
@@ -305,7 +277,6 @@ def load_effective(path, snapshot, default):
             raise MLInputError(
                 "ml_handoff_missing",
                 "Data handoff is required before ML evaluation: the CSV exists but its allocation receipt is missing.",
-                "Restore the original Data handoff; do not invent a new split.",
             )
         return default, None
     context = json.loads(sidecar.read_text())
@@ -321,12 +292,10 @@ def load_effective(path, snapshot, default):
         # This per-task handoff may have been made before the first allocation
         # published the run-level reserve; the reserve requirement is validated
         # separately against the submitted seed below.
-        suffix = " Reuse required_validation_partition exactly; do not change it."
         for request_record in (recorded_request, required_request):
             request_record.pop("required_validation_partition", None)
-            instruction = request_record.get("instruction", "")
-            if instruction.endswith(suffix):
-                request_record["instruction"] = instruction[: -len(suffix)]
+            # Older allocation receipts also stored a model-facing explanation.
+            request_record.pop("instruction", None)
     if (
         recorded_request != required_request
         or record["config_hash"] != snapshot["config_hash"]

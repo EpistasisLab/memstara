@@ -81,7 +81,7 @@ async def provision(provider: str, model: str) -> Any:
     # secret is ever laid down in the database.
     return await create_agent(
         name=name,
-        goal="Answer the user's question accurately and concisely.",
+        goal="sandbox-hello",
         description="Smoke-test agent for the sandbox.",
         model_config=ModelConfig(
             provider=LLMProvider(provider), model=model, max_tokens=2048, api_base=configured_api_base(provider)
@@ -96,7 +96,7 @@ async def provision(provider: str, model: str) -> Any:
 async def main() -> int:
     # Command-line options. Given nothing, it asks one multiplication question.
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", default="What is 17 * 23? Show your reasoning briefly.")
+    ap.add_argument("--input", default="17 * 23 = ?")
     ap.add_argument("--provider", default="", choices=["anthropic", "azure_foundry", "openai"])
     ap.add_argument("--model", default="")
     ap.add_argument("--trace", action="store_true", help="print the persisted SRPA steps")
@@ -119,12 +119,14 @@ async def main() -> int:
 
     # Two calls rather than one: a product can return the run id here and hand
     # execution to a worker. Running solo, chaining them inline is fine.
-    run = await create_run(agent_id=agent.id, user_input=args.input)
+    import json
+    run = await create_run(agent_id=agent.id, user_input=json.dumps({"user_input": args.input}))
     print(f"run:   {run.id}  status={run.status.value}\n")
 
     # This is where the model is actually called. It is the only line here that
     # spends time and money.
-    result = await execute_run(run_id=run.id)
+    from memstara.pipeline.llm import PipelineLLMService
+    result = await execute_run(run_id=run.id, llm_service=PipelineLLMService(principal_id=run.owner_id))
 
     print(f"status: {result.status}")
     print(f"steps:  {len(result.steps)}")

@@ -193,7 +193,8 @@ async def test_live_assignment_survives_missing_history_and_duplicate_claim(data
     replies = await asyncio.gather(*(board.claim_task(stage, "test-run", worker) for _ in range(2)))
     assert [json.loads(reply)["task_id"] for reply in replies] == [task, task]
     pinned = await with_current_assignment(messages, worker, "test-run")
-    assert f"task_id={task}" in pinned[0]["content"]
+    assert pinned[:-1] == messages and pinned[-1]["role"] == "user"
+    assert json.loads(pinned[-1]["content"]) == {"current_assignment": {"task_id": task, "worker": worker}}
     assert await with_current_assignment(messages, stage + "#2", "test-run") == messages
     assert await with_current_assignment(messages, worker, "another-run") == messages
     assert await database.fetchval("SELECT attempts FROM memstara_blackboard WHERE task_id=$1", task) == 1

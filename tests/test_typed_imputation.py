@@ -1,5 +1,4 @@
 """Typed uploads retain train-only imputation and encoding throughout execution."""
-import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -127,4 +126,4 @@ def test_schema_is_frozen_and_informs_the_ml_agent(typed_data,tmp_path,monkeypat
     assert frozen['hypothesis_policy']['prior_ml_feedback'] is False
     assert frozen['pause_policy']=='fresh_request_and_ml_restart_v2'
     assert frozen['research_profile']['configuration']['predictor_types']==saved['configuration']['predictor_types']
-    assert 'encoding inside each training' in context(frozen,frozen['evaluation'])['preprocessing_contract']
+    assert context(frozen,frozen['evaluation'])['preprocessing_contract']['categorical_encoding'] == 'training_fold_one_hot'

@@ -45,7 +45,7 @@ async def review_candidates(conn, exploration, plan, skill, ask, submit_tool):
         body = definition.get("skill_body")
         if not body or body not in definition["system_prompt"]:
             raise ValueError("Missing the hypothesis skill used in the frozen exploration prompt")
-        system = f"Original hypothesis skill ({skill}):\n{body}\n\nFinal selection procedure:\n{system}"
+        system = body + "\n\n" + system
     messages = [
         {"role": "system", "content": system},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False, separators=(",", ":"))},

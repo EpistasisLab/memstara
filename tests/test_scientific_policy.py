@@ -52,7 +52,8 @@ def test_later_waves_do_not_request_ml_feedback(monkeypatch):
                                         run_tag='new', wave=3, want=1))
     prompt = call.call_args.args[1]
     assert 'Call read_results' not in prompt
-    assert 'primary, knowledge-driven' in prompt
+    assert 'prior_iteration' not in json.loads(prompt)
+    assert all(c.args[1] == 'read_questions' for c in board.call_board_tool.await_args_list)
 
 
 def test_real_namespaced_tool_metadata_is_accepted():

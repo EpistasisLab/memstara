@@ -41,7 +41,7 @@ def test_capped_turn_repaired_before_any_tool_dispatch(context, monkeypatch):
     assert [x[0] for x in observed] == [4096, 8192]
     assert config.max_tokens == 4096 and history == original
     assert observed[1][1][0] == original[0]
-    assert 'do not claim it again' in observed[1][1][-1]['content']
+    assert json.loads(observed[1][1][-1]['content']) == {'previous_response': 'output_limit', 'executed': False}
 
 
 def test_empty_turn_is_bounded_and_latches_interpretation_failure(context, monkeypatch):

@@ -96,7 +96,8 @@ def test_combination_prompt_does_not_require_novelty_or_prior_ml_feedback(monkey
     assert asyncio.run(board.questions_for_wave(None, {'hypothesis': 'agent'}, {'question': []},
                                                run_tag='test', wave=3, want=1)) == ([], True)
     prompt = agent.call_args.args[1]
-    assert 'earlier Loop is NOT a reason' in prompt
+    assert json.loads(prompt)['origin_wave'] == 3
+    assert json.loads(prompt)['submission_status'] == 'no_persisted_question'
     assert 'Do not repeat an already banked question' not in prompt
     assert all(call.args[1] != 'read_board' for call in tools.call_args_list)
 

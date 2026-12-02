@@ -73,17 +73,15 @@ async def get_ml_configuration(path: str = "", y_column: str = "", task_id: int 
         p = Path(path).resolve()
         p.relative_to(_output_dir())
         if snapshot is None or not enabled(snapshot):
-            return json.dumps({"required": False, "instruction": "Use the frozen single-model run policy."})
+            return json.dumps({"required": False})
         if snapshot["y_column"] != y_column:
             raise ValueError("Target differs from the run target")
         plan, _ = load_effective(p, snapshot, snapshot["evaluation"])
-        settings = context(for_dataset(snapshot, p), plan)
+        settings = context(for_dataset(snapshot, p), plan, editable_only=True)
         handoff = json.loads(p.with_suffix(".comparison.json").read_text()) if snapshot.get("hybrid_policy") else {}
         if handoff.get("hybrid"):
             settings["hybrid_evaluation"] = {
                 "minimum_training_cv_folds": 2,
-                "instruction": "Use at least two folds; baseline and augmentation share these exact settings. "
-                "Training CV chooses the candidate; the test set is evaluation only.",
             }
         return json.dumps(settings)
     except MLInputError as exc:
@@ -110,6 +108,7 @@ def train_and_score(
     """
     from memstara.evaluation import DataQualityError, active_plan, score, validate
     from memstara.ml_task_inputs import MLInputError
+    from memstara.ml_configuration import MLPlanError
     import hashlib
     import tempfile
 
@@ -181,7 +180,8 @@ def train_and_score(
         if allocation:
             result["data_allocation"] = allocation
         if plan_resolution:
-            result["ml_plan_resolution"] = plan_resolution
+            recorded = result.get("ml_configuration", {}).get("proposal_resolution")
+            result["ml_plan_resolution"] = recorded or plan_resolution
         result["config_hash"] = snapshot.get("config_hash") if snapshot else None
         result["y_column"] = y_column
         destination = p.with_suffix(".evaluation.json")
@@ -190,7 +190,7 @@ def train_and_score(
             temporary = Path(f.name)
         temporary.replace(destination)
         return json.dumps(result)
-    except MLInputError as exc:
+    except (MLInputError, MLPlanError) as exc:
         return json.dumps(exc.response())
     except Exception as e:
         return json.dumps({"error": f"{type(e).__name__}: {e}"})

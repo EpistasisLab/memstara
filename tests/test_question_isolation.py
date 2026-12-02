@@ -1,5 +1,6 @@
 """New executions must not consume questions saved by previous executions."""
 import asyncio
+import json
 from unittest.mock import AsyncMock
 
 import pytest
@@ -62,6 +63,6 @@ def test_question_writers_share_budget_and_overlap(monkeypatch, want, allocation
         assert len(completed) == len(started) == len(allocations)
         for (agent, ask), allocation in zip(started, allocations, strict=True):
             assert agent != "r"
-            assert f"up to {allocation} grounded questions" in ask
-            assert "Pass writer=" in ask
+            assert json.loads(ask)["limit"] == allocation
+            assert agents[json.loads(ask)["writer"]] == agent
     asyncio.run(scenario())

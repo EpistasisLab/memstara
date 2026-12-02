@@ -13,18 +13,6 @@ VERSION = "regenerate_until_saved_v1"
 FEEDBACK_VERSION = "verified_repair_only_v2"
 _context: ContextVar[dict | None] = ContextVar("question_regeneration", default=None)
 
-# Rotate the diagnostic task, not the target, data or scientific validation rules.
-REPAIR_FOCUS = (
-    "Reassess the permitted evidence and study timing contract; a clinical topic alone does not establish leakage.",
-    "Try a materially different candidate using the permitted knowledge, "
-    "not a reworded refusal.",
-    "Separate the permitted evidence, the proposed inference and the exact measurement; "
-    "explain rather than invent their connection.",
-    "Check concrete validator feedback and the permitted knowledge evidence "
-    "before concluding that no candidate is feasible.",
-)
-
-
 def generation_attempt():
     """Operational identity only: no prior response, CSV or validation feedback.
 
@@ -54,19 +42,7 @@ def writer_feedback(writer):
         "previous_attempt": previous.get("attempt"),
         "previous_response_sha256": hashlib.sha256(response.encode()).hexdigest() if response else None,
     }
-    return (
-        f"\nQUESTION REGENERATION ROUND {context['attempt']} in this SAME Loop. "
-        "Do not advance to another Loop or report an empty proposal as success. "
-        "Use the current rejection feedback and try a different supported hypothesis or search strategy "
-        "within this skill and the fixed study contract. Preserve the target and source restrictions. "
-        "Do not invent measurements, evidence or citations, or use prior model performance. "
-        "A previous writer's refusal is an unverified model judgment, not a validator decision or "
-        "a corpus fact. Its narrative is deliberately not repeated. Use actual tool rejection codes "
-        "and newly checked permitted evidence. Diagnostic focus for this round: "
-        + REPAIR_FOCUS[(context["attempt"] - 1) % len(REPAIR_FOCUS)]
-        + " If no candidate is defensible, record the specific obstacle honestly; never invent one "
-        "just to finish. Audit receipt (not scientific evidence): " + json.dumps(receipt)
-    )
+    return json.dumps({**receipt, "generation_round": context["attempt"]})
 
 
 def record_bank_read(submission_attempt, returned_count, eligible_ids):

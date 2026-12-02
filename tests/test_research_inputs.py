@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from memstara.research_inputs import inspect, register, list_inputs
-from memstara.research_inputs import prepare, activate, verify_materialized, instructions
+from memstara.research_inputs import prepare, activate, verify_materialized
 
 
 @pytest.fixture
@@ -277,8 +277,7 @@ def test_activation_and_target_contract_follow_each_study(sample, monkeypatch):
         assert os.environ['MEMSTARA_DATASET_PATH'] == str(Path(second['root']) / 'dataset.csv')
         assert os.environ['MEMSTARA_OUTCOME_COLUMN'] == 'outcome'
         assert os.environ['AGENTIC_OKF_BUNDLE_DIR'] == str(Path(second['root']) / 'okf')
-    assert 'Different research objective' in instructions(second)
-    assert 'positive label as 1' in instructions(second)
+    assert second['configuration']['target']['description'] == 'Different research objective'
 
 
 def test_registered_target_replaces_stale_browser_target(sample, monkeypatch):

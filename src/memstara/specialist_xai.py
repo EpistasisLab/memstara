@@ -471,9 +471,6 @@ def handoff(snapshot, task, worker):
         "trial": task["trial"],
         "config_hash": snapshot["config_hash"],
         "models": outputs,
-        "instructions": "Interpret only the selected model using this method. "
-        "Do not introduce or compare an unrun model. "
-        "Raw row data and individual attribution arrays remain in local artifacts.",
     }
 
 

@@ -25,6 +25,8 @@ def read(path, default=None):
 
 
 def role(stage):
+    if stage.startswith("concept-evidence-review-"):
+        return "concept_evidence_review"
     match = re.match(r"^(question|hypothesis|data|ml|interpret(?:er)?|report)(?:[#0-9-].*)?$", stage)
     assert match, f"Unknown saved stage: {stage}"
     return match[1].replace("interpreter", "interpret")
@@ -134,7 +136,7 @@ def test_real_haiku_pipeline(live_batch, monkeypatch, pytestconfig, study, knowl
     combination = None
     books = {"hypothesis": ["hypothesis_general"], "data": ["data_training_heavy"],
              "ml": ["ml_logistic_regression"], "interpreter": ["shared-shap"],
-             "report": ["report_general"]}
+             "report": ["shared-hiv"]}
     if study == "synthetic_pipeline_first":
         from memstara.combinations import build_plan
         books['data'] = ['data_training_heavy', 'data_balanced_stratified']
@@ -225,6 +227,8 @@ def test_real_haiku_pipeline(live_batch, monkeypatch, pytestconfig, study, knowl
                 "--playbook-hypothesis", books["hypothesis"][0], "--playbook-data", books["data"][0],
                 "--playbook-ml", books["ml"][0], "--playbook-interpreter", books["interpreter"][0],
                 "--playbook-explanation", books["report"][0]]
+        if study == "synthetic" and data == "dataset":
+            argv.extend(["--question", "Do baseline cardiovascular and activity measurements predict the simulated event?"])
         if combination and study != "heart_random":
             argv.extend(["--combination-plan", json.dumps(combination)])
         started = time.monotonic()
@@ -303,9 +307,10 @@ def test_real_haiku_pipeline(live_batch, monkeypatch, pytestconfig, study, knowl
     assert (run / "report.md").stat().st_size > 100
     assert read(run / "registry_status.json", {}).get("status") == "synced"
     roles = {role(c["stage"]) for c in calls if c["status"] == "completed"}
-    assert {r.replace("interpreter", "interpret") for r in STAGES} <= roles
+    stages = STAGES if data == "proposal" else {"data", "ml", "interpreter", "report"}
+    assert {role(r) for r in stages} <= roles
     assert ledger and all(row["model"] == MODEL for row in ledger)
-    for stage in STAGES:
+    for stage in stages:
         name = role(stage)
         receipts = [r for r in ledger if role(r["stage"]) == name]
         assert any((r.get("response_model") or "").split("/")[-1] == MODEL for r in receipts), name
@@ -390,8 +395,7 @@ def test_real_haiku_pipeline(live_batch, monkeypatch, pytestconfig, study, knowl
         assert "train_and_score" in tools
         if knowledge == "llm_only":
             assert not any(tool.startswith("okf_") for tool in tools), "No-corpus mode invoked retrieval"
-        elif study != "heart_random":
-            assert "okf_read" in tools, "The supplied corpus was not actually read"
+
         if study == "heart_random":
             hypothesis_tools = [tool for call in read(run / "runs.json", [])
                                 if call.get("stage", "").startswith(("question", "hypothesis"))
@@ -402,6 +406,23 @@ def test_real_haiku_pipeline(live_batch, monkeypatch, pytestconfig, study, knowl
             connection = await asyncpg.connect(database, timeout=10)
             try:
                 tag = read(run / "config.json")["run_tag"]
+                if study != "heart_random":
+                    sessions = await connection.fetch(
+                        "SELECT model_turns, resume_state, data_task_id, final_feature_review "
+                        "FROM memstara_hypothesis_explorations WHERE run_tag=$1", tag)
+                    assert len(sessions) == loops
+                    for session in sessions:
+                        assert session["model_turns"] > 0 and session["data_task_id"]
+                        history = json.loads(session["resume_state"])["messages"]
+                        if knowledge == "okf":
+                            packets = [json.loads(m["content"]) for m in history if m["role"] == "tool"]
+                            assert any(p.get("packet_id") and p.get("documents") for p in packets)
+                        else:
+                            assert all(not c["function"]["name"].startswith("okf_") for m in history
+                                       for c in m.get("tool_calls", []))
+                        if session["final_feature_review"]:
+                            review = json.loads(session["final_feature_review"])
+                            assert review["columns"] and set(review["columns"]) <= set(review["input"]["candidates"])
                 rows = await connection.fetch(
                     "SELECT trial, auc, interpretation, evaluation FROM memstara_results WHERE run_tag=$1", tag)
                 persisted = await connection.fetchval(

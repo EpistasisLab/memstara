@@ -98,7 +98,7 @@ async def test_restart_uses_durable_attempt_and_feedback(tmp_path, fast):
 
     async def resume():
         prompt = regeneration.writer_feedback("hypothesis")
-        assert "ROUND 2" in prompt and "predictor was unavailable" not in prompt
+        assert json.loads(prompt)["generation_round"] == 2 and "predictor was unavailable" not in prompt
         assert "previous_response_sha256" in prompt
         return [{"question_id": 9}], False
 

@@ -148,23 +148,6 @@ def contract_metadata(plan, wave, mapping):
     }
 
 
-def instructions(plan, wave):
-    record = read_baseline(plan, wave)
-    return (
-        "\nHYBRID EXECUTION: "
-        + json.dumps(record, ensure_ascii=False)
-        + "\nThe driver froze this model-knowledge candidate before graph exposure. "
-        "Keep its predictor concepts and proposed_mapping unchanged and first. "
-        "Search the selected whole OKF for a coherent, nonredundant augmentation. "
-        'Use source_id="" only for frozen baseline mappings; every additional mapping '
-        "needs a document actually read. Include only additional source IDs in source_ids. "
-        "If no defensible augmentation is available, propose the baseline unchanged with "
-        "source_ids=[] and okf_tags=[]; never invent support or silently discard work. "
-        "Use the usual propose_questions schema. The server derives provenance groups "
-        "and compares baseline/expanded models on identical splits using training CV only. "
-    )
-
-
 async def prepare_baseline(plan, wave, registry, tools, invoke):
     require(plan, wave)
     stored = read_baseline(plan, wave, required=False)
@@ -184,20 +167,8 @@ async def prepare_baseline(plan, wave, registry, tools, invoke):
     allowed = [t for t in tools if (t.get("tool_name") or t.get("name")) in BASE_TOOLS]
     if {t.get("tool_name") or t.get("name") for t in allowed} != BASE_TOOLS:
         raise ValueError("Hybrid metadata catalog / freeze tools are unavailable")
-    from memstara.pipeline.feature_context import instructions as feature_instructions
-
-    prompt = (
-        f"Write exactly one model-knowledge candidate for run {plan['run_tag']!r}, wave {wave}. "
-        "Form concepts using only the fixed study contract and general biomedical knowledge. "
-        "Use semantic matcher results for column mappings when supplied; report missing mappings "
-        "rather than inventing them or deriving concepts from a predictor catalog. Call freeze_hybrid_candidate "
-        "with questions=[one proposal], origin_run and origin_wave. Supply predictor_concepts, "
-        'rationale, source_ids=[], okf_tags=[] and exact proposed_mapping with source_id="". '
-        "Use 4–20 eligible distinct columns for one association; leave room for additions when "
-        "scientifically justified. Do not inspect outcomes, prior results or external documents. "
-        "The freeze receipt is required; do not call propose_questions or create_task."
-        + feature_instructions(baseline_scope(plan))
-    )
+    prompt = json.dumps({"origin_run": plan["run_tag"], "origin_wave": wave,
+                         "target": plan.get("y_column"), "knowledge_condition": "no_okf", "limit": 1})
     for attempt in range(2):
         token = BASE_CALL.set(True)
         try:
@@ -209,5 +180,5 @@ async def prepare_baseline(plan, wave, registry, tools, invoke):
         stored = read_baseline(plan, wave, required=False)
         if stored:
             return stored
-        prompt += " No baseline receipt was saved. Inspect rejection feedback and repair the proposal."
+        prompt = json.dumps({**json.loads(prompt), "baseline_receipt": "missing"})
     raise ValueError("Hybrid baseline was not frozen; no graph or downstream call was started")

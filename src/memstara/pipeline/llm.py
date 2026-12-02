@@ -62,42 +62,6 @@ def interpretation_saved(messages):
     return False
 
 
-def question_submission_instructions(tools):
-    """Clarify the tool envelope without inventing a scientific proposal.
-
-    Apply at the request boundary, including resumed executions with frozen
-    prompts. Do not expose this tool to stages that do not have it.
-    """
-    from memstara.evaluation import active_plan
-    from memstara.pipeline.question_isolation import enabled as blind_enabled
-    proposal_fields = (
-        "rationale, source_ids and okf_tags" if blind_enabled(active_plan())
-        else "rationale, proposed_mapping, source_ids and okf_tags"
-    )
-    for tool in tools:
-        function = tool.get("function", {})
-        name = function.get("name", "")
-        if name.rsplit(".", 1)[-1] != "propose_questions":
-            continue
-        schema = function.get("parameters", {})
-        if "questions" not in schema.get("required", []):
-            continue
-        return (
-            f"Submission format for {name}: the outer tool arguments MUST contain the key "
-            "questions, whose value is an array of proposal objects. Put predictor_concepts, "
-            f"{proposal_fields} INSIDE each proposal in "
-            "questions, never beside questions in the outer arguments. Only origin_run, "
-            "origin_wave and writer belong beside questions when needed by the declared schema. "
-            "Submit the requested number of concrete proposals; never substitute an empty list "
-            "or invented evidence to satisfy the schema. Keep each rationale concise, preserve "
-            "required evidence and limitations, and finish the complete tool arguments before "
-            "adding optional commentary. Do not repeat an already accepted submission."
-            " Call the submission tool in a separate turn from final_answer. "
-            "Wait for its actual result before claiming that the question was saved."
-        )
-    return ""
-
-
 def defer_question_termination(result, tools, context):
     """Let Motoro execute requested tools before accepting a simultaneous finish.
 
@@ -246,7 +210,124 @@ def request_scope(model):
         _options.reset(token)
 
 
+def tool_contracts(tools):
+    """Keep executable JSON schemas, including fields literally named 'description'."""
+    def schema(value):
+        if isinstance(value, list):
+            return [schema(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        result = {}
+        for key, item in value.items():
+            if key in ("properties", "$defs", "definitions", "patternProperties", "dependentSchemas"):
+                result[key] = {name: schema(field) for name, field in item.items()}
+            elif key in ("items", "prefixItems", "contains", "anyOf", "oneOf", "allOf", "additionalProperties",
+                          "propertyNames", "unevaluatedProperties", "unevaluatedItems", "if", "then", "else", "not"):
+                result[key] = schema(item)
+            elif key not in ("description", "$comment", "examples"):
+                result[key] = item
+        return result
+
+    result = []
+    for tool in tools:
+        function = tool.get("function")
+        if function is None:
+            result.append(tool)
+            continue
+        contract = {key: value for key, value in function.items() if key != "description"}
+        if "parameters" in contract:
+            contract["parameters"] = schema(contract["parameters"])
+        result.append({**tool, "function": contract})
+    return result
+
+
+def _receipt_for_model(receipt):
+    """Project operational envelopes; source documents and measured values stay data."""
+    if not isinstance(receipt, dict):
+        return receipt
+    result = {key: value for key, value in receipt.items() if key not in {
+        "action", "guidance", "filter_guidance", "instructions", "hint", "next_action",
+    }}
+    error = result.get("error")
+    if isinstance(error, str) and error and not re.fullmatch(r"[a-z][a-z_0-9]*", error):
+        result["error"] = result.get("code") or result.get("error_type") or "tool_request_failed"
+    # Validation receipts can originate in an MCP server, a local controller
+    # or an older saved turn. Only their identifiers and outcomes are model data.
+    for key in ("rejected", "findings"):
+        if not isinstance(result.get(key), list):
+            continue
+        projected = []
+        for row in result[key]:
+            if not isinstance(row, dict):
+                projected.append({"code": "invalid_submission"})
+                continue
+            record = {k: v for k, v in row.items() if k in {
+                "code", "status", "column", "concept", "index", "proposal_index",
+                "source_id", "path_id", "packet_id", "question_id", "retryable",
+            }}
+            if "reason" in row:
+                record["reason"] = record.get("code") or "invalid_submission"
+            projected.append(record or {"code": "invalid_submission"})
+        result[key] = projected
+    # Only recurse into known receipt containers. Corpus metadata and source
+    # text can legitimately contain fields named "action" or "instructions".
+    for key in ("row_results", "document_results", "evidence_review", "validation"):
+        value = result.get(key)
+        if isinstance(value, dict):
+            result[key] = _receipt_for_model(value)
+        elif isinstance(value, list):
+            result[key] = [_receipt_for_model(row) for row in value]
+    if isinstance(result.get("documents"), list):
+        result["documents"] = [
+            _receipt_for_model(doc) if isinstance(doc, dict) and doc.get("error") else doc
+            for doc in result["documents"]
+        ]
+    return result
+
+
+def tool_observations(messages):
+    """Keep raw tool receipts in the audit log and project before context paging."""
+    projected = []
+    for message in messages:
+        content = message.get("content")
+        if message.get("role") == "tool":
+            try:
+                receipt = json.loads(content)
+            except (ValueError, TypeError):
+                message = {**message, "content": '{"error":"unstructured_tool_result"}'}
+            else:
+                if isinstance(receipt, list):
+                    result = [_receipt_for_model(row) for row in receipt]
+                elif isinstance(receipt, dict):
+                    result = _receipt_for_model(receipt)
+                else:
+                    result = {"error": "unstructured_tool_result"}
+                if result != receipt:
+                    message = {**message, "content": json.dumps(result, ensure_ascii=False)}
+        projected.append(message)
+    return projected
+
+
 def provider_messages(messages, model):
+    from motoro.engine.patterns.prompts.reason_act import REASON_ACT_SYSTEM_PROMPT
+
+    # Motoro owns the action loop. Its stable prefix wraps the registered
+    # Markdown and goal in additional prose before each native tool request.
+    if messages and messages[0] == {"role": "system", "content": REASON_ACT_SYSTEM_PROMPT}:
+        original = []
+        for index, message in enumerate(messages[1:], 1):
+            if message.get("role") != "system":
+                original.extend(messages[index:])
+                break
+            content = message.get("content", "")
+            if content.startswith("Agent instructions: "):
+                original.append({"role": "system", "content": content.removeprefix("Agent instructions: ")})
+            elif content.startswith("Goal: "):
+                goal = content.removeprefix("Goal: ").split("\n\n", 1)[0]
+                if goal != "sandbox-hello":  # Smoke-test identifier, not a role instruction.
+                    original.append({"role": "system", "content": goal})
+        messages = original
+    messages = tool_observations(messages)
     if not model.lower().rsplit("/", 1)[-1].startswith("qwen"):
         return list(messages)
     end = 0
@@ -283,13 +364,8 @@ async def with_current_assignment(messages, worker, run_tag):
         await conn.close()
     if task_id is None:
         return messages
-    note = (f"Current board assignment: worker {worker} owns task_id={task_id}. "
-            "Continue this task and use this ID when submitting its result.")
-    if not messages or messages[0]["role"] != "system":
-        return [{"role": "system", "content": note}, *messages]
-    first = messages[0]["content"]
-    content = first + "\n\n" + note if isinstance(first, str) else [*first, {"type": "text", "text": note}]
-    return [{**messages[0], "content": content}, *messages[1:]]
+    assignment = {"worker": worker, "task_id": task_id}
+    return [*messages, {"role": "user", "content": json.dumps({"current_assignment": assignment})}]
 
 
 async def request_ready(context):
@@ -562,19 +638,16 @@ class PipelineLLMService(SingleAttemptLLMService):
         from memstara.pipeline.diagnostics import call_context, call_loop
         from memstara.pipeline.failures import stop_execution
 
+        registered_tools = tools
+        tools = tool_contracts(tools)
         history = copy.deepcopy(messages)
-        submission_instructions = question_submission_instructions(tools)
-        if submission_instructions:
-            history.append({"role": "user", "content": submission_instructions})
         required_submission = self._interpretation_submission(call_context.get(), history, tools)
         if required_submission:
             tools = [required_submission]
-            history.append({"role": "user", "content": (
-                f"Evidence collection has ended for task_id={self._interpretation_task_id}, "
-                f"worker={call_context.get()[2]}. Submit the interpretation now using the measured "
-                "evidence already retrieved. Follow the selected skill and state any evidence limitations. "
-                "If a genuine technical failure prevents interpretation, report it through submit_result."
-            )})
+            history.append({"role": "user", "content": json.dumps({
+                "evidence_collection": "complete", "task_id": self._interpretation_task_id,
+                "worker": call_context.get()[2],
+            })})
         pending_repairs = set()
         current_config = config
         for attempt in range(6):
@@ -623,19 +696,9 @@ class PipelineLLMService(SingleAttemptLLMService):
                     raise ValueError(message)
                 current_config = copy.copy(current_config)
                 current_config.max_tokens = next_limit
-                history.append(
-                    {
-                        "role": "user",
-                        "content": (
-                            "Your previous response was incomplete and was not executed. "
-                            "Use the existing tool results above; do not repeat successful actions. "
-                            "Keep the response concise and complete the pending task through its required tool. "
-                            "If an interpretation task is already claimed, call submit_result with the "
-                            "required interpretation and task_id; do not claim it again. "
-                            "Do not return an empty answer or invent missing evidence. " + submission_instructions
-                        ),
-                    }
-                )
+                history.append({"role": "user", "content": json.dumps({
+                    "previous_response": event["reason"], "executed": False,
+                })})
                 continue
             reason = getattr(getattr(result, "record", None), "failure_reason", None)
             if required_submission and not reason:
@@ -644,7 +707,7 @@ class PipelineLLMService(SingleAttemptLLMService):
                     reason = "tool_args_schema_invalid: this turn requires exactly one submit_result call"
             if not reason:
                 record_repair_recovery(context, pending_repairs, attempt + 1)
-                return defer_question_termination(result, tools, context)
+                return defer_question_termination(result, registered_tools, context)
             repairable = any(code in reason for code in ("tool_args_schema_invalid", "tool_args_parse_error"))
             pending_repairs.add("tool_argument_repairs.jsonl")
             context = call_context.get()
@@ -679,19 +742,6 @@ class PipelineLLMService(SingleAttemptLLMService):
                         message=message,
                     )
                 raise ValueError(message)
-            history.extend(
-                [
-                    {"role": "assistant", "content": "My proposed tool arguments were rejected before execution."},
-                    {
-                        "role": "user",
-                        "content": (
-                            f"Tool argument validation failed: {reason[:2000]}. "
-                            "Re-issue the intended tool calls using the declared schema. "
-                            "Object parameters (including filters) must be JSON objects, not "
-                            "JSON-encoded strings. Use only allowed keys and values. Do not repeat "
-                            "earlier successful actions; none of the rejected calls were executed. "
-                            + submission_instructions
-                        ),
-                    },
-                ]
-            )
+            history.append({"role": "user", "content": json.dumps({
+                "tool_call_status": "tool_args_parse_error" if "tool_args_parse_error" in reason else "tool_args_schema_invalid", "executed": False,
+            })})

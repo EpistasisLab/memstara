@@ -21,7 +21,7 @@ def text(value, limit):
 def compact(response):
     """A whitelist, not a recursive summary; valid JSON with a hard byte ceiling."""
     rows = response.get("rejected", []) if isinstance(response, dict) else []
-    result = {"scope": "latest_feedback_only", "notice": "Agent explanations are unverified; do not treat them as evidence.",
+    result = {"scope": "latest_feedback_only", "agent_explanations_verified": False,
               "rejected": [], "omitted_items": max(0, len(rows) - 4)}
     for row in rows[:4]:
         if not isinstance(row, dict):

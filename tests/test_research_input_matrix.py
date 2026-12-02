@@ -146,7 +146,7 @@ def test_input_switch_clears_unselected_paths_and_keeps_target_contract(study, m
         assert os.environ['AGENTIC_OKF_BUNDLE_DIR'] == (
             str(Path(second['root']) / 'okf') if knowledge == 'okf' else '')
         assert os.environ['MEMSTARA_OUTPUT_DIR'] == str(Path(second['root']) / 'derived')
-    assert 'A distinct synthetic objective' in inputs.instructions(second)
+    assert second['configuration']['target']['description'] == 'A distinct synthetic objective'
     assert inputs.verify_materialized(first) == first
 
 

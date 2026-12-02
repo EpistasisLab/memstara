@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 
 import pytest
 
@@ -61,8 +60,8 @@ def test_new_stage_cannot_search_or_read_arbitrary_ids_and_nk_unchanged(receipt)
     nk={**plan,'no_knowledge_condition':True}
     assert question_tool_names(nk)=={'propose_questions'}
     assert not origin.enabled(nk)
-    assert 'SOURCE-FIRST' in isolation.instructions(plan)
-    assert 'SOURCE-FIRST' not in isolation.instructions(nk)
+    assert isolation.allowed_tools(plan) == origin.TOOLS
+    assert isolation.allowed_tools(nk) == {'propose_questions'}
 
 
 def test_historical_policies_stay_frozen():

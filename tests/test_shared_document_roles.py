@@ -29,7 +29,11 @@ def test_roles_and_original_files(shared):
 
 def test_reference_is_additive_and_only_for_ml(shared):
     prompt = load_prompt('board/ml', 'ml_logistic_regression')['system_prompt']
-    assert 'REFERENCE_SENTINEL' in prompt
+    assert 'REFERENCE_SENTINEL' not in prompt
+    from memstara.pipeline.call_policy import prepare_call
+    plan = {'ml_reference_documents': catalog.reference_knowledge()}
+    user_data = prepare_call('ml#1', '{}', [], plan, 1).prompt
+    assert 'REFERENCE_SENTINEL' in user_data
     assert catalog.resolve('ml_logistic_regression')['content'] in prompt
     report = load_prompt('board/report', 'shared-ml-results')['system_prompt']
     assert 'Present results.' in report

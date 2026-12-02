@@ -77,12 +77,6 @@ async def main():
     plan["hypothesis_policy"]["source_discovery"] = source_discovery.PER_SOURCE
     plan["hypothesis_policy"]["prediction_edge_search"] = True
     plan["hypothesis_policy"]["prediction_edge_review"] = "search_and_review_v1"
-    # The source set varies; no concept, path or predictor is prescribed.
-    if sources:
-        definition = plan["prompts"]["board/blind_exploration:" + SKILL]
-        definition["system_prompt"] += ("\nThis test input contains only the OKF source IDs listed below. "
-            "Browse the supplied sources before proposing. Decide for yourself which concepts and paths "
-            "to use, if any. You may abstain.\n" + "\n".join(sources))
     config = root / "config.json"
     write(config, plan)
     os.environ["MEMSTARA_RUN_CONFIG"] = str(config)

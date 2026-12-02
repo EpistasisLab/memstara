@@ -25,17 +25,6 @@ def assessment(text, words):
     }
 
 
-def correction(audit):
-    return (
-        f"The previous narrative contained {audit['actual_words']} words. Revise it to "
-        f"approximately {audit['target_words']} words "
-        f"({audit['minimum_words']}–{audit['maximum_words']} words). "
-        "Preserve the supplied findings, uncertainty, limitations and evidence references. "
-        "Do not invent facts or cut sentences. Return the complete revised output "
-        "in the originally required format."
-    )
-
-
 async def refine(text, entry, words, invoke):
     """Bounded read-only revisions; every call remains visible to the normal recorder."""
     audit = assessment(text, words)
@@ -45,7 +34,7 @@ async def refine(text, entry, words, invoke):
     for _ in range(2):
         if audit["within_range"]:
             break
-        revised, revised_entry = await invoke(text, correction(audit))
+        revised, revised_entry = await invoke(text, audit)
         if revised_entry.get("status") != "completed" or not revised.strip():
             attempts.append({"status": "revision_unavailable", "run_id": revised_entry.get("run_id")})
             break
@@ -67,17 +56,3 @@ def frozen_words(args, previous=None):
         value = previous.get("explanation_words")
         return None if value is None else validate(value)
     return validate(getattr(args, "explanation_words", DEFAULT_WORDS))
-
-
-def instruction(words):
-    if words is None:
-        return ""
-    words = validate(words)
-    return (
-        f"\n\nExplanation report length: aim for approximately {words} words in the "
-        "final human-readable Explanation narrative for this execution. This is a "
-        "writing target, not an exact-count requirement. Prioritize the main findings, "
-        "uncertainty and limitations. Preserve required tool calls, structured records "
-        "and evidence references; this target does not limit their size. "
-        "Do not truncate sentences to meet the target.\n"
-    )

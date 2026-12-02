@@ -106,7 +106,7 @@ async def test_invalid_identity_never_reaches_training(task_input, monkeypatch, 
     monkeypatch.setattr(ml, 'train_and_score', fit)
     result = json.loads(await getattr(ml, tool)(**kwargs))
     assert result['code'] == code, result
-    assert result['hint']
+    assert result['error'] and 'hint' not in result
     fit.assert_not_called()
     assert not subset.with_suffix('.evaluation.json').exists()
 
@@ -180,4 +180,4 @@ async def test_frozen_ml_prompt_gets_task_binding_on_resume(monkeypatch):
     with pytest.raises(Captured):
         await board._call_agent_uncontrolled('agent', 'Old prompt: copy path.',
                                             stage='ml#1', tools=[], registry=None)
-    assert ml_task_inputs.INSTRUCTIONS in captured['user_input']
+    assert captured['user_input'] == 'Old prompt: copy path.'

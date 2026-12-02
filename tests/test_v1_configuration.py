@@ -373,7 +373,7 @@ def test_model_skill_enables_paired_policy_without_all_combinations(clean_data, 
     assert 'Common training, evaluation and result contract' in prompt
 
 
-def test_explanation_length_is_frozen_in_custom_prompt_and_resume(clean_data, tmp_path):
+def test_explanation_length_is_frozen_as_data_and_preserved_on_resume(clean_data, tmp_path):
     skill = catalog.register({'stage': 'report', 'name': 'length-test',
                               'content': '# Custom Explanation\nExplain measured findings.'})
     args = SimpleNamespace(run_tag='length', question='', hypothesis_agents=1,
@@ -383,7 +383,7 @@ def test_explanation_length_is_frozen_in_custom_prompt_and_resume(clean_data, tm
     state = freeze(args, tmp_path, books)
     prompt = state['prompts'][f"board/report:{skill['id']}"]['system_prompt']
     assert state['explanation_words'] == 375
-    assert 'approximately 375 words' in prompt
+    assert '375' not in prompt
     assert skill['content'] in prompt
     assert catalog.resolve(skill['id'])['content'] == skill['content']
     args.resume = True

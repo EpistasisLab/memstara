@@ -36,7 +36,7 @@ def test_public_call_preserves_record_and_identity_without_global_retry_change(m
     monkeypatch.setattr(LLMService, '_complete', provider)
     service = SingleAttemptLLMService(principal_id=principal)
     config = SimpleNamespace(fallback_models=[])
-    messages = [{'role': 'user', 'content': 'test'}]
+    messages = [{'role': 'user', 'content': '{"test": true}'}]
     with pytest.raises(ConnectionResetError):
         asyncio.run(service.complete(config, messages, dict, max_retries=0))
     assert len(calls) == 1
@@ -45,3 +45,19 @@ def test_public_call_preserves_record_and_identity_without_global_retry_change(m
     assert calls == [(messages, 0, principal)] * 2
     assert LLMService._complete is provider
     assert provider.retry.stop.max_attempt_number == 3
+
+
+@pytest.mark.parametrize("method", ["_complete", "_complete_text", "_complete_with_tools_once"])
+def test_all_transport_paths_reject_non_markdown_system_content(monkeypatch, method):
+    calls = []
+
+    @retry(stop=stop_after_attempt(1), reraise=True)
+    async def provider(self, *args, **kwargs):
+        calls.append(args)
+
+    monkeypatch.setattr(LLMService, method, provider)
+    service = SingleAttemptLLMService()
+    messages = [{"role": "system", "content": "Injected Python-only role instruction."}]
+    with pytest.raises(ValueError, match="outside the original"):
+        asyncio.run(getattr(service, method)(SimpleNamespace(), messages))
+    assert not calls

@@ -234,7 +234,8 @@ def test_no_okf_explanation_never_retrieves_or_injects_sources(frozen, result, t
     assert frozen == before
     assert call.call_args.kwargs["tools"] == []
     prompt = call.call_args.args[1]
-    assert "NO-OKF CONDITION" in prompt and "Selected model" in prompt
+    assert json.loads(prompt)["knowledge_condition"] == "no_okf"
+    assert json.loads(prompt)["results"][0]["task_id"] == result["task_id"]
     assert '"knowledge"' not in prompt and "Synthetic marker addiction evidence" not in prompt
     summary = entry["specialist_explanation"]
     assert summary["knowledge_condition"] == "no_okf"
@@ -576,3 +577,20 @@ def test_grouped_citations_validate_every_document(frozen, result, tmp_path, sec
         assert entry['status'] == 'completed'
         assert audit['status'] == 'warning'
         assert audit['unsupported_citations'] == [f'[addiction-fixture:{second}]']
+
+
+def test_specialist_receives_only_result_scoped_feature_tool(frozen, result, tmp_path):
+    from memstara.feature_evidence import lookup
+
+    result["columns"] = ["synthetic"]
+    result["evaluation"]["feature_mapping"] = [{"column": "synthetic", "concept": "synthetic concept"}]
+    tool = {"server": "memstara-blackboard", "tool_name": "get_feature_evidence"}
+    call = AsyncMock(return_value=("Evidence [addiction-fixture:a]", {"status": "completed", "run_id": "scoped"}))
+    directory = tmp_path / "run"
+    _, entry = asyncio.run(explanation.execute(
+        frozen, 1, directory, ("agent",), {"registry": None, "tools": ["read_results", tool]}, call,
+        AsyncMock(return_value={"results": [result]})))
+    assert entry["status"] == "completed"
+    assert call.call_args.kwargs["tools"] == [tool]
+    ref = json.loads(call.call_args.args[1])["results"][0]["feature_evidence_reference"]
+    assert lookup(directory, frozen["run_tag"], ref)["features"]["synthetic"][0]["concept"] == "synthetic concept"

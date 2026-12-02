@@ -17,7 +17,7 @@ ARCHIVE={'calls':[{'run_id':RUN,'stage':'ml','loop':1,'seq':0,'status':'complete
 
 
 def mock_database(monkeypatch, conn):
-    monkeypatch.setattr(records.run_artifacts,'lookup',lambda tag:ARCHIVE)
+    monkeypatch.setattr(records.run_artifacts,'lookup',lambda tag, **kwargs:ARCHIVE)
     async def guarded(store, callback, fallback):
         assert store=='core'
         return await callback(conn)

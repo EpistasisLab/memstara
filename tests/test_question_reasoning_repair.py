@@ -34,7 +34,7 @@ async def test_refusal_is_audited_but_not_reinjected_after_resume(tmp_path, monk
     async def resumed():
         prompt = regen.writer_feedback('hypothesis')
         assert FALSE_REFUSAL not in prompt
-        assert 'ROUND 2' in prompt and 'unverified model judgment' in prompt
+        assert json.loads(prompt)['generation_round'] == 2
         assert 'previous_response_sha256' in prompt
         return [{'question_id': 5}], False
     assert await regen.until_saved(resumed, **args) == ([{'question_id': 5}], False)

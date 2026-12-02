@@ -3,7 +3,7 @@ import asyncio
 from unittest.mock import AsyncMock
 
 import pytest
-from memstara.explanation_length import frozen_words, instruction, validate
+from memstara.explanation_length import frozen_words
 from memstara.control.request import build_argv
 
 
@@ -19,10 +19,6 @@ def test_target_is_advisory_and_resume_keeps_frozen_length():
     assert frozen_words(args) == 600
     assert frozen_words(args, {'explanation_words': 325}) == 325
     assert frozen_words(args, {}) is None
-    assert instruction(None) == ''
-    assert 'approximately 600 words' in instruction(validate(600))
-    assert 'Do not truncate sentences' in instruction(600)
-    assert 'structured records' in instruction(600)
 
 
 def test_length_revision_preserves_complete_response_and_records_attempts():
