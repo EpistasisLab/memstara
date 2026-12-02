@@ -6,4 +6,4 @@ The user sets the number of replicates per pipeline. For each scheduled replicat
 
 ## Split and submission
 
-Stratify by the binary target, retaining both classes in each partition. For odd row counts, round the evaluation row count up. Preserve all rows and class prevalence. Do not resample classes, impute labels, or inspect held-out outcomes to choose settings. In the web pipeline, pass the plan and extracted subset to `submit_result`. In a JSON-only protocol, return the requested data-plan JSON. The program performs and records the split.
+Stratify by the binary target, retaining both classes in each partition. For odd row counts, round the evaluation row count up. Preserve all rows and class prevalence. Do not resample classes, impute labels, or inspect held-out outcomes to choose settings. In the web pipeline, call `submit_result` with the split plan in `data_plan` and `extract_saved_columns=true`. The server extracts the saved columns and performs the split. In a JSON-only protocol, return the requested data-plan JSON. The program performs and records the split.

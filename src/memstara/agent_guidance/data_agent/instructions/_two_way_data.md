@@ -1,6 +1,7 @@
-CURRENT EXECUTION CONTRACT: TWO-WAY STRATIFIED ALLOCATION
+## Two-way stratified allocation
 
-This versioned execution contract replaces earlier reserve and inner-replicate instructions in the selected playbook for this run.
-Use the entire registered dataset. Training-heavy means 70% training and 30% test; balanced means 50% training and 50% test. Balanced refers to partition sizes, not class resampling.
-Follow claim_task.data_allocation_request exactly. Submit only its requested fields, reusing any recorded seed. Do not create an independent validation reserve, add inner ML replicates, change rows, or inspect test outcomes to choose settings.
-The backend splits the data, records row membership, and gives that allocation to ML. Each scheduled replicate is one train/test experiment. Any cross-validation stays inside training data. Report the measured test results; there is no final reserve evaluation or final refit.
+For `two_way_stratified_v1`, each scheduled replicate uses one stratified train/test split of the entire registered dataset. Use the partition sizes specified by the selected skill. Preserve all rows without class resampling. Do not inspect held-out outcomes to choose settings.
+
+The allocation fields for this policy are `test_size`, `seed`, and `stratify`. The backend performs the split, records row membership, and passes the allocation to ML.
+
+This policy supersedes any playbook instructions for a separate validation reserve or additional inner ML replicates. Cross-validation, if used, stays within the training rows. There is no final reserve evaluation or final refit.
