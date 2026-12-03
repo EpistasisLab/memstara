@@ -1,3 +1,4 @@
+// Follow build_methods_concise.py for the content used by this rendering step.
 const path=require('path'),{execFileSync}=require('child_process');const root=path.resolve(__dirname,'..');
 execFileSync('python3',[path.join(root,'scripts/build_methods_concise.py')],{stdio:'inherit'});
 process.env.PLAYWRIGHT_BROWSERS_PATH ||= path.join(root,'.private-tmp/ci-browsers');const {chromium}=require(path.join(root,'viewer/web/node_modules/playwright'));

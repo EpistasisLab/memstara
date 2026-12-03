@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in main.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_history_epoch.py and
+# ../../tests/test_discovery_sources.py.
 """Read-only question discovery, linked only through recorded question identifiers."""
 import asyncio
 from typing import Any

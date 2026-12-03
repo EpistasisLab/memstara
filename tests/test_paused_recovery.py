@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/checkpoint.py and
+# ../src/memstara/pipeline/exploration.py.
+# Cases include "paused agent process death restarts only incomplete agent" and "old unsafe
+# context receipt is not silently reclassified".
 """Acknowledged pauses survive process loss; unknown effects stay blocked."""
 import asyncio
 import json

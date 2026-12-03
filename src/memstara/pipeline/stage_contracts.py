@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in core.py and board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_stage_contracts.py and
+# ../../../tests/test_v1_configuration.py.
 """Single stage inventory for the board driver, tool policies and developer docs.
 
 The inventory describes roles; domain validators remain in their own modules.
@@ -33,8 +36,8 @@ STAGES = (
                   "Saved conceptual question; no CSV mappings",
                   frozenset({"okf_list_domains", "okf_search", "okf_read", "propose_questions"}),
                   frozenset({"okf", "memstara-blackboard"}), "question_contract.make_contract",
-                  "concept_evidence_review", ("question_contract", "generation_audit", "step_evidence")),
-    StageContract("concept_evidence_review", "Concept evidence review", "board/concept_evidence_review", None,
+                  "hypothesis", ("question_contract", "generation_audit", "step_evidence")),
+    StageContract("concept_evidence_review", "Concept evidence review (archived stage)", "board/concept_evidence_review", None,
                   ("saved concepts", "verified pre-submission OKF excerpts"),
                   "Advisory concept support assessments; no question mutation",
                   frozenset(), frozenset(), "concept_evidence_review.validate_response",

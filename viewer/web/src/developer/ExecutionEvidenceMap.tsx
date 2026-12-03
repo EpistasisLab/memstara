@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ExecutionReplay.tsx.
 import {isConceptEvidenceReview} from '../lib/conceptEvidenceReview';
 import {useEffect, useState} from 'react';
 import {ArrowDown, ArrowUpRight, Code2, FileText, Database, Brain, Wrench, CornerDownRight} from 'lucide-react';

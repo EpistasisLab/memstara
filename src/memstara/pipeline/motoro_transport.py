@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in llm.py and blind_exploration.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_motoro_transport_contract.py.
 """Temporary Motoro transport compatibility boundary, not an execution engine.
 
 Motoro 0.15.1 hard-codes three Tenacity transport attempts. Its public

@@ -1,3 +1,7 @@
+// The browser opens skill-result-navigation.fixture.html; its entry script supplies the page used
+// by these checks.
+// The browser identifies execution-outputs by test ID; those identifiers link the checks to the
+// rendered components.
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {tmpdir} from 'node:os';

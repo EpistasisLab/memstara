@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../components/WindowWorkspace.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/workspaceGeometry.test.mjs.
 export type WorkspaceBox = {x:number;y:number;w:number;h:number};
 /** Allocate readable dock slots before clamping user-adjusted windows. */
 export function workspaceGeometry(width:number, height:number, panels:string[], offset=0) {

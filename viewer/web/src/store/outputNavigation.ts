@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in viewer.ts and
+// ../panels/ExecutionOutputsPanel.tsx.
 import { create } from 'zustand';
 import {DEFAULT_TILE_FILTERS, type TileFilters} from '../lib/outputTileFilters';
 

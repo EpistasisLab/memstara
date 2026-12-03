@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/operational.py and
+# ../src/memstara/control/service.py.
+# Cases include "checked model pinned until worker finishes" and "endpoint uses explicit
+# connection and reports setup errors".
+# Some cases replace connections.probe and drafts._jobs with test doubles; follow those
+# substitutions when interpreting the assertions.
 """AI drafts use the checked GUI model even with blank deployment defaults."""
 import json
 from types import SimpleNamespace

@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/mcp_servers/blackboard.py.
+# Cases include "create task refuses a joined string" and "submit result refuses joined column
+# strings".
 # SOURCE: SANDBOX-ORIGINAL — not copied from afc-forge. afc-forge has no board,
 #   so there is no counterpart upstream.
 """The board's write path takes LISTS — the same comma guard as `slice_columns`.

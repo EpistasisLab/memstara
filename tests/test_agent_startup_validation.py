@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/env.py and ../src/memstara/stage_models.py.
+# Cases include "real board launch gate accepts explicit endpoints without resource" and
+# "completed startup failure has readable combination response".
+# Some cases replace service.WORKSPACE with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Exercise the launch gate and early-failure API, not only server readiness."""
 import asyncio
 import json

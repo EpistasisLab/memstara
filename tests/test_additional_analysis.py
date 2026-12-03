@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/control/workspace.py.
+# Cases include "only approved extra loops and saved settings unchanged" and "totals count
+# attempts not budgets and flag missing records".
 """Additional analysis must use the approved count without resetting saved settings."""
 import json
 from concurrent.futures import ThreadPoolExecutor

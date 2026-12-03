@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in main.tsx.
 import {useEffect, useMemo, useState} from 'react';
 import {Brush, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis} from 'recharts';
 import {agentNames, chartPoints, pointLabel, pointValues, type ChartPoint, type Trends} from './performanceData';

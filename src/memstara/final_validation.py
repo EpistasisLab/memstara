@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in pipeline/board.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_final_validation.py and
+# ../../tests/test_two_way_allocation.py.
 """Final development-set refitting and one-time reserve scoring per hypothesis."""
 
 from __future__ import annotations
@@ -17,6 +20,9 @@ from typing import Any
 POLICY = "every_completed_hypothesis_development_refit_v2"
 
 
+# For a worked input to eligible_tasks(), see
+# test_all_completed_hypothesis_tasks_are_scored_regardless_of_exploratory_rank in
+# ../../tests/test_final_validation.py.
 def eligible_tasks(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Return every completed hypothesis/ML task with a frozen model and input."""
     candidates: list[dict[str, Any]] = []
@@ -77,6 +83,8 @@ def _partition(run_dir: Path, config: dict, row_count: int) -> dict:
     return {**partition, "exploration_rows": sorted(exploration), "reserved_rows": reserve}
 
 
+# For a worked input to evaluate_candidate(), see test_refit_budget_rejects_before_fitting in
+# ../../tests/test_final_validation.py.
 def evaluate_candidate(candidate: dict[str, Any], config: dict, run_dir: Path) -> dict:
     """Refit the frozen configuration on all development rows, then score the reserve."""
     began = time.perf_counter()
@@ -399,6 +407,8 @@ def _load_fitted_model(
     return joblib.load(model_path), manifest, manifest_hash
 
 
+# For a worked input to run(), see test_every_hypothesis_has_a_saved_reserve_result in
+# ../../tests/test_final_validation.py.
 def run(run_dir: Path, config: dict, tasks: list[dict]) -> dict:
     """Score every eligible hypothesis task once and persist each outcome as it finishes."""
     if config.get("partition_policy") == "two_way_stratified_v1":
@@ -496,6 +506,8 @@ def run(run_dir: Path, config: dict, tasks: list[dict]) -> dict:
     return result
 
 
+# For a worked input to _evaluate_with_budget(), see
+# test_unlimited_final_refit_can_wait_for_busy_ml_lock in ../../tests/test_final_validation.py.
 def _evaluate_with_budget(candidate: dict[str, Any], config: dict, run_dir: Path) -> dict:
     """Run final fitting and prediction under the normal process-level limits."""
     from memstara.paired_ml import atomic, supervise

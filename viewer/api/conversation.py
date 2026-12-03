@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in main.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_telemetry_totals.py.
 """Read agent-authored answers from the selected invocation history."""
 import asyncio
 import json

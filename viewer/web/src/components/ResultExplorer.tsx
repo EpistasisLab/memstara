@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ResultEvidenceVisuals.tsx and
+// FeatureContributionChart.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/ba-explorer.fixture.tsx.
 import ContentOrigin from "./ContentOrigin";
 import { loopLabel } from '../lib/loopLabel';
 import { useState, useMemo } from 'react';

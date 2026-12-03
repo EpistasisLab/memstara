@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/board.py and
+# ../src/memstara/pipeline/diagnostics.py.
+# Cases include "report revision uses frozen target without replaying tools" and "provider
+# diagnostics identify truncation without recording content".
+# Some cases replace board.call_agent and board.get_server_by_name with test doubles; follow those
+# substitutions when interpreting the assertions.
 import asyncio
 from unittest.mock import AsyncMock
 

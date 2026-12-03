@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in history.py and
+# ../../../deployment/reset-execution-history.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_history_scope.py and
+# ../../../tests/integration/test_selected_history_postgres.py.
 """Resolve an experiment's history by saved identity, never by display name.
 
 The durable plan survives a partial cross-database clear. Shared definitions,
@@ -12,6 +16,8 @@ from uuid import UUID
 from memstara.control.recovery import records
 
 
+# For a worked input to validate_paths(), see test_safe_paths_reject_sources_settings_and_symlinks
+# in ../../../tests/test_history_scope.py.
 def validate_paths(root, paths):
     root = Path(root).resolve()
     for path in paths:
@@ -59,6 +65,9 @@ def local_scope(root, pipeline_id):
     return tags, paths, calls
 
 
+# For a worked input to plan(), see
+# test_selected_sql_clears_resumes_costs_outputs_and_preserves_other_experiment in
+# ../../../tests/integration/test_selected_history_postgres.py.
 async def plan(root, pipeline_id):
     import asyncpg
 

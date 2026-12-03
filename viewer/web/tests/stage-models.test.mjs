@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/stageModels.ts.
+// Check the following behavior in the named test: "all roles use their assigned profile rather
+// than a shared label".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {stageModelRows} from '../src/lib/stageModels.ts';

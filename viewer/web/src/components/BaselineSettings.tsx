@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../panels/PipelineCreationDialog.tsx.
 export default function BaselineSettings({value,onChange}:{value:string[];onChange:(value:string[])=>void}) {
   return <div className="baseline-settings space-y-2 rounded-lg border border-paper-line p-3">
     <label className="block text-sm font-semibold">Fixed baseline (optional, opt-in)

@@ -1,3 +1,4 @@
+// Follow build_agent_quick_guide.py for the content used by this rendering step.
 const path = require('path');
 const {execFileSync} = require('child_process');
 const {pathToFileURL} = require('url');

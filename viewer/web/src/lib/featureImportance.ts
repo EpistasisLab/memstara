@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../tabs/TaskTab.tsx and
+// ../panels/ClinicianPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/feature-importance.test.mjs.
 /** Read historical flat maps and explicitly labelled permutation rankings without coercion. */
 export function featureImportance(raw: unknown) {
   const record = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};

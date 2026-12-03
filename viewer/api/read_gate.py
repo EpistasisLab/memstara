@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in scene.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_viewer_read_gate.py.
 """Coalesce expensive observer reads without cancelling another reader's work."""
 import asyncio
 import weakref
@@ -37,4 +39,6 @@ async def shared_read(key, read):
                     settled[key] = (time.monotonic(), done.result())
 
         task.add_done_callback(finished)
+    # Several HTTP clients can share this read. Disconnecting one client must leave the database
+    # work available to the others.
     return await asyncio.shield(task)

@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in control/service.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_csv_only_check.py and
+# ../../tests/test_typed_imputation.py.
 """CSV upload boundary: decode -> inspect -> persist unchanged bytes.
 
 No client-supplied path is used for storage. Inspection returns column metadata
@@ -54,6 +57,9 @@ def decode_upload(body: dict[str, Any]) -> bytes:
     return raw
 
 
+# For a worked input to inspect_csv(), see
+# test_schema_reports_ambiguity_and_registration_blocks_guessing in
+# ../../tests/test_typed_imputation.py.
 def inspect_csv(raw: bytes) -> CsvInspection:
     """Inspect without target assumptions, imputation, or source modification."""
     missing: Counter[str] = Counter()
@@ -103,6 +109,8 @@ def inspect_csv(raw: bytes) -> CsvInspection:
     }
 
 
+# For a worked input to setup_options(), see
+# test_heart_failure_preset_is_explicit_and_schema_specific in ../../tests/test_csv_only_check.py.
 def setup_options(columns: list[str]) -> dict[str, Any]:
     """Offer documented example settings for explicit user selection, never infer consent."""
     from memstara.paths import REPO_ROOT
@@ -135,6 +143,8 @@ def setup_options(columns: list[str]) -> dict[str, Any]:
     return {"knowledge_sources": sources, "preset": preset}
 
 
+# For a worked input to check_csv(), see test_clean_and_nonfinite_csv_reports in
+# ../../tests/test_csv_only_check.py.
 def check_csv(body: dict[str, Any]) -> dict[str, Any]:
     """Recheck a CSV without requiring a study, target, or knowledge source."""
     if set(body) != {"dataset_path"} or not isinstance(body["dataset_path"], str) or not body["dataset_path"].strip():
@@ -166,6 +176,8 @@ def check_csv(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# For a worked input to upload(), see test_bad_csv_never_published in
+# ../../tests/test_dataset_upload_imputation.py.
 def upload(body: dict[str, Any]) -> dict[str, Any]:
     """Publish only a structurally valid CSV under a generated private directory."""
     raw = decode_upload(body)

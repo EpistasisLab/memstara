@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in board.py and ../rebuild_report.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_bounded_pipeline_reads.py.
 """Read final report inputs and archive historical evidence without a run-sized MCP message."""
 
 from contextlib import asynccontextmanager
@@ -39,6 +41,9 @@ async def report_tasks(tag, directory, *, detailed):
                                operation={"tool": "final_report_inputs", "run_tag": tag, "detailed": detailed})
 
 
+# For a worked input to archive_board(), see
+# test_interrupted_board_archive_preserves_previous_snapshot in
+# ../../../tests/test_bounded_pipeline_reads.py.
 async def archive_board(tag, directory):
     """Publish one consistent snapshot. A failed read can only discard its own temporary file."""
     async def write():

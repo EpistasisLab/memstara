@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/control/request.py and
+# ../src/memstara/control/workspace.py.
+# Cases include "continuous request is explicit and validated" and "gate cleans active count on
+# failure and cancellation".
+# Some cases replace time.time with test doubles; follow those substitutions when interpreting the
+# assertions.
 """Continuous scheduling must remain pausable and cancellable without an LLM."""
 import asyncio
 

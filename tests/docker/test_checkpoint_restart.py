@@ -1,3 +1,4 @@
+# Cases include "container kill restart reuses durable phase without repeating effect".
 """Restart only a uniquely named synthetic container; no app volumes, credentials or ports."""
 import json
 from pathlib import Path

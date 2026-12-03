@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in control/request.py and
+# pipeline/snapshot.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_controlled_comparison.py.
 """Opt-in frozen settings for a selected-model guided versus random comparison."""
 
 import copy

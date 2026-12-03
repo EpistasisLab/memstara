@@ -1,3 +1,5 @@
+# Local dependencies used here include ../src/memstara/research_inputs.py and
+# ../src/memstara/heart_failure_demo.py.
 """Create manual upload test cases without changing the bundled source CSV."""
 import csv
 import hashlib

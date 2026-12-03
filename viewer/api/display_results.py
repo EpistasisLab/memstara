@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in main.py and scene.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_display_results.py.
 """Display evidence without row-level payloads; detail/export APIs remain complete.
 
 Every result and fitted replicate is retained, with its recorded metrics,

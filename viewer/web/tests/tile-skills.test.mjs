@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/tileSkills.ts.
+// Check the following behavior in the named test: "frozen Cartesian order matches all roles,
+// random starts and both replicate orders".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {tileSkillStages, tileSkillConfiguration, tileStages} from '../src/lib/tileSkills.ts';

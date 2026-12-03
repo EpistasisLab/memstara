@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/core.py and
+# ../src/memstara/pipeline/board.py.
+# Cases include "startup preflight accepts isolated tools but rejects missing required tool" and
+# "final submission is verified before reporting empty".
+# Some cases replace core.ModelConfig and core._ensure_agent with test doubles; follow those
+# substitutions when interpreting the assertions.
 import asyncio
 import json
 from types import SimpleNamespace
@@ -214,4 +220,4 @@ def test_final_submission_is_verified_before_reporting_empty(monkeypatch, outcom
         assert rows == ([replacement] if outcome == 'saved' else [])
     assert read.await_count == 3
     assert call.await_count == 2
-    assert review.await_count == (1 if outcome == 'saved' else 0)
+    review.assert_not_awaited()

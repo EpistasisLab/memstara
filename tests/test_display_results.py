@@ -1,3 +1,8 @@
+# This test imports local code from ../viewer/api/scene.py and ../viewer/api/display_results.py.
+# Cases include "large display preserves every result fit metric and source" and "selected matcher
+# receipts survive display projection".
+# Some cases replace scene._results with test doubles; follow those substitutions when
+# interpreting the assertions.
 import asyncio
 import copy
 import json

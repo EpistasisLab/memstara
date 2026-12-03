@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in HypothesisLesson.tsx and
+// SimpleHypothesisLesson.tsx.
 import {useState} from 'react';
 import ExplainTerms from './ExplainTerms';
 

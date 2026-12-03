@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py and snapshot.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_selective_retry.py and
+# ../../../tests/test_logical_experiment.py.
 """Select unfinished original ordinals without renumbering combinations or seeds."""
 
 import json
@@ -28,6 +31,9 @@ def from_arguments(args, total):
     return loops
 
 
+# For a worked input to pending_loops(), see
+# test_evidence_block_finishes_report_and_is_excluded_from_retry in
+# ../../../tests/test_logical_experiment.py.
 def pending_loops(outcomes, total, saved):
     if type(total) is not int or not 1 <= total <= 10000:
         raise ValueError("Invalid saved schedule size")

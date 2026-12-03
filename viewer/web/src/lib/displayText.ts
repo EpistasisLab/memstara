@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in telemetry.ts and findingHeading.ts.
+// For concrete inputs and expected outcomes, see ../../tests/display-text.test.mjs.
 import legacyRules from './legacyDisplayRules.json' with {type: 'json'};
 
 /** Display aliases never change saved evidence or API identifiers. */

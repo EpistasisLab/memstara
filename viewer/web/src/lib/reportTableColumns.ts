@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../components/ReportBody.tsx.
 import type { Root, RootContent, Table } from 'mdast';
 
 /** Hide retired assessment columns in historical as well as newly generated tables. */

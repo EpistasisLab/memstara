@@ -1,3 +1,5 @@
+# Cases include "outage and absence have different status" and "health probe does not materialize
+# execution history".
 """An unavailable store must not masquerade as a deleted task.
 
 Run with viewer/.venv/bin/python -m unittest discover -s tests

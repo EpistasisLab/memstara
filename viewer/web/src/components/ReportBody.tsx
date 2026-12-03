@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in FinalReport.tsx and ../tabs/TaskTab.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/responsive-reading.fixture.tsx and
+// ../../tests/neutral-skill-labels.fixture.tsx.
 import { memo } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';

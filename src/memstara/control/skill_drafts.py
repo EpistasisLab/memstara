@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in service.py and skill_draft_worker.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_skill_drafts.py and
+# ../../../tests/test_control_model_policy.py.
 """Bounded, asynchronous role-specific skill drafting; never starts a pipeline."""
 
 from __future__ import annotations
@@ -16,6 +19,8 @@ _lock = threading.Lock()
 _jobs: dict[str, dict] = {}
 
 
+# For a worked input to validate(), see test_explanation_alias in
+# ../../../tests/test_skill_drafts.py.
 def validate(body: dict) -> dict:
     stage = body.get("stage", "hypothesis")
     if stage == "explanation":
@@ -60,6 +65,7 @@ def models(connection_id="") -> dict:
     return {"agents": public_profiles(profiles), "model_connection_id": connection_id}
 
 
+# For a worked input to start(), see test_job_capacity in ../../../tests/test_skill_drafts.py.
 def start(body: dict) -> dict:
     data = validate(body)
     from memstara.operational import agent_profile
@@ -94,6 +100,8 @@ def get(key: str) -> dict | None:
         return {k: v for k, v in job.items() if k != "created"} if job else None
 
 
+# For a worked input to _generate(), see test_failure_is_bounded_and_redacted in
+# ../../../tests/test_skill_drafts.py.
 def _generate(key: str, data: dict) -> None:
     try:
         from memstara.model_connections import execution_environment

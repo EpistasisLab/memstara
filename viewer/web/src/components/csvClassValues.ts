@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ResearchInputs.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/csv-class-values.test.mjs.
 // Read exact class values from the uploaded CSV; server validation remains authoritative.
 // Keep at most two values per column, never retain patient rows or high-cardinality values.
 export function csvClassValues(text:string):Record<string,string[]> {

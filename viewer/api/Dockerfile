@@ -1,3 +1,5 @@
+# The image entrypoint serves the viewer API; database reads and result projections are
+# implemented in the Python modules in this directory.
 # Same Python as the local venv (3.12). A container that differs from the machine the
 # code was written on is a source of bugs that only appear after deploy.
 FROM python:3.12-slim

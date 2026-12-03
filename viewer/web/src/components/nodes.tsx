@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/ScenePanel.tsx and
+// ../panels/PipelineWorkspace.tsx.
 import { skillLabel } from '../lib/displayText';
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { STAGE_ICON, STORE_ICON } from "../lib/icons";

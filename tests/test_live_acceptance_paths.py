@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/env.py and ../src/memstara/stage_models.py.
+# Cases include "live batch respects configured output directory".
+# Some cases replace env.load_env and stage_models.deployment_profiles with test doubles; follow
+# those substitutions when interpreting the assertions.
 """Live acceptance must preserve the selected installation's output boundary."""
 import importlib.util
 from pathlib import Path

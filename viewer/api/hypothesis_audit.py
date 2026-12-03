@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in main.py and developer.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_generation_review.py and
+# ../../tests/test_hypothesis_generation_audit.py.
 """Read recorded generation evidence on demand; never substitute today's skills.
 
 The ledger proves recorded inputs/actions, not the origin of a model's internal
@@ -74,6 +77,7 @@ def verified_steps(root, call):
     return value
 
 
+# Use the recorded steps to reconstruct the tools that actually ran for the audit view.
 def tools_from_steps(steps):
     """Retain invocation order, failures and model-declared submission rationales.
 

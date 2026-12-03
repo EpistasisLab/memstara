@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in MasterStop.tsx.
 import {Play} from 'lucide-react';
 import {usePipelines} from '../store/pipelines';
 

@@ -1,3 +1,5 @@
+# Local dependencies used here include ../src/memstara/pipeline/checkpoint.py and
+# ../src/memstara/pipeline/feature_audit.py.
 """Refresh experiment CSVs without changing running pipeline code or checkpoints."""
 
 import argparse

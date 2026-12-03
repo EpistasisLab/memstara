@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../panels/PipelineWorkspace.tsx.
 import { BaseEdge, type EdgeProps } from "@xyflow/react";
 import { resourceRoute } from "../lib/resourceRoute";
 

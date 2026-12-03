@@ -1,3 +1,5 @@
+# Local dependencies used here include ../src/memstara/operational.py and
+# ../src/memstara/container_config.py.
 """Validate the mounted .env and write restricted per-service startup settings."""
 
 import argparse
@@ -35,6 +37,8 @@ def main():
         saved = Path("/generated/control/settings.json")
         previous = json.loads(saved.read_text()) if saved.exists() else {}
         values = provision_viewers(values, previous)
+        # Split the resolved installation settings by service before writing the files that the
+        # container entrypoints consume.
         groups = derive(values, root=Path("/app"))
         if args.check:
             print("Preflight passed. No service settings changed; no model call performed.")

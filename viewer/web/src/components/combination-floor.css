@@ -1,3 +1,5 @@
+/* Loaded by CombinationFloor.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .cf-active-room also occurs in CombinationFloor.tsx. */
 .cf-floor-shell{--cf-grid:rgb(var(--ink)/.055);min-width:0;border:1px solid rgb(var(--line));border-radius:18px;overflow:hidden;background:rgb(var(--paper));box-shadow:0 10px 40px rgb(var(--ink)/.035)}
 .cf-map-legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:13px 16px;border-bottom:1px solid rgb(var(--line));background:rgb(var(--panel));font-size:13px}.cf-map-legend>svg{color:rgb(var(--accent))}.cf-map-legend>span{font-size:12px;color:rgb(var(--ink-soft));flex:1;min-width:180px}
 .cf-map{height:560px;min-height:400px;background:radial-gradient(ellipse at 50% 45%,rgb(var(--accent)/.055),transparent 70%)}

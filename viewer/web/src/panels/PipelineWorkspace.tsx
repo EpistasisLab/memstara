@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../App.tsx.
+// For the state shown in this view, trace the selectors passed to useControl and useFlowStore.
 import { skillLabel } from '../lib/displayText';
 import {floorExecutionState, type FloorActivity} from '../lib/floorActivity';
 import {createPortal} from "react-dom";
@@ -102,6 +104,8 @@ function PipelineFocus(){
 }
 const nodeTypes={...floorNodeTypes,station:Station,database:FloorDatabaseNode};
 const edgeTypes={resource:ResourceEdge};
+// This view presents execution status; the control service and board own the actual stage
+// transitions.
 export function PipelineStatus({ids}: {ids?: string[]} = {}){
   const usage=useTelemetryTotals();
   const pipelines=usePipelines(s=>s.items),selected=usePipelines(s=>s.selected),pendingStart=usePipelines(s=>s.pendingStart);

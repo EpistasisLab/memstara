@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# To trace how this module is used, follow its import in ../../../scripts/check_blackboard.py and
+# ../../../scripts/check_v1_postgres.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_paired_ml.py and
+# ../../../tests/test_board_columns.py.
 """MCP server — the only way an agent touches the shared work board."""
 
 from __future__ import annotations
@@ -107,6 +111,8 @@ def review_candidate(trial: int, phase: str, mapping: list[FeatureMapping], text
         return json.dumps({"status": "review_unavailable", "execution_effect": "none"})
 
 
+# For a worked input to create_task(), see test_task_carries_contract_into_evaluation in
+# ../../../tests/test_question_contract.py.
 @mcp.tool()
 async def create_task(
     run_tag: str,
@@ -218,6 +224,8 @@ async def create_task(
     try:
         conn = await asyncpg.connect(_dsn())
         try:
+            # Changes to memstara_blackboard within this block commit together. An exception
+            # leaving the block rolls them back.
             async with conn.transaction():
                 # A new row always starts as status='ready', task_type='data' — ready
                 # for the data stage to pick up the moment it is created.
@@ -348,6 +356,9 @@ async def create_task(
     return json.dumps({"task_id": task_id, "status": "ready", "task_type": "data"})
 
 
+# For a worked input to lookup_predictor_catalog(), see
+# test_full_catalog_lookup_includes_columns_omitted_from_preview in
+# ../../../tests/test_executable_question.py.
 @mcp.tool()
 async def lookup_predictor_catalog(queries: list[str], offset: int = 0, limit: int = 20) -> str:
     """Search ALL frozen predictor names and label meanings, not a partial index.
@@ -395,6 +406,8 @@ async def lookup_predictor_catalog(queries: list[str], offset: int = 0, limit: i
     )
 
 
+# For a worked input to read_context_payload(), see
+# test_mcp_reader_uses_only_active_execution_root in ../../../tests/test_context_payloads.py.
 @mcp.tool()
 async def read_context_payload(reference: str, pointer: str = "", offset: int = 0, limit: int = 8000) -> str:
     """Read omitted evidence from this execution using its opaque context_reference.
@@ -423,7 +436,11 @@ async def read_context_payload(reference: str, pointer: str = "", offset: int = 
         )
 
 
+# For a worked input to claim_task(), see test_concurrent_claims_are_unique_and_scoped in
+# ../../../tests/integration/test_postgres.py.
 @mcp.tool()
+# The worker asks for one ready row of its task type. Once claimed, that task ID is the handle
+# the worker uses to submit its result.
 async def claim_task(task_type: str, run_tag: str = "", worker: str = "", saved_columns: bool = False) -> str:
     """Take one waiting task of your type, so nobody else can take it.
 
@@ -477,6 +494,8 @@ async def claim_task(task_type: str, run_tag: str = "", worker: str = "", saved_
             # weeks ago is the first thing the next run reaches for. It then does that
             # work, on that run's money, and files the result under the dead run's tag.
             # run_lock() does not cover this: it only stops two drivers on the *same* tag.
+            # Changes to memstara_blackboard within this block commit together. An exception
+            # leaving the block rolls them back.
             async with conn.transaction():
                 owned_id = None
                 if run_tag and worker and task_type in ("data", "ml", "interpret"):
@@ -581,6 +600,9 @@ async def claim_task(task_type: str, run_tag: str = "", worker: str = "", saved_
     return json.dumps(out, ensure_ascii=False, default=str)
 
 
+# For a worked input to recover_interpretation(), see
+# test_interpretation_retry_is_bounded_and_keeps_ml_artifact in
+# ../../../tests/test_iteration_recovery.py.
 @mcp.tool()
 async def recover_interpretation(task_id: int, worker: str) -> str:
     """Controller-only recovery after a worker has returned; never replays data/ML.
@@ -595,6 +617,8 @@ async def recover_interpretation(task_id: int, worker: str) -> str:
     try:
         conn = await asyncpg.connect(_dsn(), command_timeout=5)
         try:
+            # Changes to memstara_blackboard within this block commit together. An exception
+            # leaving the block rolls them back.
             async with conn.transaction():
                 await conn.execute("SET LOCAL lock_timeout = '2s'")
                 row = await conn.fetchrow(
@@ -627,6 +651,8 @@ async def recover_interpretation(task_id: int, worker: str) -> str:
         return _err(exc)
 
 
+# For a worked input to recover_data_handoff(), see test_committed_data_handoff_is_never_requeued
+# in ../../../tests/integration/test_data_handoff_recovery.py.
 @mcp.tool()
 async def recover_data_handoff(task_id: int, worker: str) -> str:
     """Controller-only recovery after a worker has returned; never infers a saved result from prose.
@@ -641,6 +667,8 @@ async def recover_data_handoff(task_id: int, worker: str) -> str:
     try:
         conn = await asyncpg.connect(_dsn(), command_timeout=5)
         try:
+            # Changes to memstara_blackboard within this block commit together. An exception
+            # leaving the block rolls them back.
             async with conn.transaction():
                 await conn.execute("SET LOCAL lock_timeout = '2s'")
                 row = await conn.fetchrow(
@@ -673,7 +701,12 @@ async def recover_data_handoff(task_id: int, worker: str) -> str:
         return _err(exc)
 
 
+# When tracing stored results from submit_result(), check memstara_blackboard, memstara_results.
+# For a worked input to submit_result(), see test_real_tool_pair_and_replay in
+# ../../../tests/test_paired_ml.py.
 @mcp.tool()
+# Follow the stage branches below to see which inputs are validated, which fields are persisted
+# and when the next worker becomes eligible.
 async def submit_result(
     task_id: int,
     subset_path: str = "",
@@ -735,6 +768,8 @@ async def submit_result(
     try:
         conn = await asyncpg.connect(_dsn())
         try:
+            # Changes to memstara_blackboard and memstara_results within this block commit
+            # together. An exception leaving the block rolls them back.
             async with conn.transaction():
                 from memstara.interpretation_fanout import metadata, aggregate, expand
 
@@ -847,6 +882,7 @@ async def submit_result(
                     columns = cur["columns"]
                     if isinstance(columns, str):
                         columns = json.loads(columns)
+                    # Data agent submission: the server extracts the predictor columns saved on the task.
                     extracted = json.loads(await asyncio.to_thread(
                         slice_columns, columns, cur["y_column"], f"board_{task_id}"
                     ))
@@ -891,6 +927,7 @@ async def submit_result(
                             missing_json = "[]"
                     except (ValueError, OSError) as exc:
                         return json.dumps({"error": f"Comparison inputs rejected: {exc}"})
+                # Interpretation agent submission: validate its write-up and record the evidence it used.
                 if stage == "interpret" and not interpretation.strip():
                     return json.dumps({"error": "Interpretation must contain a nonempty evidence-based write-up"})
                 if stage == "interpret":
@@ -930,6 +967,7 @@ async def submit_result(
                     from pathlib import Path
                     from memstara.paths import DEFAULT_OUTPUT_DIR
 
+                    # ML agent submission: verify the measured result against the training artifact for this subset.
                     artifact = Path(cur["subset_path"]).resolve().with_suffix(".evaluation.json")
                     root = Path(os.environ.get("MEMSTARA_OUTPUT_DIR") or DEFAULT_OUTPUT_DIR).resolve()
                     try:
@@ -1209,6 +1247,8 @@ async def attach_match_trace(task_id: int, match_trace: str) -> str:
     return json.dumps({"ok": True, "task_id": task_id, "calls": len(parsed)})
 
 
+# For a worked input to read_board(), see test_board_read_preserves_final_validation_candidate in
+# ../../../tests/integration/test_postgres.py.
 @mcp.tool()
 async def read_board(
     run_tag: str = "",
@@ -1315,6 +1355,8 @@ def get_feature_evidence(reference: str, feature: str | None = None) -> str:
         return json.dumps({"error": str(exc) if isinstance(exc, ValueError) else "Feature evidence unavailable"})
 
 
+# For a worked input to read_results(), see test_receipt_is_blind_and_handoff_is_idempotent in
+# ../../../tests/integration/test_blind_exploration_postgres.py.
 @mcp.tool()
 async def read_results(
     run_tag: str = "", include_match_trace: bool = False, trial_start: int | None = None, trial_end: int | None = None
@@ -1417,6 +1459,8 @@ def _near_duplicate(
     return None
 
 
+# For a worked input to read_question_catalog(), see
+# test_primary_catalog_fails_closed_for_legacy_runs in ../../../tests/test_scientific_policy.py.
 @mcp.tool()
 async def read_question_catalog(limit: int = 200) -> str:
     """Duplicate avoidance for primary generation: current-run knowledge text only.
@@ -1475,6 +1519,9 @@ async def read_question_catalog(limit: int = 200) -> str:
         return _err(exc)
 
 
+# For a worked input to read_questions(), see
+# test_clear_preserves_evidence_and_releases_duplicate_memory in
+# ../../../tests/integration/test_question_memory_postgres.py.
 @mcp.tool()
 async def read_questions(
     status: str = "open", limit: int = 200, origin_run: str = "", origin_wave: int | None = None
@@ -1548,6 +1595,9 @@ async def read_questions(
     return json.dumps({"count": len(out), "questions": out}, ensure_ascii=False, default=str)
 
 
+# For a worked input to claim_question(), see
+# test_clear_preserves_evidence_and_releases_duplicate_memory in
+# ../../../tests/integration/test_question_memory_postgres.py.
 @mcp.tool()
 async def claim_question(run_tag: str = "", worker: str = "", stale_after: int = 600, question_id: int = 0) -> str:
     """Take one open question out of the bank, so no other agent sets out from it.
@@ -1602,6 +1652,8 @@ async def claim_question(run_tag: str = "", worker: str = "", stale_after: int =
             # run that dies in between would otherwise hold its questions for ever, and
             # this table has no run_tag to scope a cleanup by, so nothing else would ever
             # find them.
+            # Changes to memstara_questions within this block commit together. An exception
+            # leaving the block rolls them back.
             async with conn.transaction():
                 row = await conn.fetchrow(
                     """
@@ -1660,6 +1712,8 @@ async def claim_question(run_tag: str = "", worker: str = "", stale_after: int =
     return json.dumps(out, ensure_ascii=False, default=str)
 
 
+# For a worked input to propose_questions(), see test_array_tool_input_and_legacy_json_both_work
+# in ../../../tests/test_iteration_recovery.py.
 @mcp.tool()
 async def propose_questions(
     questions: list[QuestionProposal] | str, origin_run: str = "", origin_wave: int = 0, writer: str = ""
@@ -1794,6 +1848,8 @@ async def propose_questions(
     try:
         conn = await asyncpg.connect(_dsn())
         try:
+            # Changes to memstara_questions within this block commit together. An exception
+            # leaving the block rolls them back.
             async with conn.transaction(isolation="read_committed"):
                 # Serialise the read/compare/insert decision across every writer and
                 # run. The transaction lock releases on failure or disconnect.
@@ -1921,6 +1977,9 @@ async def propose_questions(
     return json.dumps(response, ensure_ascii=False)
 
 
+# For a worked input to record_question_outcomes(), see
+# test_clear_preserves_evidence_and_releases_duplicate_memory in
+# ../../../tests/integration/test_question_memory_postgres.py.
 @mcp.tool()
 async def record_question_outcomes(run_tag: str, retire_after: int = 3) -> str:
     """Fold a finished run's scores back into the question bank, and retire used-up ones."""

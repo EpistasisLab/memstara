@@ -1,3 +1,5 @@
+// The browser opens execution-tiles.fixture.html; its entry script supplies the page used by these
+// checks.
 import {expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {tmpdir} from 'node:os';

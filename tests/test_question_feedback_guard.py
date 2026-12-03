@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/failures.py and
+# ../src/memstara/pipeline/question_repair.py.
+# Cases include "prospective evaluation is not rejected" and "saved question allows downstream
+# execution".
 """Prospective metrics are not observed feedback; empty questions stop before reports."""
 import json
 

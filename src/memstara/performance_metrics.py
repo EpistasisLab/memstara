@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in evaluation.py and pipeline/snapshot.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_performance_metrics.py.
 """Partition-labelled metrics from predictions; never fit on evaluation rows."""
 
 from __future__ import annotations
@@ -7,6 +9,8 @@ LEGACY = "legacy_auc_only"
 BOOTSTRAP_SAMPLES = 1000
 
 
+# PR-AUC and average precision use the same labels and scores but different integration rules.
+# Consumers must select the metric by its stored key.
 def binary_metrics(labels, probability, threshold):
     import numpy as np
     from sklearn.metrics import roc_auc_score, average_precision_score, precision_recall_curve, auc

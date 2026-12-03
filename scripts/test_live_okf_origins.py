@@ -1,3 +1,5 @@
+# Local dependencies used here include ../src/memstara/blackboard.py and
+# ../src/memstara/path_reporting.py.
 """Live hypothesis provenance probe. Run in a dedicated worker with a disposable test DB."""
 import asyncio
 import csv

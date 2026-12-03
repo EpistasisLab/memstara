@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py and question_contract.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_iteration_learning.py and
+# ../../../tests/test_question_repair.py.
 """Frozen, run-local experimental feedback for iterative discovery."""
 
 import json
@@ -22,6 +25,8 @@ def feedback_path(wave):
     return Path(config).parent / f"iteration_feedback_{wave}.json"
 
 
+# For a worked input to summarize(), see test_invalid_lineage_or_target_is_rejected in
+# ../../../tests/test_iteration_learning.py.
 def summarize(tasks, plan, wave):
     """Only prior terminal tasks from this run; never other pipelines or future work."""
     prior = [

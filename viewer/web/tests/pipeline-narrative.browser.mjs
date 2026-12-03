@@ -1,3 +1,7 @@
+// The browser locates "Pause explanation animations" and "Resume explanation animations" while
+// checking this interaction.
+// Requests matching **/* are intercepted here; inspect the route handlers for the responses seen
+// by the page.
 import {tmpdir} from 'node:os';
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';

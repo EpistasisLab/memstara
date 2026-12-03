@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../App.tsx.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { explainElement } from '../lib/interfaceHelp';

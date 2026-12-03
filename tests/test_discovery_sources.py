@@ -1,3 +1,7 @@
+# This test imports local code from ../viewer/api/discovery.py and
+# ../viewer/api/discovery_sources.py.
+# Cases include "identity uses documents not paths or question topics" and "semantic and novelty
+# receive the same source scope".
 """Source provenance and query isolation, including missing historical metadata."""
 import asyncio
 import sys

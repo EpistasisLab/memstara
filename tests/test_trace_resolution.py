@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/trace/run.py.
+# Cases include "missing trial reports valid ids and invalid entries" and "boolean identifier
+# cannot select another trials trace".
 """Trace lookup should retain useful diagnostics for incomplete trial indexes."""
 
 import json

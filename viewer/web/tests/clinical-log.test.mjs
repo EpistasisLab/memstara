@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/clinicalLog.ts.
+// Check the following behavior in the named test: "clinical status distinguishes completion,
+// failure, pause and an unconfirmed end".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {clinicalPipelineStatus, clinicalEventText, scopedClinicalEvents} from '../src/lib/clinicalLog.ts';

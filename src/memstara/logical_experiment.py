@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in rebuild_report.py and
+# specialist_explanation.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_logical_experiment.py.
 """One logical experiment, immutable attempts, verified per-combination outputs.
 
 Only explicit continuation links authorize ancestry. A matching pipeline name
@@ -32,6 +35,10 @@ def _source_index(parent):
     return index
 
 
+# Follow the linked executions here when a retry produced the final result for only part of an
+# experiment.
+# For a worked input to lineage(), see test_cyclic_history_and_unknown_sources_are_refused in
+# ../../tests/test_logical_experiment.py.
 def lineage(snapshot, run_root, *, source_indexes=None):
     if source_indexes is None:
         source_indexes = {}
@@ -72,6 +79,8 @@ def lineage(snapshot, run_root, *, source_indexes=None):
                 raise ValueError("Continuation source belongs to a different study")
         for key in ("combination_plan", "knowledge_hashes"):
             if current.get(key) != value.get(key):
+                # A different schedule or knowledge condition would assign the same combination
+                # number a different scientific meaning.
                 raise ValueError("Continuation source changed the frozen schedule or knowledge scope")
         seen.add(source)
         chain.append((value, candidate))
@@ -134,6 +143,9 @@ def verified_report(snapshot, directory, loop):
     }
 
 
+# For a worked input to report_index(), see
+# test_receipts_cannot_be_redirected_to_a_different_attempt in
+# ../../tests/test_logical_experiment.py.
 def report_index(snapshot, run_root):
     sources = lineage(snapshot, run_root)
     from memstara.pipeline.exploration import report_block_reason

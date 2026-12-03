@@ -1,3 +1,8 @@
+# This test imports local code from ../viewer/api/main.py and ../viewer/api/history_epoch.py.
+# Cases include "preparation receipt and file survive separate http requests" and "expired or
+# invalid receipts cannot serve arbitrary files".
+# Some cases replace exports.ROOT and exports.HEARTBEAT with test doubles; follow those
+# substitutions when interpreting the assertions.
 import asyncio
 import io
 import json

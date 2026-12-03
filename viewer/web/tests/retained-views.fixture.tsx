@@ -1,3 +1,5 @@
+// This test imports local code from ../src/App.tsx and ../src/types.ts.
+// This fixture is loaded by retained-views.fixture.html.
 // Only test fixtures can open retained views directly; the production menu stays MVP-only.
 import {createRoot} from 'react-dom/client';
 import FeatureContributionChart from '../src/components/FeatureContributionChart';

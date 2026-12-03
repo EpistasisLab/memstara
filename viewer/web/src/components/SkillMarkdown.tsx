@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in OutputSkillFlow.tsx and
+// SkillInstructions.tsx.
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {useState} from 'react';

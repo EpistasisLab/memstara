@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/pipelineState.ts.
+// Check the following behavior in the named test: "terminal failure takes precedence over a
+// resumable checkpoint".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pipelineState} from '../src/lib/pipelineState.ts';

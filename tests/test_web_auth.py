@@ -1,3 +1,4 @@
+# Cases include "nginx protects pages assets and backends".
 """Exercise the actual Nginx authentication boundary without Docker or model calls."""
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

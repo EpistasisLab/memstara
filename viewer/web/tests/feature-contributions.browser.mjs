@@ -1,3 +1,7 @@
+// The browser locates "Prediction performance contribution" and "SHAP magnitude" while checking
+// this interaction.
+// Requests matching **/* are intercepted here; inspect the route handlers for the responses seen
+// by the page.
 import {chromium} from '@playwright/test';
 import {build} from 'esbuild';
 import assert from 'node:assert/strict';

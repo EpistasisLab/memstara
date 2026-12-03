@@ -1,3 +1,4 @@
+// The browser locates "Create a pipeline" and "Next" while checking this interaction.
 // Browser acceptance against the real production UI and an isolated fixture API.
 // Uses Playwright Chromium (or CHROME_PATH). No live LLM, patient data, or workspace writes.
 import assert from 'node:assert/strict';

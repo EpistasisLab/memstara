@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in CustomSkillUpload.tsx and
+// ../panels/AgentConfigPanel.tsx.
 import { useState } from 'react';
 import { useControl, type SkillInfo } from '../store/control';
 import { agentStageLabel } from '../lib/stage';

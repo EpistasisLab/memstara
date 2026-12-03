@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in path_reporting.py and
+# knowledge_provenance.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_novelty.py.
 """Versioned, source-relative predicted-path proxy; not literature novelty."""
 
 from __future__ import annotations
@@ -11,6 +14,8 @@ from memstara.path_inventory import evidence_shard_header
 POLICY = "predicted_path_fraction_v1"
 
 
+# For a worked input to source_paths(), see test_predicted_edge_adapter_and_unknown_formats in
+# ../../tests/test_novelty.py.
 def source_paths(fields: dict[str, Any], body: str, document_status: str) -> list[dict[str, Any]]:
     """Adapt explicit path records and known numbered tables without editing sources.
 
@@ -107,6 +112,8 @@ def source_paths(fields: dict[str, Any], body: str, document_status: str) -> lis
     return paths[:200]
 
 
+# For a worked input to score_paths(), see test_explicit_edges_and_fraction in
+# ../../tests/test_novelty.py.
 def score_paths(sources: list[dict[str, Any]], claims: Any) -> dict[str, Any]:
     """Validate declared use against immutable run reads, then compute the proxy.
 

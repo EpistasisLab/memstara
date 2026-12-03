@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in pipeline/board.py and control/request.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_explanation_length.py.
 """Per-execution Explanation narrative length; never edits contributed skills."""
 
 import math

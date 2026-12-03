@@ -1,3 +1,4 @@
+# For concrete inputs and expected outcomes, see ../../tests/test_skill_integrity.py.
 """Read-only contributed-file inventory with an externally pinned manifest digest.
 
 A snapshot establishes observed bytes, not contributor authenticity or permission

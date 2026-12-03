@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/loopUsage.ts.
+// Check the following behavior in the named test: "missing pricing is not free and positive
+// partial cost remains a subtotal".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {costLabel, usageCost, loopUsageMarkdown} from '../src/lib/loopUsage.ts';

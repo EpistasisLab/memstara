@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in main.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_output_loading.py.
 """Summary/detail reads for output screens, independent of the live agent scene.
 
 All retained result identities and fitted metrics stay in the summary. Agent
@@ -146,6 +148,8 @@ async def snapshot(tag):
         raise
 
 
+# A drill-down is scoped to a loop inside the selected run. The summary above serves the run-
+# level view.
 async def detail(tag, loop):
     history, item, report, rows = await records(tag)
     trials = max(1, item['config'].get('trials') or 1)

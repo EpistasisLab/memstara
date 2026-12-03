@@ -1,3 +1,4 @@
+// Follow prepend_methods_overview.py for the content used by this rendering step.
 // Rebuild through: bash docs/build_pdf.sh --unified-flowchart
 const fs=require('fs'),path=require('path');
 const root=path.resolve(__dirname,'..');

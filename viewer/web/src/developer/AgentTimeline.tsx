@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in GenerationReviewPage.tsx.
 import {isConceptEvidenceReview} from '../lib/conceptEvidenceReview';
 import {useEffect, useState} from 'react';
 

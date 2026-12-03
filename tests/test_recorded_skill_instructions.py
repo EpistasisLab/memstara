@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/control/catalog.py and
+# ../src/memstara/control/service.py.
+# Cases include "all roles read frozen instructions without current library" and "hypothesis
+# history shows the executed exploration prompt".
+# Some cases replace catalog.resolve and service.RUNS with test doubles; follow those
+# substitutions when interpreting the assertions.
 import json
 from types import SimpleNamespace
 

@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in scene.py and developer.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_loop_telemetry.py.
 """Loop attribution from durable call IDs, with explicit legacy provenance."""
 import re
 from collections import deque

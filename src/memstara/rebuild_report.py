@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in control/service.py and
+# pipeline/failures.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_logical_experiment.py.
 """Rebuild a completed logical experiment's report without models or training."""
 
 import argparse
@@ -50,6 +53,8 @@ def version_digest(path, modified, size, inode):
     return sha(path)
 
 
+# For a worked input to recovered(), see test_empty_feature_selection_rebuilds_as_blocked in
+# ../../tests/test_logical_experiment.py.
 def recovered(root):
     """Validate an explicit recovery receipt; never rewrite the process exit code."""
     root = Path(root)
@@ -95,6 +100,10 @@ def completed_before_board_timeout(root, config):
             and all(row.get("outcome") == "completed" for row in journal.values()))
 
 
+# Reconstruction starts from saved execution evidence. This is the entry point to inspect when a
+# completed analysis needs a new report.
+# For a worked input to rebuild(), see test_empty_feature_selection_rebuilds_as_blocked in
+# ../../tests/test_logical_experiment.py.
 def rebuild(root, *, recover_final_board=False):
     root = Path(root).resolve()
     from memstara.control.recovery import records, RecoveredProcess
@@ -215,6 +224,11 @@ def rebuild(root, *, recover_final_board=False):
         return {key: value for key, value in receipt.items() if key != "files"}
 
 
+# When tracing stored results from publish(), check memstara_executions,
+# memstara_execution_artifacts.
+# For a worked input to publish(), see
+# test_registry_recovery_updates_only_report_status_and_verified_artifacts in
+# ../../tests/test_logical_experiment.py.
 async def publish(root):
     """Update only the registry mirror; leave frozen configurations and costs intact."""
     import asyncpg
@@ -224,6 +238,8 @@ async def publish(root):
     config = read(root / "config.json")
     connection = await asyncpg.connect(dsn(), timeout=10, command_timeout=10)
     try:
+        # Changes to memstara_executions and memstara_execution_artifacts within this block commit
+        # together. An exception leaving the block rolls them back.
         async with connection.transaction():
             tag = await connection.fetchval(
                 """UPDATE memstara_executions SET status='completed',

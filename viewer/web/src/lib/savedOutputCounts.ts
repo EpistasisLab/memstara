@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../store/liveOutputs.ts and
+// ../components/HeaderStatus.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/saved-output-counts.test.mjs.
 export type SavedOutputCounts = {results: number; questions: number; run_tags: string[]};
 
 /** Use the active execution consistently in polling, the header and overview. */

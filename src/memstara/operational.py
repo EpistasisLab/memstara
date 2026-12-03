@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in env.py and local_setup.py.
+# For concrete inputs and expected outcomes, see ../../tests/conftest.py and
+# ../../tests/test_installation.py.
 """Project-owned operational configuration, separate from saved research designs.
 
 File mode never fills missing project settings from the calling shell. Environment
@@ -59,6 +62,8 @@ def managed(name: str) -> bool:
     return name.startswith(PREFIXES) or name in EXTRA
 
 
+# For a worked input to resolve(), see test_generic_key_not_forwarded_to_viewer in
+# ../../tests/test_operational_config.py.
 def resolve(environ=None, *, file: Path | None = None):
     """Return validated values and safe provenance, without changing os.environ."""
     source = dict(os.environ if environ is None else environ)
@@ -150,6 +155,9 @@ def resolve(environ=None, *, file: Path | None = None):
     }
 
 
+# For a worked input to agent_profile(), see
+# test_foundry_explicit_endpoint_does_not_require_shared_resource in
+# ../../tests/test_operational_config.py.
 def agent_profile(role, values=None):
     """Resolve an agent override against explicit common defaults."""
     from memstara.stage_models import AGENT_ROLES, validate_profiles
@@ -247,6 +255,8 @@ def database_errors(values: dict) -> list[str]:
     return errors
 
 
+# For a worked input to provider_errors(), see test_project_to_motoro_connection in
+# ../../tests/test_provider_configuration.py.
 def provider_errors(values, profiles):
     """Validate explicit Bedrock authentication without network or secret output."""
     if not any(p["provider"] == "bedrock" for p in profiles.values()):
@@ -269,6 +279,9 @@ def provider_errors(values, profiles):
     return errors
 
 
+# For a worked input to check(), see
+# test_startup_allows_gui_model_setup_but_execution_still_requires_it in
+# ../../tests/test_container_config.py.
 def check(values: dict, *, require_models: bool = True) -> dict:
     """Check infrastructure at startup; require model readiness before execution."""
     errors = database_errors(values)

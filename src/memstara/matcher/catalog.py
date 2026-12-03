@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in matcher.py and service.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_matcher.py and
+# ../../../tests/test_leakage_rules.py.
 # PORT NOTE: Repository Ruff formatting was applied for CI; upstream logic and text are unchanged.
 # Byte-identical claims below describe the port before this whitespace-only normalization.
 # SOURCE: MIXED — this file is part afc-forge and part sandbox. Every top-level
@@ -320,6 +323,9 @@ def build_catalog(columns: list[str], outcome_col: str, *, rules=None) -> list[C
 #   (ade_forge/tools/impl/catalog.py:587) hashes a CohortDescriptor and a leakage
 #   RuleSet and stores `leakage_rules_sha1`. This one hashes a column list. The
 #   adapter now also hashes the explicit resolved-column RuleSet (issue #5).
+# For a worked input to catalog_fingerprint(), see
+# test_the_fingerprint_sees_a_reordered_header_and_a_new_template in
+# ../../../tests/test_ecoxai_catalog.py.
 def catalog_fingerprint(
     *,
     cohort_file: str | Path,

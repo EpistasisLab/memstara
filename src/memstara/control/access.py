@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in service.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_public_viewer_access.py.
 """Explicit browser origins for local and network installations."""
 
 from urllib.parse import urlsplit

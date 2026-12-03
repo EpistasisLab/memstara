@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/llm.py and
+# ../src/memstara/pipeline/failures.py.
+# Cases include "schema repair preserves history and returns only valid turn" and "tool schema
+# retains field names without prose".
+# Some cases replace service._complete_with_tools_once with test doubles; follow those
+# substitutions when interpreting the assertions.
 """A rejected tool-call turn must be repaired or fail, never look completed."""
 import asyncio
 import copy

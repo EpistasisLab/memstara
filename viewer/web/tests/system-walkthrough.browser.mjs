@@ -1,3 +1,4 @@
+// The browser locates "System workflow" and "No Knowledge" while checking this interaction.
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 const base=process.env.MEMSTARA_FIXTURE_URL||'http://127.0.0.1:4297';

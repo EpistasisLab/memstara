@@ -1,3 +1,7 @@
+# Cases include "deployed menu requires exact v3 and preserves original skills" and "inspection
+# does not pause or deploy".
+# Some cases replace module.ROOT and helper.Client with test doubles; follow those substitutions
+# when interpreting the assertions.
 """Deployment sequencing without Docker, model calls or production state writes."""
 
 import copy

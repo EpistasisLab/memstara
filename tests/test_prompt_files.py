@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/paths.py and
+# ../src/memstara/pipeline/prompts.py.
+# Cases include "every agent has a loadable prompt" and "optional local rules do not change prompt
+# inventory".
 """The prompt files this repository actually ships.
 
 `tests/test_prompts.py` tests the loader against fixtures. This file tests the bundled Board
@@ -52,8 +56,12 @@ def test_every_agent_has_a_loadable_prompt(name):
 
 
 @pytest.mark.parametrize(("name", "skill", "relative_path"), [
-    ("board/blind_exploration", "addiction-psychiatric", "hypothesis_agent/instructions/blind_exploration.md"),
-    ("board/blind_exploration", "hiv-no-knowledge", "hypothesis_agent/instructions/blind_exploration_no_knowledge.md"),
+    ("board/exploration_instruction", "", "hypothesis_agent/instructions/exploration_instruction.md"),
+    ("board/exploration_instruction_no_knowledge", "", "hypothesis_agent/instructions/exploration_instruction_no_knowledge.md"),
+    ("board/blind_exploration", "addiction-psychiatric", "hypothesis_agent/instructions/exploration_instruction.md"),
+    ("board/blind_exploration", "hiv-no-knowledge", "hypothesis_agent/instructions/exploration_instruction_no_knowledge.md"),
+    ("board/concept_evidence_review", "", "hypothesis_agent/instructions/concept_evidence_review.md"),
+    ("board/question_review", "", "hypothesis_agent/instructions/concept_evidence_review.md"),
     ("board/report", "shared-hiv", "explanation_agent/instructions/report.md"),
 ])
 def test_recorded_prompt_source_matches_the_file_selected_for_the_skill(name, skill, relative_path):
@@ -98,17 +106,23 @@ def test_a_fragment_carries_no_goal():
         assert not text.startswith("---"), f"{name}: a fragment must not declare front matter"
 
 
-def test_the_shared_preamble_reaches_exactly_the_three_claimers():
-    """data, ml and interpreter take work off the board; hypothesis creates it.
-
-    Getting this wrong in either direction is silent. A hypothesis agent told to
-    `claim_task` would find nothing and stop, and the run would produce no questions
-    with no error anywhere.
-    """
+def test_the_shared_preamble_reaches_the_explicit_identity_claimers():
+    """Only roles that supply their own worker identity receive the shared preamble."""
     marker = "Your work comes from a shared board"
-    for stage in ("data", "ml", "interpreter"):
+    for stage in ("ml", "interpreter"):
         assert marker in load_prompt(f"board/{stage}")["system_prompt"], stage
+    assert "worker" not in load_prompt("board/data")["system_prompt"]
     assert marker not in load_prompt("board/hypothesis")["system_prompt"]
+
+
+def test_previous_data_prompt_remains_verifiable_on_resume():
+    from memstara.pipeline.prompts import _read, verify_model_messages
+
+    _, template = _read(AGENT_GUIDANCE_DIR / "data_agent/frozen/data.md")
+    _, skill = _read(AGENT_GUIDANCE_DIR / "data_agent/skills/data_manual_split.md")
+    _, shared = _read(AGENT_GUIDANCE_DIR / "shared/_claim_preamble.md")
+    frozen = template.replace("{{playbook}}", skill).replace("{{_claim_preamble}}", shared)
+    verify_model_messages([{"role": "system", "content": frozen}])
 
 
 # --------------------------------------------------------------------------- #

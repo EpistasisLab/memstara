@@ -1,3 +1,5 @@
+/* Loaded by PipelineWorkspace.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .floor-canvas also occurs in PipelineWorkspace.tsx. */
 /* Reserve the drawing area before allocating optional controls. */
 .floor-observatory .floor-toolbar { padding:8px 12px; gap:8px; min-height:46px; }
 .floor-observatory .floor-title { display:flex; align-items:center; gap:8px; }

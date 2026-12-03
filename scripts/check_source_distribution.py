@@ -1,3 +1,5 @@
+# An extracted source archive exposes missing files that a test run from the checkout would still
+# find.
 """Check the public example using only extracted sdist code and resources."""
 
 import argparse

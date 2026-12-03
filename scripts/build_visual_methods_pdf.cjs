@@ -1,3 +1,5 @@
+// When the printed figure differs from the source, inspect the rendering and pagination steps in
+// this script.
 // Build both editions: bash docs/build_pdf.sh --visual-methods
 // Requires viewer/web Playwright and Mermaid 11.12.0 (MERMAID_BUNDLE may override).
 // No network access or model calls occur during rendering.

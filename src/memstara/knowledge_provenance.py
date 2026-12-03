@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in path_reporting.py and mcp_servers/okf.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_knowledge_provenance.py and
+# ../../tests/test_novelty.py.
 """Conservative document annotation inspection, not hypothesis novelty scoring.
 
 Unknown corpus formats stay usable. A document read is not evidence that a
@@ -16,6 +19,8 @@ from memstara.path_inventory import path_inventory
 from memstara.novelty import source_paths, score_paths
 
 
+# For a worked input to document_provenance(), see test_conservative_annotations in
+# ../../tests/test_knowledge_provenance.py.
 def document_provenance(fields: dict[str, Any], body: str) -> dict[str, Any]:
     """Preserve explicit source declarations and detect supported contradictions."""
     kind = fields.get("type")
@@ -84,6 +89,8 @@ def document_provenance(fields: dict[str, Any], body: str) -> dict[str, Any]:
 STATUSES = ("observed", "predicted", "mixed", "unknown", "not_applicable")
 
 
+# For a worked input to hypothesis_provenance(), see
+# test_run_read_attribution_persists_and_does_not_cross_runs in ../../tests/test_novelty.py.
 def hypothesis_provenance(
     refs: list[str], config_path: str, *, run_tag: str, trial: int, question_id: int, path_uses: Any = None
 ) -> dict[str, Any]:

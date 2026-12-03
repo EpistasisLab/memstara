@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../panels/TelemetryPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/motoro-records.fixture.tsx and
+// ../../tests/neutral-skill-labels.fixture.tsx.
 import {useLoopLabel} from '../lib/useLoopLabel';
 import { displayText, displayJson } from '../lib/displayText';
 import {useEffect,useState} from 'react';

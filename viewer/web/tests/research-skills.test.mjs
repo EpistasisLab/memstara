@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/researchSkills.ts.
+// Check the following behavior in the named test: "source switch maps hypotheses while replacing
+// retired Explanation choices".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compatibleResearchSkill,resetResearchSkills,setCorpusSkillBindings} from '../src/lib/researchSkills.ts';

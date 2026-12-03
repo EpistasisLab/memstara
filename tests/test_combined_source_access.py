@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/research_visibility.py.
+# Cases include "combined and original allowed other sources blocked" and "deployed pin limits new
+# runs and preserves historical access".
 """Allow both saved HIV corpora without broadening access to other sources."""
 import json
 

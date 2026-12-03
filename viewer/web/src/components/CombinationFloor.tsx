@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in CombinationDesign.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/meeting-ui.fixture.tsx.
+// For the state shown in this view, trace the selectors passed to useStore.
 import { skillLabel } from '../lib/displayText';
 import {floorCallRole as callRole, floorCallStatus, floorStageProcessing} from '../lib/floorActivity';
 import {useMemo, useCallback, useState, useEffect, useRef, type CSSProperties} from 'react';

@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in env.py and operational.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_model_catalog.py and
+# ../../tests/test_manual_pricing.py.
 """Explicit model routing shared by board provisioning and the pilot final stages."""
 
 from copy import deepcopy
@@ -28,6 +31,8 @@ def public_profiles(profiles):
     )
 
 
+# For a worked input to resolve_run_profiles(), see
+# test_checked_settings_survive_launch_and_resume in ../../tests/test_model_catalog.py.
 def resolve_run_profiles(raw, *, recovering=False, frozen=None):
     """New launches require all agent settings; recovery keeps its frozen assignment."""
     import json
@@ -221,6 +226,9 @@ def call_overrides(profiles, stage, temperature=None):
     return overrides or None
 
 
+# For a worked input to preflight_profiles(), see
+# test_profile_preflight_rejects_missing_bedrock_auth in
+# ../../tests/test_provider_configuration.py.
 async def preflight_profiles(profiles):
     """Resolve all runtime connections without sending inference or exposing secrets."""
     import os

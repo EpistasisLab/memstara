@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# A missing local link target makes a guide unusable even when the Markdown itself renders
+# correctly.
 """Check repository-local Markdown links against tracked files, not local-only data.
 
 Run from any directory. Fenced examples and HTML comments are not link targets.

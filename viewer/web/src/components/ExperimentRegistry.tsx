@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../panels/TelemetryPanel.tsx.
 import {publicEvidence} from '../lib/publicEvidence';
 import { displayText, displayJson } from '../lib/displayText';
 import { evidenceToCsv } from '../lib/evidenceCsv';

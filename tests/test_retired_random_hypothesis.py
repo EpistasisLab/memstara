@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/combinations.py and
+# ../src/memstara/corpus_skills.py.
+# Cases include "random is hidden but historical resolution and prompt are available" and "live
+# menu profiles hide random without changing historical profiles".
+# Some cases replace research_inputs.list_inputs with test doubles; follow those substitutions
+# when interpreting the assertions.
 """New-design boundaries retire random predictors without rewriting saved science."""
 import copy
 import json

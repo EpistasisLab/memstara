@@ -1,3 +1,5 @@
+# Follow the named stages to see which tools are present during configuration, application startup
+# and database maintenance.
 FROM postgres:16-bookworm AS history-postgres-clients
 
 FROM python:3.12-slim AS configure

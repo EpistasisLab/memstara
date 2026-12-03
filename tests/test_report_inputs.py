@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/report_inputs.py.
+# Cases include "projection preserves complete interpretation and excludes raw arrays" and "legacy
+# fanout handoff uses every original without generated headings".
 import asyncio
 import json
 from unittest.mock import AsyncMock

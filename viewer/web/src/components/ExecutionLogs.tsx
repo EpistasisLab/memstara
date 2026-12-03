@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../panels/TelemetryPanel.tsx.
 import { useState } from 'react';
 import { MessageSquareText, Terminal } from 'lucide-react';
 import AgentConversation from './AgentConversation';

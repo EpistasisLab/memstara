@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/combinations.py and
+# ../src/memstara/corpus_skills.py.
+# Cases include "empty selection is saved and launched with matching default" and "new all
+# categories allows justified subset and preserves legacy all".
+# Some cases replace research_inputs.load with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Broad-category defaults, empty-selection persistence and historical isolation."""
 import copy
 import json

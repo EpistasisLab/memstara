@@ -1,4 +1,7 @@
+// To trace how this module is used, follow its import in ../components/TelemetryTotals.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/shared-poller.test.mjs.
 /** One in-flight request and one timer for all consumers of a read-only resource. */
+// Subscribers to the same poller share the loader and its request lifecycle.
 export function sharedPoller<T>(load: (signal: AbortSignal) => Promise<T>, interval = 6000) {
   let state: {data: T | null; error: string; refreshing: boolean} = {data: null, error: '', refreshing: false};
   const listeners = new Set<() => void>();
@@ -10,6 +13,8 @@ export function sharedPoller<T>(load: (signal: AbortSignal) => Promise<T>, inter
     clearTimeout(timer);
     const current = new AbortController(); controller = current;
     emit({refreshing: true});
+    // Only the current request owns this deadline. Subscribers remain registered for the next
+    // refresh after an error.
     const deadline = setTimeout(() => current.abort(), 6500);
     try {
       const data = await load(current.signal);
@@ -27,6 +32,8 @@ export function sharedPoller<T>(load: (signal: AbortSignal) => Promise<T>, inter
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       if (listeners.size === 1) void refresh();
+      // A component unmounts by removing its listener. Other mounted components can keep using the
+      // same request.
       return () => {
         listeners.delete(listener);
         if (!listeners.size) {clearTimeout(timer); controller?.abort();}

@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../types.ts and ../store/control.ts.
+// For concrete inputs and expected outcomes, see ../../tests/ml-overrides.test.mjs.
 export type ModelName='logistic_regression'|'xgboost';
 export type ModelOverrides={parameters?:Record<string,number|string|boolean|null>;scale_numeric?:boolean;threshold?:number};
 export type MlOverrides={version?:1;models?:Partial<Record<ModelName,ModelOverrides>>;folds?:number};

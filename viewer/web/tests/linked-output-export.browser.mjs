@@ -1,3 +1,5 @@
+// The browser opens hypothesis-metrics.fixture.html; its entry script supplies the page used by
+// these checks.
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';

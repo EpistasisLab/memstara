@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/discoveryRecords.ts.
+// Check the following behavior in the named test: "HTML and malformed payloads cannot enter the
+// Universe renderer".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readDiscoveryResponse} from '../src/lib/discoveryRecords.ts';

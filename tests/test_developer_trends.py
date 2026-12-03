@@ -1,3 +1,8 @@
+# This test imports local code from ../viewer/api/developer_trends.py.
+# Cases include "retry keeps prior usage deduplicates ids and does not sum parallel time" and
+# "catalog retains independent fresh runs but collapses retry chain".
+# Some cases replace trends.tags and trends.read_history with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Read-only trend attribution, retry retention, and honest missing measurements."""
 import asyncio
 import json

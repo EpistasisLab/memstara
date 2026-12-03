@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/hypothesisSummary.ts.
+// Check the following behavior in the named test: "all agent label variants use identical measured
+// parameters and threshold".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {hypothesisSummaryRows, hypothesisSummaryCsv} from '../src/lib/hypothesisSummary.ts';

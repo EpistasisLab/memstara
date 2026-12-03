@@ -1,3 +1,4 @@
+# The Methods build uses these editorial inputs when assembling the flow summary prose material.
 """Methods overview for a general scientific audience."""
 INTRO = {'KR': 'Methods · 에이전트 기반 가설 생성 및 검증 파이프라인', 'EN': 'Methods · Agent-based hypothesis generation and evaluation pipeline'}
 SCOPE = {"KR":"", "EN":""}

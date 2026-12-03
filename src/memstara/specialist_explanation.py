@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in pipeline/llm.py and pipeline/board.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_specialist_explanation.py and
+# ../../tests/test_path_reporting.py.
 """Domain-bound Explanation handoffs, retrieval receipts and immutable reports."""
 
 from __future__ import annotations
@@ -153,6 +156,7 @@ def read_receipt(receipt):
     return json.loads(path.read_text())
 
 
+# Assemble the saved analysis inputs that the explanation stage will use for this loop.
 def handoffs(snapshot, rows, loop):
     from memstara.specialist_xai import handoff
     from memstara.path_reporting import handoff as path_handoff
@@ -360,6 +364,9 @@ def finish(prepared, text, entry, directory, *, normalization=None):
     return {**entry, "specialist_explanation": {**summary, "output": receipt}}
 
 
+# For a worked input to assemble(), see
+# test_evidence_block_finishes_report_and_is_excluded_from_retry in
+# ../../tests/test_logical_experiment.py.
 def assemble(snapshot, directory):
     """Assemble the logical experiment across verified immutable attempt receipts."""
     from memstara.logical_experiment import report_index, report_text

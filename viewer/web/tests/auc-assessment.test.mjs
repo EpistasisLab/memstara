@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/aucAssessment.ts.
+// Check the following behavior in the named test: "AUC boundaries and invalid measurements are
+// distinct".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {aucAssessment} from '../src/lib/aucAssessment.ts';

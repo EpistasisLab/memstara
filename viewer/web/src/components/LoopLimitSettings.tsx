@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in PipelineSettings.tsx and
+// ../panels/PipelineCreationDialog.tsx.
 import { useId } from 'react';
 import { ShieldCheck, Info } from 'lucide-react';
 

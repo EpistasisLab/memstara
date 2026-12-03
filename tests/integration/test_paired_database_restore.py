@@ -1,3 +1,5 @@
+# This test imports local code from ../../src/memstara/experiment_registry.py.
+# Cases include "quiescent database pair and artifacts restore".
 """Quiescent two-database recovery with synthetic cross-database references."""
 
 import asyncio

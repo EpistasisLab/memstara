@@ -1,3 +1,6 @@
+// This test imports local code from ../src/components/automaticPredictorTypes.ts.
+// Check the following behavior in the named test: "automatic types retain semantic suggestions and
+// resolve otherwise unclassified numeric columns".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {automaticPredictorTypes} from '../src/components/automaticPredictorTypes.ts';

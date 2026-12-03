@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/ml_configuration.py.
+# Cases include "override is scoped and leaves saved configuration unchanged" and "override cannot
+# change statistical settings".
 """Explicit recovery policy preserves original configuration and split identity."""
 import json
 import pytest

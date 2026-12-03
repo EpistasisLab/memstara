@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in useLoopLabel.ts and pipelineProgress.ts.
+// For concrete inputs and expected outcomes, see ../../tests/loop-label.test.mjs.
 import {identityLabel,scheduleIdentity,type Schedule,type ReplicateIdentity} from './replicateIdentity.ts';
 /** Prefer recorded identity; a global scheduler position is not a per-pipeline repeat. */
 export function loopLabel(record: ReplicateIdentity & {iteration?:number|null;trial?:number|null},analysesPerLoop?:number|null,plan?:Schedule|null):string {

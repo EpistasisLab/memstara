@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/llm.py and
+# ../src/memstara/control/service.py.
+# Cases include "resume calls model again without replaying completed tools" and "control reports
+# waiting model calls as paused".
+# Some cases replace manager._reap with test doubles; follow those substitutions when interpreting
+# the assertions.
 """Fault-injected live pause: preserve tools, cancel only provider requests."""
 import asyncio
 import json

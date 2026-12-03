@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in HypothesisGenerationAudit.tsx and
+// ../developer/GenerationReviewPage.tsx.
 type Link = {concept?:string;source_id?:string;path_id?:string;status?:string;validation?:string};
 export type PathProvenanceRecord = {version?:string;status?:string;disclosure_required?:boolean;evidence_sha256?:string;diagnostics?:string[];features?:{column:string;status:string;links:Link[]}[];paths?:Link[]};
 export default function PathProvenance({record,disclosures}:{record?:PathProvenanceRecord|null;disclosures?:unknown}) {

@@ -1,3 +1,8 @@
+// To trace how this module is used, follow its import in ../App.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/execution-tiles.fixture.tsx and
+// ../../tests/skill-result-navigation.fixture.tsx.
+// For the state shown in this view, trace the selectors passed to useOutputNavigation and
+// usePipelines.
 import FloorDetailDialog from '../components/FloorDetailDialog';
 import PrecisionRecallThresholds from '../components/PrecisionRecallThresholds';
 import {resultTestBa, resultTestAveragePrecision, resultTestThresholdMetric, tileScoreMetric} from '../lib/outputTileFilters';
@@ -169,6 +174,7 @@ function downloadOutput(text: string, filename: string) {
 /** One shared list/detail boundary for Results, Conclusions and Usage. */
 import HypothesisResultsTable from '../components/HypothesisResultsTable';
 
+// Results, reports and agent records are different views of the selected execution's outputs.
 export default function ExecutionOutputsPanel({view}: {view: OutputView}) {
   const snapshot = useViewer(s => s.snapshot);
   const requested = useViewer(s => s.runTag);

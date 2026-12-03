@@ -1,3 +1,4 @@
+# The Methods build uses these editorial inputs when assembling the flow summary detail material.
 """Detailed Methods for a general scientific audience."""
 from html import escape
 PAGES = [(('상세 Methods 1 · 연구 접근과 가설 생성', 'Detailed Methods 1 · Research approach and hypothesis generation'),

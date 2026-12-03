@@ -1,3 +1,4 @@
+// Local dependencies used here include ../../store/viewer.ts and ../../store/pipelines.ts.
 import {usePipelines} from '../../store/pipelines';
 import {useViewer} from '../../store/viewer';
 export default function ResearchLaunch() {

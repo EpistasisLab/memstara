@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in paired_ml.py and evaluation.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_typed_imputation.py and
+# ../../tests/test_analysis_ready_policy.py.
 """Versioned feature contract: new runs accept prepared numeric predictors.
 
 Historical frozen runs retain their original transformation contract. This does

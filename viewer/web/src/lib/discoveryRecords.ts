@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/DiscoveryPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/discovery-records.test.mjs.
 /** Reject invalid responses at the read boundary, before rendering scientific evidence. */
 export async function readDiscoveryResponse(response: Response, url: string): Promise<unknown> {
   if (!response.ok) throw Error(response.status === 503 ? 'The records are temporarily unavailable.' : `Could not read records (${response.status}).`);

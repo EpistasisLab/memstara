@@ -1,3 +1,5 @@
+# For concrete inputs and expected outcomes, see ../../tests/test_preservation.py and
+# ../../tests/docker/test_preservation_restore.py.
 """Offline Compose backup and isolated restore drill; never stops the application.
 
 Archives retain symlink metadata without following or extracting links.

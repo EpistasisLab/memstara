@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/DiscoveryPanel.tsx and
+// ../components/discovery/SemanticExplorer.tsx.
 import type {Point3} from '../components/discovery/geometry';
 export interface SemanticData {
  status:string; indexed_count?:number; total_questions?:number; coverage?:string;

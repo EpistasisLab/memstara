@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../tabs/TaskTab.tsx and
+// ../tabs/BoardTab.tsx.
 import {useSnapshot} from '../store/viewer';
 import {usePipelines} from '../store/pipelines';
 import {loopLabel} from './loopLabel';

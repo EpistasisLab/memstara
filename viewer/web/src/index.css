@@ -1,3 +1,5 @@
+/* Loaded by main.tsx and developer/ExecutionReplay.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .agent-reader also occurs in components/AgentConversation.tsx. */
 @import "tailwindcss" source(none);
 @config "../tailwind.config.js";
 @source "./**/*.tsx";

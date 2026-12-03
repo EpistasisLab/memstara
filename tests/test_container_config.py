@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/operational.py and
+# ../src/memstara/stage_models.py.
+# Cases include "container addresses and secret separation" and "docker preflight never rewrites
+# persisted service settings".
+# Some cases replace module.resolve and module.Path with test doubles; follow those substitutions
+# when interpreting the assertions.
 """Configuration parity and credential separation for the Docker entrypoints."""
 
 from pathlib import Path

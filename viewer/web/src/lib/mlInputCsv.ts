@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in linkedOutputExport.ts.
 /** Only recorded ML inputs; requested/data-subset columns are not proof of fitting. */
 export function mlInputCsv(results:Record<string,unknown>[]):string {
  const rows:unknown[][]=[['result_uid','Run Tag','Result ID','Analysis Task ID','Pipeline Number','Pipeline Replicate','Model Fit within Result','Model','Input Stage','Input Position','CSV Column','Model Input Feature','Evidence Status','Evidence Source']];

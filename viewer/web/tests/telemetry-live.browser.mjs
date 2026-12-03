@@ -1,3 +1,4 @@
+// The browser locates "Usage" and "Pipeline to inspect" while checking this interaction.
 // Read-only live regression; every execution mutation is blocked.
 import {chromium,expect} from '@playwright/test';
 import {writeFileSync} from 'node:fs';

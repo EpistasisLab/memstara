@@ -1,3 +1,4 @@
+# Use the results as release evidence; the check itself does not publish a distribution.
 """Check portable release resources; publication remains an explicit evidence gate."""
 from __future__ import annotations
 

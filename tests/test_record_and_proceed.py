@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/comparisons.py and
+# ../src/memstara/mcp_servers/blackboard.py.
+# Cases include "nonempty guided count exception is explicit" and "cannot change fixed target or
+# lose mapping identity".
+# Some cases replace bb._pipeline_run with test doubles; follow those substitutions when
+# interpreting the assertions.
 import asyncio
 import json
 from unittest.mock import AsyncMock, MagicMock

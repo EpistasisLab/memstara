@@ -1,3 +1,5 @@
+// This test imports local code from ../src/store/viewer.ts and ../src/store/control.ts.
+// This fixture is loaded by neutral-skill-labels.fixture.html.
 import {useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import * as Tooltip from '@radix-ui/react-tooltip';

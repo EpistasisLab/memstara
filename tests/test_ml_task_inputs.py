@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/comparisons.py.
+# Cases include "actual fit uses recorded subset and split even with mistyped legacy arguments"
+# and "frozen ml prompt gets task binding on resume".
+# Some cases replace evaluation.active_plan and ml_task_inputs.read_task with test doubles; follow
+# those substitutions when interpreting the assertions.
 """Task-bound ML survives filename transcription errors without changing evidence."""
 import copy
 import hashlib

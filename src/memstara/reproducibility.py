@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in evaluation.py and specialist_xai.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_final_validation.py and
+# ../../tests/test_typed_imputation.py.
 """Local ML replay bundles. No credentials or patient rows are returned to agents.
 
 Run with: python -m memstara.reproducibility /absolute/path/to/bundle
@@ -45,6 +48,8 @@ def environment() -> dict:
     }
 
 
+# The evaluation result supplies the reported scores; the bundle keeps the fitted artifacts and
+# split information needed to check them later.
 def save_bundle(
     source,
     target,
@@ -169,6 +174,8 @@ def save_bundle(
     }
 
 
+# For a worked input to replay(), see test_tampered_input_is_rejected in
+# ../../tests/test_ml_reproducibility.py.
 def replay(directory: Path) -> dict:
     from memstara.evaluation import score
 

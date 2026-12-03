@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in paired_ml.py and
+# mcp_servers/blackboard.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_hybrid_hypothesis.py.
 """Training-CV selection of a frozen baseline or its graph augmentation.
 
 The two candidates share outer/inner split seeds and fixed ML settings. Test
@@ -29,6 +32,9 @@ def choose(candidates):
     return "expanded" if scores.get("expanded", -1) > scores["baseline"] + 1e-12 else "baseline"
 
 
+# For a worked input to validate_receipt(), see
+# test_real_synthetic_paired_evaluation_selects_and_preserves_replay_bundle in
+# ../../tests/test_hybrid_hypothesis.py.
 def validate_receipt(features, frozen, proposed, receipt):
     if (
         not isinstance(receipt, dict)
@@ -52,6 +58,9 @@ def validate_receipt(features, frozen, proposed, receipt):
     return features
 
 
+# For a worked input to score_hybrid(), see
+# test_real_synthetic_paired_evaluation_selects_and_preserves_replay_bundle in
+# ../../tests/test_hybrid_hypothesis.py.
 def score_hybrid(path, target, plan, snapshot, *, configuration=None, xai_request=None):
     from memstara.evaluation import score
 

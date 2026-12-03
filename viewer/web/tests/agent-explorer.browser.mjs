@@ -1,3 +1,7 @@
+// The browser locates "Open optional technical explorer" and "Walkthrough position" while checking
+// this interaction.
+// Requests matching **/* are intercepted here; inspect the route handlers for the responses seen
+// by the page.
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';

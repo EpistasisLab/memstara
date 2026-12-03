@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in main.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_history_epoch.py and
+# ../../tests/test_loop_telemetry.py.
 """Bounded, scope-isolated refreshes that survive a short HTTP wait budget."""
 import asyncio
 import time

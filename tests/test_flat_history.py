@@ -1,3 +1,6 @@
+# This test imports local code from ../viewer/api/flat_history.py.
+# Cases include "completed history reused but live calls and completion changes refresh" and
+# "plain tool errors cannot abort history compaction".
 import asyncio
 import json
 import sys

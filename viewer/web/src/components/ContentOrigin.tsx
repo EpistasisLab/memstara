@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ReportBody.tsx and ResultExplorer.tsx.
 import { Calculator, Sparkles } from 'lucide-react';
 import './report-transparency.css';
 

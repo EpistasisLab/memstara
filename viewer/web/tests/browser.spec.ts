@@ -1,3 +1,5 @@
+// The deployment-only exclusions below prevent a fixture-only run from reporting a live-history
+// diagnostic as verified.
 import {test} from '@playwright/test';
 import {execFile} from 'node:child_process';
 import {readdir} from 'node:fs/promises';

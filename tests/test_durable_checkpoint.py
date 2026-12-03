@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/logging_setup.py and
+# ../src/memstara/control/service.py.
+# Cases include "process death preserves completed work and loop budget" and "second wave retry
+# uses recovered first wave counts".
+# Some cases replace service.RUNS_DIR and service.identity with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Offline crash/recovery tests: no model, patient data, or database required."""
 import asyncio
 import subprocess

@@ -1,3 +1,4 @@
+# Local dependencies used here include env.py and config.py.
 """Isolated Motoro connection check; stdout contains fixed status codes only."""
 
 import asyncio

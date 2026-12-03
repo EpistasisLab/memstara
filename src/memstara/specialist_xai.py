@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in paired_ml.py and reproducibility.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_specialist_xai.py and
+# ../../tests/test_path_reporting.py.
 """Bounded SHAP/LIME evidence from fitted pipelines, with local-only row artifacts."""
 
 from __future__ import annotations
@@ -90,6 +93,8 @@ def _mapping(pre, features):
     return names, owners
 
 
+# For a worked input to _shap(), see test_numeric_values_order_and_replay_are_unchanged in
+# ../../tests/test_analysis_ready_policy.py.
 def _shap(model, X, train, explained, background, seed, name):
     import numpy as np
     import shap
@@ -262,6 +267,9 @@ def _lime(model, X, train, explained, background, seed, name, samples):
     }
 
 
+# For a worked input to calculate(), see
+# test_registered_types_drive_real_fits_and_train_only_statistics in
+# ../../tests/test_typed_imputation.py.
 def calculate(model, X, train, test, seed, name, method, policy):
     import numpy as np
 
@@ -398,6 +406,8 @@ def verify_artifact(model, item, index):
         raise ValueError("Specialist explanation identity changed")
 
 
+# The interpreter receives previously computed attribution evidence through this handoff. Follow
+# save() to see where the underlying artifacts originate.
 def handoff(snapshot, task, worker):
     """Select one specialist's evidence for the model selected by this task."""
     from memstara.combinations import task_books

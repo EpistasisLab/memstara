@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../../panels/DiscoveryPanel.tsx.
 import { useEffect, useRef, useState } from 'react';
 import { Maximize2, Minimize2, ArrowLeft, ArrowRight, BrainCircuit, Columns3, FileText, Lightbulb, Minus, Orbit, Pause, Plus, RotateCcw, ScanSearch } from 'lucide-react';
 import { QuestionFieldRenderer } from './QuestionFieldRenderer';

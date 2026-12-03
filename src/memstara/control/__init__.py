@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in
+# ../../../deployment/check_control_routes.py and ../../../scripts/prepare_research_tutorial.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_combinations.py and
+# ../../../tests/test_skill_drafts.py.
 """The one thing the viewer cannot do for itself: start a run.
 
     request.py   what a start request may contain, and nothing else. Standard

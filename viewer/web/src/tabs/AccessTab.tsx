@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../App.tsx and
+// ../panels/TelemetryPanel.tsx.
 import DetailPreview from "../components/DetailPreview";
 import { agentDisplayName, TOOL_ACTIONS } from "../lib/telemetry";
 import { createColumnHelper } from "@tanstack/react-table";

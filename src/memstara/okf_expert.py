@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in expert_knowledge.py and
+# specialist_explanation.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_specialist_explanation.py.
 """Provisional expert scopes over the existing corpus; no invented taxonomy filters."""
 
 import hashlib

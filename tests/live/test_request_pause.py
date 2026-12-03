@@ -1,3 +1,5 @@
+# This test imports local code from ../../src/memstara/env.py and ../../src/memstara/paths.py.
+# Cases include "real haiku request pause resume".
 """Paid request-boundary pause/resume; not a process-loss recovery test."""
 import asyncio
 import json

@@ -1,3 +1,5 @@
+// Local dependencies used here include ../ContentOrigin.tsx and ../../store/pipelines.ts.
+// For the state shown in this view, trace the selectors passed to usePipelines.
 import ContentOrigin from "../ContentOrigin";
 import { useLoopLabel } from '../../lib/useLoopLabel';
 import { pipelineLoopLabel } from "../../lib/pipelineProgress";

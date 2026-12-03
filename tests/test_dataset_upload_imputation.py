@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/dataset_upload.py.
+# Cases include "upload preserves bytes and returns no patient rows" and "consented study freezes
+# and informs ml agent".
+# Some cases replace TrainingImputer.fit with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Optional training-only imputation requires explicit consent."""
 import base64
 import json

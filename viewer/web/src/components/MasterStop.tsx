@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in PipelineExecutionDock.tsx and
+// ../panels/PipelineWorkspace.tsx.
+// For the state shown in this view, trace the selectors passed to useControl and usePipelines.
 import { Square } from 'lucide-react';
 import { usePipelines } from '../store/pipelines';
 import { useControl } from '../store/control';

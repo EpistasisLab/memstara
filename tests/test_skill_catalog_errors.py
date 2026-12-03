@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/control/catalog.py and
+# ../src/memstara/control/service.py.
+# Cases include "invalid saved skill is rejected without rewriting" and "invalid catalog blocks
+# launch before any run creation".
+# Some cases replace catalog.specialist_skills and catalog.document_path with test doubles; follow
+# those substitutions when interpreting the assertions.
 """Malformed saved skill records yield actionable, redacted catalog errors."""
 import json
 

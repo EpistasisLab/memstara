@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/dataset_upload.py and
+# ../src/memstara/research_inputs.py.
+# Cases include "csv check needs only file and preserves source" and "heart failure preset is
+# explicit and schema specific".
 import pytest
 from memstara.dataset_upload import check_csv
 from memstara.research_inputs import config

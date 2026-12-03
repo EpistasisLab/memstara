@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/control/service.py.
+# Cases include "snapshot requires explicit cleanup before internal sampling and replay" and
+# "matcher snapshot accepts small pool and replays selection".
+# Some cases replace snapshot.load_prompt and service.skills with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Reject unapproved missing data; preserve internal random-policy replay on clean input."""
 import json
 from types import SimpleNamespace

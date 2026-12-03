@@ -1,7 +1,10 @@
+// To trace how this module is used, follow its import in linkedExport.worker.ts.
+// For concrete inputs and expected outcomes, see ../../tests/prepared-export.test.mjs.
 import {readLinkedFile} from './linkedFileDownload.ts';
 import type {ExportProgress,PreparedExport} from './linkedDownload';
 
 /** Preparation reports stages; only a verified ready receipt starts binary transfer. */
+// Ask the API to prepare the selected runs and format before retrieving the resulting download.
 export async function readPreparedExport(tags:string[],kind:'table'|'summaries'|'zip',onProgress?:(message:string,progress?:ExportProgress)=>void,signal?:AbortSignal):Promise<PreparedExport>{
  const selected=[...new Set(tags.filter(Boolean))];
  if(!selected.length)throw Error('Choose a recorded execution first.');

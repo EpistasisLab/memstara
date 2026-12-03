@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/corpus_skills.py and
+# ../src/memstara/pipeline/board.py.
+# Cases include "only available supplied explanations visible" and "retired explanation stays
+# readable but cannot be selected".
+# Some cases replace catalog.specialist_dir with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Disabled Explanation choices are readable history, not executable experiments."""
 import asyncio
 import json

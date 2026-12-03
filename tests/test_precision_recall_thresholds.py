@@ -1,3 +1,7 @@
+# This test imports local code from ../viewer/api/precision_recall.py and
+# ../src/memstara/precision_recall_evidence.py.
+# Cases include "all thresholds match sklearn with ties" and "missing and unsafe evidence is
+# explicit".
 import hashlib
 import json
 import sys

@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in llm.py and snapshot.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_context_payloads.py.
 """Bound provider payloads without mutating Motoro history or scientific results.
 
 Large structured data is replaced by an explicit index, never a fabricated summary.
@@ -53,6 +55,8 @@ def index(value, pointer="", depth=0):
     return value
 
 
+# For a worked input to reference(), see test_scope_integrity_and_traversal in
+# ../../../tests/test_context_payloads.py.
 def reference(root, owner, content):
     from memstara.pipeline.request_evidence import redact, write_private
 
@@ -106,6 +110,8 @@ def reference(root, owner, content):
     )
 
 
+# For a worked input to read(), see test_scope_integrity_and_traversal in
+# ../../../tests/test_context_payloads.py.
 def read(root, ref, pointer="", offset=0, limit=8000):
     if not re.fullmatch(r"[0-9a-f]{64}", ref):
         raise ValueError("Invalid context reference")
@@ -155,6 +161,9 @@ def read(root, ref, pointer="", offset=0, limit=8000):
     return result
 
 
+# For a worked input to structured_text(), see
+# test_catalog_is_referenced_without_losing_surrounding_instructions in
+# ../../../tests/test_context_payloads.py.
 def structured_text(text, root, owner):
     """Keep instructions around embedded JSON intact (e.g. predictor catalog)."""
     decoder = json.JSONDecoder()
@@ -178,6 +187,9 @@ def structured_text(text, root, owner):
     return "".join(pieces)
 
 
+# For a worked input to prepare(), see
+# test_full_history_and_call_pairs_unchanged_but_provider_data_is_bounded in
+# ../../../tests/test_context_payloads.py.
 def prepare(messages, context):
     result = copy.deepcopy(messages)
     tool_names = {

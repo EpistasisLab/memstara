@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/hypothesisSummary.ts.
+// Check the following behavior in the named test: "hypothesis table creates one evidence row per
+// evaluation replicate".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {hypothesisSummaryRows,hypothesisSummaryCsv,sortHypothesisSummaryRows} from '../src/lib/hypothesisSummary.ts';

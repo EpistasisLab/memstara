@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py and checkpoint.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_paused_recovery.py and
+# ../../../tests/test_paired_ml.py.
 """Recovery of acknowledged pauses, under the original code and frozen inputs.
 
 Only built-in, run-scoped tools are eligible. An unacknowledged in-flight tool
@@ -54,6 +57,8 @@ def enabled(root):
         return False
 
 
+# For a worked input to metadata(), see test_unproven_pause_cannot_resume in
+# ../../../tests/test_paused_recovery.py.
 def metadata(root, args, kwargs, phase):
     stage = kwargs.get("stage", "")
     tools = sorted({t.get("tool_name") or t.get("name") or "" for t in kwargs.get("tools", [])})
@@ -112,6 +117,8 @@ def save_fit(root, request):
     )
 
 
+# For a worked input to saved_fit(), see test_paused_fit_survives_parent_process_death in
+# ../../../tests/test_paired_ml.py.
 def saved_fit(path, snapshot):
     """Recover only the exact stopped fit, never ask the model to change its plan."""
     config_path = os.environ.get("MEMSTARA_RUN_CONFIG")
@@ -183,6 +190,9 @@ def recoverable(checkpoint):
     )
 
 
+# When tracing stored results from reconcile(), check memstara_blackboard, memstara_questions.
+# For a worked input to reconcile(), see test_foreign_owner_blocks_without_changing_database in
+# ../../../tests/integration/test_paused_recovery_postgres.py.
 async def reconcile(checkpoint, run_tag, connect, dsn):
     """Called only after acquiring the run's database execution lease."""
     from .checkpoint import RecoveryBlocked, atomic_json
@@ -195,6 +205,8 @@ async def reconcile(checkpoint, run_tag, connect, dsn):
         raise RecoveryBlocked("Pause recovery belongs to another execution")
     conn = await connect(dsn)
     try:
+        # Changes to memstara_blackboard and memstara_questions within this block commit together.
+        # An exception leaving the block rolls them back.
         async with conn.transaction():
             rows = await conn.fetch(
                 "SELECT task_id,task_type,claimed_by FROM memstara_blackboard "

@@ -1,3 +1,5 @@
+/* Loaded by SystemWalkthrough.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .is-playing also occurs in SystemWalkthrough.tsx. */
 .system-tour{--tour-text:#e6eef8;--tour-soft:#afc1d6;--tour-line:#344b63;max-width:1500px;margin:auto;color:var(--tour-text);padding:0 32px 40px;background:radial-gradient(ellipse at top right,#193a442e,transparent 60%)}
 .tour-header{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:24px 0;border-bottom:1px solid var(--tour-line)}.tour-header a{display:flex;align-items:center;gap:8px;font-size:13px}.tour-brand{font-weight:700;font-size:18px!important}.tour-brand span{font-weight:400;color:var(--tour-soft)}
 .tour-intro{display:grid;grid-template-columns:1.5fr 1fr;gap:40px;align-items:center;padding:38px 0 26px}.tour-eyebrow{font-size:11px;letter-spacing:1.5px;color:#87d9c8;margin-bottom:10px}.tour-intro h1{font-size:38px;line-height:1.2;letter-spacing:-1px;font-weight:600}.tour-intro h1 span{color:#a9c4dd}.tour-intro p:not(.tour-eyebrow){margin-top:16px;max-width:65ch;color:var(--tour-soft);line-height:1.8}

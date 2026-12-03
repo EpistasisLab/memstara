@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in matcher.py and service.py.
+# For concrete inputs and expected outcomes, see ../../../tests/conftest.py and
+# ../../../tests/test_vocab.py.
 """Semantic matching adapted from afc-forge's ade_forge/tools/impl modules.
 
 Catalog, vocabulary, embedding and scoring adapters retain upstream attribution

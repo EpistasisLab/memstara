@@ -1,3 +1,8 @@
+# This test imports local code from ../viewer/api/main.py and ../viewer/api/export_files.py.
+# Cases include "zip contains every original document and complete evidence" and "ml input
+# inventory uses fitted columns not proposed or subset".
+# Some cases replace linked_outputs.bundle and history_epoch.read with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Native exports retain complete evidence without one giant browser JSON string."""
 import asyncio
 import copy

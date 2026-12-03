@@ -1,3 +1,6 @@
+# For concrete inputs and expected outcomes, see ../../tests/test_startup_research.py and
+# ../../tests/test_research_visibility.py.
+# Local dependencies used here include paths.py and research_inputs.py.
 """Register bundled and mounted research inputs without executing experiments."""
 
 import fcntl

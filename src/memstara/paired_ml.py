@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in mcp_servers/ml.py and specialist_xai.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_paired_ml.py and
+# ../../tests/test_pause_runtime.py.
 """Serialized child-process execution for the selected ML model."""
 
 from __future__ import annotations
@@ -33,6 +36,9 @@ class FitPaused(Exception):
     """No complete worker output was accepted; restart only on explicit Resume."""
 
 
+# For a worked input to supervise(), see
+# test_pause_kills_incomplete_worker_but_preserves_completed_output in
+# ../../tests/test_pause_runtime.py.
 def supervise(command, *, env, limits, pass_fds=(), pause_marker=None, output_path=None):
     """Return only after the whole worker process group has exited or been killed."""
     import psutil

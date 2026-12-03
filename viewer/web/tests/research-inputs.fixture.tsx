@@ -1,3 +1,6 @@
+// This test imports local code from ../src/store/control.ts and
+// ../src/components/ResearchInputs.tsx.
+// This fixture is loaded by research-inputs.fixture.html.
 import React, {useState} from 'react';
 import '../src/index.css';
 import {createRoot} from 'react-dom/client';

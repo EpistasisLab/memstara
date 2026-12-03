@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in main.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_prepared_exports.py.
 """Report export preparation separately from binary transfer, across API workers.
 
 Only private temporary download files are written. Experiment files and databases
@@ -148,6 +150,8 @@ async def prepare(tags, kind):
         headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
 
 
+# A download refers to a previously prepared export by identifier so the client can retrieve the
+# same artifact.
 def download(identifier):
     if not re.fullmatch(r'[0-9a-f]{32}', identifier):
         raise HTTPException(404, 'Prepared download not found')

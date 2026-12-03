@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/data_allocation.py.
+# Cases include "exact count and deterministic random replay" and "invalid controls rejected".
 """Matched experiment constraints cannot drift between guided and random routes."""
 import copy
 import json

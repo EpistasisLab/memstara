@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/ClinicianPanel.tsx and
+// ../panels/DiscoveryPanel.tsx.
 import { contributionScale } from '../lib/featureImportance';
 
 /** Signed values extend from zero; absolute magnitude is used only for pixel width. */

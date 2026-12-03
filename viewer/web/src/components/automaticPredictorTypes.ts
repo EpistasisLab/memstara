@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ResearchInputs.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/automatic-predictor-types.test.mjs.
 type PredictorType = 'continuous' | 'categorical';
 type ColumnInspection = {
   column_kinds?: Record<string, string>;

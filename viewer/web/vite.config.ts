@@ -1,3 +1,4 @@
+// The workspace and developer pages are separate build inputs that share the frontend toolchain.
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 

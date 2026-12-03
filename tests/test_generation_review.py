@@ -1,3 +1,9 @@
+# This test imports local code from ../viewer/api/hypothesis_audit.py and
+# ../viewer/api/generation_review.py.
+# Cases include "path mismatch is a recorded issue without mutating or stopping work" and "new no
+# knowledge csv matcher is allowed only after question generation".
+# Some cases replace dev.read and dev.tags with test doubles; follow those substitutions when
+# interpreting the assertions.
 import asyncio
 from copy import deepcopy
 import json

@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/pipeline/reporting.py.
+# Cases include "console permission failure records warning and returns" and "programming error is
+# not classified as console failure".
+# Some cases replace reporting.atomic_json with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Console failures are recorded without repeating successful agent work."""
 import json
 from unittest.mock import AsyncMock

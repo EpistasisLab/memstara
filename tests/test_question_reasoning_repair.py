@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/board.py and
+# ../src/memstara/pipeline/no_knowledge.py.
+# Cases include "refusal is audited but not reinjected after resume" and "empty submission has
+# actionable feedback without database".
+# Some cases replace regen.retry_delay and board.require_ownership with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Regressions for the actual whole-graph empty-proposal feedback loop."""
 import json
 from unittest.mock import AsyncMock

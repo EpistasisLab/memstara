@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../panels/AgentConfigPanel.tsx and
+// ../components/CombinationWizard.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/evaluation-plan.test.mjs.
 type Plan = {engine: string; seed: number; test_size: number; folds: number; replicates: number; search_trials: number};
 
 export function evaluationPlanError(plan: Plan): string | null {

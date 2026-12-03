@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Local dependencies used here include ../paths.py.
 """Flatten pipe-delimited HIV cohort columns into counts and indicator features.
 
 The source CSV must contain the columns in FLAT, LISTS and OUTCOME. It is read

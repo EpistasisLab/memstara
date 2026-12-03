@@ -1,3 +1,5 @@
+# For concrete inputs and expected outcomes, see ../../../tests/test_skill_drafts.py.
+# Local dependencies used here include ../env.py and ../config.py.
 """One tool-free Motoro call for a reviewable skill draft (stdin JSON)."""
 
 from __future__ import annotations
@@ -28,6 +30,8 @@ def extract(output: str) -> str:
     return output
 
 
+# For a worked input to generate(), see test_motoro_receives_selected_model_and_no_tools in
+# ../../../tests/test_skill_drafts.py.
 async def generate(body: dict) -> dict:
     data = validate(body)
     from memstara.env import load_env

@@ -1,3 +1,4 @@
+// The browser locates "Experiments" and "Experiment registry" while checking this interaction.
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({headless:true});

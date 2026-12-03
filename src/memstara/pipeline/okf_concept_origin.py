@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in snapshot.py and question_contract.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_okf_concept_origin.py and
+# ../../../tests/test_okf_bundle_surface.py.
 """Source-first question concepts; no keyword lookup or CSV access in this stage.
 
 Receipts establish the observable source-before-submission lineage, not private
@@ -34,6 +37,9 @@ def save_packet(config, wave, payload):
     return identifier
 
 
+# Registration calls this check before recording a source as the origin of a concept.
+# For a worked input to validate(), see test_saved_review_revalidates_from_original_packets in
+# ../../../tests/test_okf_concept_origin.py.
 def validate(item, plan):
     """Verify each concept’s source packet and quoted evidence."""
     origins = item.get('concept_origins')
@@ -168,6 +174,8 @@ def validate(item, plan):
     return checked
 
 
+# Consult this projection when deciding which recorded graph paths a report can attribute to the
+# concept.
 def verified_paths(refs, document):
     citations = []
     seen = set()

@@ -1,3 +1,4 @@
+# Cases include "only directory binds are created and deduplicated" and "rejects ambiguous paths".
 import importlib.util
 from pathlib import Path
 

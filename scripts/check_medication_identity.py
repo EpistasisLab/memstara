@@ -1,3 +1,5 @@
+# Local dependencies used here include ../src/memstara/env.py and
+# ../src/memstara/matcher/service.py.
 # SOURCE: SANDBOX-ORIGINAL — replay recorded medication identity regressions.
 """Validate current cohort identity without rebuilding caches or reading patient rows.
 

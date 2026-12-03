@@ -1,3 +1,7 @@
+// To trace how this module is used, follow its import in ../panels/ResultsPanel.tsx and
+// ../panels/ExecutionOutputsPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/generation-audit.fixture.tsx and
+// ../../tests/developer-mappings.fixture.tsx.
 import {publicEvidence} from '../lib/publicEvidence';
 import PathProvenance, {type PathProvenanceRecord} from './PathProvenance';
 import {useEffect, useState} from 'react';

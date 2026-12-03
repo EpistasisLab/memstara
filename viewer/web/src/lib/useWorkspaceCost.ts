@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../components/WorkspaceCost.tsx and
+// ../components/WindowWorkspace.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/history-clear.fixture.tsx.
 import { useEffect, useState } from 'react';
 import { usePipelines } from '../store/pipelines';
 import { costLabel } from './loopUsage';

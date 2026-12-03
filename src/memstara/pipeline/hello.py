@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Local dependencies used here include llm.py and ../env.py.
 """Smallest possible check — create one agent and execute one run.
 
 Copying this file and editing it is the quickest way to start a new experiment.

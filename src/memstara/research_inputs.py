@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in evaluation.py and corpus_skills.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_research_inputs.py and
+# ../../tests/test_corpus_skills.py.
 """Local research input registration and deterministic, non-inference inspection.
 
 Registration is preparation, not permission to launch. Original files are never
@@ -49,6 +52,8 @@ def registry_root():
     return Path(os.environ.get("MEMSTARA_RESEARCH_INPUTS_DIR") or DEFAULT_OUTPUT_DIR / "research_inputs")
 
 
+# For a worked input to config(), see test_csv_check_needs_only_file_and_preserves_source in
+# ../../tests/test_csv_only_check.py.
 def config(value):
     if not isinstance(value, dict) or set(value) - FIELDS:
         raise ValueError("Use only the documented research input fields")
@@ -115,6 +120,8 @@ def config(value):
     return result
 
 
+# For a worked input to inspect(), see test_no_implicit_imputation in
+# ../../tests/test_research_inputs.py.
 def inspect(value):
     value = config(value)
     from memstara.research_visibility import require_source_access
@@ -360,6 +367,8 @@ def visible_inputs():
     return visible_records(list_inputs())
 
 
+# For a worked input to current_availability(), see test_moved_source_is_not_offered_as_ready in
+# ../../tests/test_research_availability.py.
 def current_availability(record):
     """Check current source access; historical inspection is not current readiness.
 
@@ -430,6 +439,8 @@ def load(identifier):
     return record
 
 
+# For a worked input to verify_materialized(), see test_resume_rejects_tampered_prepared_files in
+# ../../tests/test_research_inputs.py.
 def verify_materialized(profile):
     """A resume uses its frozen files, never current source files or new settings."""
     from memstara.research_visibility import require_source_access
@@ -463,6 +474,8 @@ def verify_materialized(profile):
     return profile
 
 
+# For a worked input to prepare(), see test_resume_rejects_tampered_prepared_files in
+# ../../tests/test_research_inputs.py.
 def prepare(identifier):
     """Revalidate sources, then publish an isolated, deterministic analysis copy.
 

@@ -1,3 +1,4 @@
+# Local dependencies used here include ../src/memstara/env.py and ../src/memstara/blackboard.py.
 """Exercise real MCP SQL in an isolated synthetic schema; no LLM or cohort access."""
 import asyncio
 import json
@@ -11,6 +12,7 @@ from memstara.blackboard import SCHEMA
 from memstara.mcp_servers import blackboard as bb
 
 
+# When tracing stored results from main(), check memstara_questions, memstara_blackboard.
 async def main():
     load_env()
     import asyncpg

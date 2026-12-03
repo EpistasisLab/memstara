@@ -1,3 +1,7 @@
+// To trace how this module is used, follow its import in ../panels/PipelineWorkspace.tsx and
+// ../components/PipelineBrowser.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/pipeline-state.test.mjs and
+// ../../tests/report-recovery.test.mjs.
 type PipelineStatusInput = {
   deleting?: boolean;
   running: { pause_requested?: boolean; execution_state?: string; waiting_for_questions?: boolean } | null;

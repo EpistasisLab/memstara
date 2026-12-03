@@ -1,3 +1,7 @@
+// The browser locates "Skill inspection fixture" and "Experiments" while checking this
+// interaction.
+// Requests matching **/api/** or **/control/** are intercepted here; inspect the route handlers
+// for the responses seen by the page.
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 

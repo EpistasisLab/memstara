@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ResearchInputSelect.tsx and
+// ResearchStudyLibrary.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/research-inputs.fixture.tsx.
 import {useId,useState} from 'react';
 import {csvClassValues} from './csvClassValues';
 import {automaticPredictorTypes} from './automaticPredictorTypes';

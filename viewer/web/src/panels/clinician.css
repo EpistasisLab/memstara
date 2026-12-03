@@ -1,3 +1,5 @@
+/* Loaded by ClinicianPanel.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .clinical-caption also occurs in ClinicianPanel.tsx. */
 .clinical-view { --clinical-accent:#397d70; --clinical-negative:#a95070; }
 [data-theme="dark"] .clinical-view { --clinical-accent:#8acbbb; --clinical-negative:#e394b0; }
 .clinical-view .clinical-hero { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:24px; padding:30px; border:1px solid rgb(var(--line)); border-radius:24px; background:radial-gradient(ellipse at 95% 0%,rgb(113 174 158 / .18),transparent 65%),rgb(var(--panel)); }

@@ -1,3 +1,4 @@
+# Cases include "azure sampling survives the installed motoro adapter".
 """Frozen model controls must reach Azure's proper native request format, without inference."""
 import asyncio
 from unittest.mock import AsyncMock

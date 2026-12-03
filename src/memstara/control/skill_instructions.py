@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in service.py.
+# For concrete inputs and expected outcomes, see
+# ../../../tests/test_recorded_skill_instructions.py.
 """Read frozen agent instructions without substituting today's skill library."""
 
 import hashlib
@@ -6,6 +9,8 @@ from pathlib import Path
 from typing import Any
 
 
+# For a worked input to recorded_instructions(), see test_wrong_identity_rejected in
+# ../../../tests/test_recorded_skill_instructions.py.
 def recorded_instructions(run_dir, run_tag, stage, skill, expected_hash=""):
     if stage not in {"hypothesis", "data", "ml", "interpreter", "report"} or not skill:
         raise ValueError("Choose an agent role and skill")

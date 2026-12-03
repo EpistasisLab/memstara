@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/control/workspace.py.
+# Cases include "new design discards copied models but preserves research" and "invalid defaults
+# do not fall back to copied models".
 """New designs use current server models; saved designs remain reproducible."""
 import json
 

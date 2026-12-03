@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in main.py and discovery.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_trace_groups.py and
+# ../../tests/test_history_epoch.py.
 """Turns database rows into the one snapshot every screen reads.
 
 All interpretation happens here, on purpose. If each screen worked out for itself what

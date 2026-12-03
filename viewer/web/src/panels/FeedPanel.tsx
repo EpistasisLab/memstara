@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in TelemetryPanel.tsx and
+// ../components/ActivityDetails.tsx.
 import {useLoopLabel} from '../lib/useLoopLabel';
 import { displayText } from '../lib/displayText';
 import CompactActivityRow from '../components/CompactActivityRow';

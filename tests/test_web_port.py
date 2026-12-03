@@ -1,3 +1,5 @@
+# Cases include "resolved binding and private env preserved" and "docker publisher selection and
+# cleanup".
 """Port collision handling keeps other apps and private installation values intact."""
 import importlib.util
 import os

@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in main.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_precision_recall_thresholds.py.
 """Read only persisted Test threshold evidence; never recompute on a UI request."""
 import hashlib
 import json

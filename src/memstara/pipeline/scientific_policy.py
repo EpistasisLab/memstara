@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in call_policy.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_scientific_policy.py and
+# ../../../tests/test_agent_explorer.py.
 """Raw feedback tools remain unavailable; iterative evidence is frozen and supplied by the driver."""
 
 from memstara.pipeline.concept_evidence_review import is_review_stage
@@ -6,6 +9,8 @@ PRIMARY_QUESTION_TOOLS = LEGACY_QUESTION_TOOLS
 PRIMARY_MAPPING_TOOLS = CONTRACTS["hypothesis"].tools
 
 
+# For a worked input to check_primary_tools(), see test_reporting_keeps_result_access in
+# ../../../tests/test_scientific_policy.py.
 def check_primary_tools(stage, tools, plan=None):
     """Fail before a model call if feedback-capable tools enter a primary turn."""
     from memstara.evaluation import active_plan

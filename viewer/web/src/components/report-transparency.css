@@ -1,3 +1,5 @@
+/* Loaded by ReportBody.tsx and ContentOrigin.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .assessment-badge also occurs in ReportTransparency.tsx. */
 .assessment-guide {
   margin: 1.25rem 0; padding: 1rem; border: 1px solid var(--assessment-border, #d9e1ea);
   border-radius: 16px; background: var(--assessment-surface, #f8fafc); color: var(--assessment-ink, #233449);

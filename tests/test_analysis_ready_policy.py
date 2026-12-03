@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/specialist_xai.py.
+# Cases include "policy preserves historical snapshots" and "native missing and imputation flags
+# cannot bypass validation".
+# Some cases replace evaluation.active_plan with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Real sklearn/XGBoost fits for the new input contract; no provider calls."""
 import json
 from pathlib import Path

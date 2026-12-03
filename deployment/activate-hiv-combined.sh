@@ -1,10 +1,11 @@
 #!/bin/sh
+# Use the run configuration recorded after activation to see which research inputs were selected.
 # Run from this checkout after stopping experiments in the UI. No model request.
 set -eu
 cd "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 test -f resources/knowledge/hiv-combined/index.md
-test -f resources/knowledge/hiv-combined/addiction-kb/index.md
-test -f resources/knowledge/hiv-combined/hiv-suppression/index.md
+test -f "resources/knowledge/hiv-combined/Addiction-KB-MetaPath/index.md"
+test -f "resources/knowledge/hiv-combined/HIV-Suppression-Literature/index.md"
 
 # Finish builds and real runtime validation before changing the installation policy.
 sh deployment/build-service.sh control

@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/skill_integrity.py.
+# Cases include "snapshot and verification preserve sources and hide absolute paths" and
+# "directory read error cannot silently shrink inventory".
 """Protect original and archived bytes without rewriting or trusting a new hash."""
 
 import json

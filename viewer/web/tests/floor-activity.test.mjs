@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/floorActivity.ts.
+// Check the following behavior in the named test: "pause request stops live animation before the
+// worker finishes".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {floorActivityRows, floorCallRole, floorCallStatus, floorExecutionState, floorStageProcessing} from '../src/lib/floorActivity.ts';

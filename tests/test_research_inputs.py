@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/paths.py and ../src/memstara/evaluation.py.
+# Cases include "source changed after inspection is not published" and "optional outcome details
+# do not block dataset".
+# Some cases replace okf._load and research_inputs.inspect with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Research preparation preserves source data and rejects ambiguous configuration."""
 import json
 import csv

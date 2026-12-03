@@ -1,3 +1,4 @@
+# Cases include "data server protocol and target isolation".
 """Exercise the real stdio MCP handshake and tool calls without an LLM."""
 
 import json

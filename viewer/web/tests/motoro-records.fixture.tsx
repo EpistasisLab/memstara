@@ -1,3 +1,5 @@
+// This test imports local code from ../src/components/MotoroRecords.tsx.
+// This fixture is loaded by motoro-records.fixture.html.
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import MotoroRecords from '../src/components/MotoroRecords';

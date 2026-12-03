@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/report_inputs.py and
+# ../src/memstara/mcp_servers/blackboard.py.
+# Cases include "report can read only its saved feature mapping".
 import asyncio
 import json
 from unittest.mock import AsyncMock

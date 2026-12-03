@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../panels/ResultsPanel.tsx and
+// ../panels/ExecutionOutputsPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/hypothesis-metrics.fixture.tsx.
 import { Download, ChevronDown, Table2, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { useId, useState, useRef, useEffect, useMemo } from 'react';
 import './hypothesis-results-table.css';

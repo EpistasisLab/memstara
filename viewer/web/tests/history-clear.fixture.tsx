@@ -1,3 +1,5 @@
+// This test imports local code from ../src/store/viewer.ts and ../src/store/pipelines.ts.
+// This fixture is loaded by history-clear.fixture.html.
 import {createRoot} from 'react-dom/client';
 import {useEffect} from 'react';
 import WorkspaceCost from '../src/components/WorkspaceCost';

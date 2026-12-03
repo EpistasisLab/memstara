@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../panels/ExecutionOutputsPanel.tsx and
+// ../components/OutputNavigationButton.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/output-notices.test.mjs.
 import type { Snapshot } from '../types.ts';
 import type { ExecutionUsage } from '../components/TelemetryTotals.tsx';
 import { executionTiles, tileComplete } from './executionTiles.ts';

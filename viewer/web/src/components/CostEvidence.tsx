@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in TelemetryTotals.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/cost-evidence.fixture.tsx.
 import {useLoopLabel} from '../lib/useLoopLabel';
 import {useEffect,useState} from 'react';
 import {costLabel} from '../lib/loopUsage';

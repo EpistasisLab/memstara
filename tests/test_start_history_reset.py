@@ -1,3 +1,5 @@
+# Cases include "normal start never cleans history" and "backup failure prevents deletion and
+# restart".
 """Exercise startup ordering with fake Docker; never touch a real DB."""
 import os
 from pathlib import Path

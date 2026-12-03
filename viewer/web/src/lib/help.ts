@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in interfaceHelp.ts and
+// ../components/Help.tsx.
 /** User-facing explanations, kept together so repeated controls explain the same action. */
 export const HELP: Record<string, string> = {
   "Clinician view": "Open the clinical evidence workspace: review the report recommendation, compare hypotheses, inspect measured evidence and validation needs. Return to Research workspace to configure analyses.",

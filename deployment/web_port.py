@@ -1,3 +1,5 @@
+# The resolved binding is shared by the web startup and health checks. Keep unrelated installation
+# settings when changing the port.
 """Read the resolved web binding or update only its installation setting."""
 import json
 from pathlib import Path

@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ResultEvidenceVisuals.tsx.
 import type { ModelComparison } from '../types';
 export default function ModelComparisonView({comparison:c}:{comparison?:ModelComparison}) {
   if(!c)return <section className="result-chart-card"><h4>Incremental hypothesis value</h4><p>No paired model comparison was recorded for this historical result.</p></section>;

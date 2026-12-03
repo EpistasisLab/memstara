@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/blackboard.py and
+# ../src/memstara/pipeline/llm.py.
+# Cases include "sampling policy uses adapter capabilities and preserves input" and "advisory
+# reviewer call releases gate and preserves run".
+# Some cases replace AnthropicModelInfo._supports_sampling_params and board._TRACE_DIR with test
+# doubles; follow those substitutions when interpreting the assertions.
 """Exercise the provider boundary, scoped discovery, and fatal execution propagation."""
 import asyncio
 import copy

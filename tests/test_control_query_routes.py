@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/combinations.py and
+# ../src/memstara/control/service.py.
+# Cases include "replicate query after model capabilities" and "actual http query routes in
+# isolated process".
+# Some cases replace service.WORKSPACE with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Exercise query-string HTTP handlers together, including live Replicate records."""
 import json
 from types import SimpleNamespace

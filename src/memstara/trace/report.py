@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Local dependencies used here include ../pipeline/core.py.
 """Read a run directory and say, in one file, whether the run went normally."""
 
 from __future__ import annotations

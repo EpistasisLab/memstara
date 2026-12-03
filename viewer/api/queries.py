@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in scene.py and discovery.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_telemetry_scope.py.
 """The SQL. Kept in one file so the three record shapes are handled in exactly one place."""
 
 # Materialize the requested run IDs before ANY JSON inspection. Without this

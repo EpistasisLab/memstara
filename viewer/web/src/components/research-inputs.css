@@ -1,3 +1,5 @@
+/* Loaded by ResearchInputs.tsx and ResearchInputSelect.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .is-error also occurs in ResearchInputs.tsx. */
 .research-input-shell { display:grid; gap:18px; color:rgb(var(--ink)); }
 .research-source-options { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 .research-source-option { display:flex; gap:12px; align-items:flex-start; min-width:0; text-align:left; padding:20px 16px; border:1px solid rgb(var(--line)); border-radius:14px; background:rgb(var(--paper)); transition:background .15s,border-color .15s; }

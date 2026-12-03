@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in main.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_snapshot_response.py.
 """Serialize and compress large snapshots off the shared API event loop."""
 import gzip
 import json

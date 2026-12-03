@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Local dependencies used here include ../paths.py.
 """Turn the public NHANES survey into a table the pipeline can run against."""
 
 from __future__ import annotations

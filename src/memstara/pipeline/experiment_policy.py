@@ -1,7 +1,12 @@
+# To trace how this module is used, follow its import in snapshot.py and blind_matching.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_concept_path_review.py and
+# ../../../tests/test_independent_experiment_policy.py.
 """One outcome-isolated scientific policy for newly frozen MVP experiments."""
 
 import json
 from typing import Any
+
+from memstara.corpus_skills import okf_source_path
 
 VERSION = "independent_replicates_v1"
 MATCH_COSINE_MINIMUM = 0.85
@@ -12,6 +17,8 @@ def enabled(plan):
     return (plan or {}).get("experiment_policy", {}).get("version") == VERSION
 
 
+# For a worked input to freeze(), see test_conflicting_new_options_fail_before_agents in
+# ../../../tests/test_independent_experiment_policy.py.
 def freeze(state, args: Any, previous=None):
     """Keep historical scientific contracts intact; new runs never learn from scores."""
     retry = getattr(args, "retry_experiment_policy", "")
@@ -44,10 +51,23 @@ def freeze(state, args: Any, previous=None):
             state["hypothesis_policy"]["concept_path_citations"] = True
             state["hypothesis_policy"]["concept_path_review"] = review_version
             state["hypothesis_policy"]["prediction_edge_search"] = True
+            source_paths = [okf_source_path(name) for name in state.get("knowledge_hashes", {})]
             if any(name.startswith("addiction-kb/predictions/edges/") and not name.endswith("/index.md")
-                   for name in state.get("knowledge_hashes", {})):
+                   for name in source_paths):
+                from memstara.pipeline.source_discovery import PREDICTION_LEADS
+
+                state["hypothesis_policy"]["prediction_leads"] = PREDICTION_LEADS
+                state["hypothesis_policy"]["prediction_lead_review"] = "selected_row_v1"
                 state["hypothesis_policy"]["prediction_edge_review"] = "search_and_review_v1"
-            if any(name.startswith(("hiv-suppression/", "addiction-kb/")) for name in state.get("knowledge_hashes", {})):
+            if any(name.startswith("addiction-kb/") and not name.startswith("addiction-kb/predictions/")
+                   for name in source_paths):
+                from memstara.pipeline.source_discovery import GRAPH_COMPARISON
+
+                state["hypothesis_policy"]["existing_graph_review"] = GRAPH_COMPARISON
+                state["hypothesis_policy"]["recover_graph_alternative"] = True
+                from memstara.pipeline.source_extraction import VERSION as extraction_version
+                state["hypothesis_policy"]["source_candidate_extraction"] = extraction_version
+            if any(name.startswith(("hiv-suppression/", "addiction-kb/")) for name in source_paths):
                 state["hypothesis_policy"]["source_specific_search"] = True
                 from memstara.pipeline.source_discovery import AGENT_LABEL, EXPLORATORY, PER_SOURCE, TYPED_READ
                 state["hypothesis_policy"].update(

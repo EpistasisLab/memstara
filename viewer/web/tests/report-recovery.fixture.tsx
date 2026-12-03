@@ -1,3 +1,5 @@
+// This test imports local code from ../src/store/pipelines.ts and ../src/lib/pipelineState.ts.
+// This fixture is loaded by report-recovery.fixture.html.
 import {createRoot} from 'react-dom/client';
 import PipelineRowActions from '../src/components/PipelineRowActions';
 import {usePipelines} from '../src/store/pipelines';

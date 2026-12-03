@@ -1,3 +1,4 @@
+// The browser locates "Research " and "Experiments" while checking this interaction.
 import {launchResponsiveBrowser} from './responsive-browser.mjs';
 import assert from 'node:assert/strict';
 const b=await launchResponsiveBrowser();

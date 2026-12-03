@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in blind_exploration.py and
+# final_feature_review.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_source_extraction.py and
+# ../../../tests/integration/test_blind_exploration_postgres.py.
 """Controller-owned matching and atomic handoff for one hypothesis exploration."""
 
 import asyncio
@@ -26,6 +30,8 @@ def score_concept(concept, allowed, *, minimum=MATCH_COSINE_MINIMUM, limit=MAX_M
     return accepted_scores(get_matcher(), concept, allowed, minimum=minimum, limit=limit)
 
 
+# When tracing stored results from record_error(), check memstara_hypothesis_concepts,
+# memstara_hypothesis_explorations.
 async def record_error(conn, exploration, concept, attempts, reason, terminal):
     async with conn.transaction():
         await conn.execute(
@@ -44,6 +50,11 @@ async def record_error(conn, exploration, concept, attempts, reason, terminal):
         )
 
 
+# The discovery loop passes its exploration ID here after it exits. Fetch only concepts whose
+# matching work has not already completed.
+# For a worked input to process_pending(), see
+# test_same_label_two_origins_scored_once_both_receive_matches in
+# ../../../tests/test_source_extraction.py.
 async def process_pending(conn, exploration, allowed, *, score=score_concept, resume=False):
     """Reserve attempts before computing. The caller holds the exploration session lock."""
     concepts = await conn.fetch(
@@ -52,6 +63,7 @@ async def process_pending(conn, exploration, allowed, *, score=score_concept, re
            ORDER BY concept_id""",
         exploration,
     )
+    score_cache = {}
     for concept in concepts:
         cid = concept["concept_id"]
         if concept["status"] == "technical_error" and not resume:
@@ -67,7 +79,12 @@ async def process_pending(conn, exploration, allowed, *, score=score_concept, re
                 attempts,
             )
             try:
-                scores = await asyncio.to_thread(score, concept["concept_name"], allowed)
+                name = concept["concept_name"]
+                # Reuse a score calculation for identical concept names in this pass. Still
+                # persist each result under its own concept ID.
+                if name not in score_cache:
+                    score_cache[name] = await asyncio.to_thread(score, name, allowed)
+                scores = score_cache[name]
                 await complete_matches(conn, exploration, cid, scores)
                 break
             except Exception as exc:
@@ -131,7 +148,15 @@ def reviewed_columns(decision, names, plan):
     return columns
 
 
+# This is where the hypothesis result becomes a data-agent task. The exploration stores the task
+# ID so a retry can find the existing handoff.
+# When tracing stored results from handoff(), check memstara_blackboard,
+# memstara_hypothesis_explorations.
+# For a worked input to handoff(), see test_matched_feature_sampling_at_handoff in
+# ../../../tests/integration/test_blind_exploration_postgres.py.
 async def handoff(conn, exploration, plan, trial):
+    # Changes to memstara_blackboard and memstara_hypothesis_explorations within this block commit
+    # together. An exception leaving the block rolls them back.
     async with conn.transaction():
         run = await conn.fetchrow(
             """SELECT * FROM memstara_hypothesis_explorations
@@ -247,6 +272,8 @@ async def handoff(conn, exploration, plan, trial):
         return task
 
 
+# For a worked input to verify_task(), see test_final_review_controls_data_handoff in
+# ../../../tests/integration/test_blind_exploration_postgres.py.
 async def verify_task(conn, task, evaluation, plan, source_task):
     row = await conn.fetchrow(
         """SELECT run_tag, replicate, pipeline_number, final_feature_review FROM memstara_hypothesis_explorations

@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/mcp_servers/blackboard.py and
+# ../src/memstara/pipeline/mapping_feedback.py.
+# Cases include "missing concepts are diagnosed without asserting data absence" and "actual task
+# rejection is available to fresh mapping call".
 """A fresh mapping call receives exact validator feedback without leaking between tasks."""
 import asyncio
 import json

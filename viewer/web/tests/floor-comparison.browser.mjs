@@ -1,3 +1,4 @@
+// The browser locates "Research " and "Experiments" while checking this interaction.
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 const b=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});

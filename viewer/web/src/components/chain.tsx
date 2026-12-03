@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../panels/ChainPanel.tsx.
 import { displayText, skillLabel } from '../lib/displayText';
 import { agentStageLabel } from "../lib/stage";
 import KnowledgeNode from "./KnowledgeNode";

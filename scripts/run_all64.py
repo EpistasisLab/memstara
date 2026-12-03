@@ -1,3 +1,4 @@
+# Local dependencies used here include ../src/memstara/env.py and ../src/memstara/combinations.py.
 """Run a frozen 64-condition batch serially; stop the queue on any incomplete run."""
 import argparse
 import json

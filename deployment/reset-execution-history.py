@@ -1,3 +1,5 @@
+# Local dependencies used here include ../src/memstara/control/history.py and
+# ../src/memstara/control/history_gate.py.
 """Delete execution records only; retain study, agent and workspace definitions.
 
 Run with control/API/web stopped. Default is a read-only plan; --apply deletes.

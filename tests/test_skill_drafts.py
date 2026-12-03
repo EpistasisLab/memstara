@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/env.py and ../src/memstara/control/service.py.
+# Cases include "invalid requests rejected" and "explanation alias".
+# Some cases replace subprocess.run and drafts._jobs with test doubles; follow those substitutions
+# when interpreting the assertions.
 """Skill drafts stay separate from pipelines and are saved only after user review."""
 import asyncio
 import json

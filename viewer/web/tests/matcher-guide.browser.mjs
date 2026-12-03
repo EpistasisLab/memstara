@@ -1,3 +1,5 @@
+// The browser locates "From a question concept to CSV candidates" and "Dependencies" while
+// checking this interaction.
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 const base=process.env.MEMSTARA_FIXTURE_URL || 'http://127.0.0.1:4194';

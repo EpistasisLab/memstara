@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in matcher.py and service.py.
+# For concrete inputs and expected outcomes, see ../../../tests/conftest.py and
+# ../../../tests/test_matcher.py.
 # SOURCE: SANDBOX-ORIGINAL — not copied from afc-forge.
 #   The DEFAULT VALUES are upstream's, copied deliberately and cited at each
 #   field (afc-forge `ade_forge/config.py:98-114`); the class definitions around

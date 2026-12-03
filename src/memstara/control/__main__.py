@@ -1,3 +1,4 @@
+# Local dependencies used here include service.py.
 """`python -m memstara.control` — the control service, on the loopback interface."""
 
 from __future__ import annotations

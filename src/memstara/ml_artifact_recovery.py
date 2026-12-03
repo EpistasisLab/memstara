@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in paired_ml.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_ml_artifact_recovery.py.
 """Verify saved fit evidence before reusing it; never refit to hide missing artifacts."""
 
 import hashlib
@@ -5,6 +7,8 @@ import json
 from pathlib import Path
 
 
+# For a worked input to verify_result(), see test_intact_saved_fit_is_read_only in
+# ../../tests/test_ml_artifact_recovery.py.
 def verify_result(result, output_root):
     """Validate bundle receipts and every recorded file without unpickling models."""
     if result.get("status") == "failed" or result.get("error"):

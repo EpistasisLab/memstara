@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/ExecutionOutputsPanel.tsx.
+// For the state shown in this view, trace the selectors passed to useControl.
 import {lazy, Suspense, useEffect, useRef, useState} from 'react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import {useControl, type SkillInfo} from '../store/control';

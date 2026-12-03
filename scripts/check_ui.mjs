@@ -1,3 +1,4 @@
+// Inspect the assertions below when diagnosing ui in the browser.
 // Browser acceptance against the real production UI and an isolated fixture API.
 // Set PUPPETEER_MODULE to an installed puppeteer ES module. No live LLM or patient data.
 import assert from 'node:assert/strict';

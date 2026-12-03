@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/PipelineWorkspace.tsx.
+// For the state shown in this view, trace the selectors passed to usePipelines.
 import {isConceptEvidenceReview} from '../lib/conceptEvidenceReview';
 import {useLoopLabel} from '../lib/useLoopLabel';
 import {identityLabel} from '../lib/replicateIdentity';

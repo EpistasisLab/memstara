@@ -1,3 +1,4 @@
+# To trace how this module is used, follow its import in export_files.py.
 """Presentation-only removal of developer matcher diagnostics. Never edit storage."""
 import json
 import re

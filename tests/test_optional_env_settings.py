@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/config.py and ../src/memstara/operational.py.
+# Cases include "individual setting reaches model schema" and "blank override inherits and zero
+# overrides".
 """Common defaults and independent overrides without secret serialization."""
 import pytest
 from memstara.operational import model_profiles, resolve

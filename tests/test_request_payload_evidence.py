@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/llm.py and
+# ../src/memstara/trace/diagnose.py.
+# Cases include "redaction handles nested fields echoed json and known values" and "invalid
+# request identity does not write outside root".
 """Durable private payloads, integrity checks and credential redaction."""
 import asyncio
 import json

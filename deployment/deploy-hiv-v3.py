@@ -1,3 +1,5 @@
+# The retry retains the earlier experiment for comparison; the new attempt has its own execution
+# record.
 """Deploy V3 and continue the existing V2 experiment through an audited new attempt.
 
 Run on the Docker-enabled host with --apply. This deliberately uses Retry, not

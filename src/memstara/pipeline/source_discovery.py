@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in ../control/retry.py and
+# blind_exploration.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_source_extraction.py and
+# ../../../tests/test_okf_bundle_surface.py.
 """Source-local discovery sessions share the matcher, but never a model transcript."""
 import json
 
@@ -9,6 +13,9 @@ SEARCH_AND_OPEN = "search_and_open_each_v1"
 TYPED_READ = "source_evidence_units_v1"
 READ = {"literature": "okf_read_literature_passage", "existing_graph": "okf_read_graph_path",
         "predicted_edges": "okf_read_predicted_edge"}
+GRAPH_COMPARISON = "compare_alternative_v1"
+PREDICTION_LEADS = "prediction_endpoint_roles_v1"
+DISCOVER_LEADS = "okf_discover_prediction_leads"
 AGENT_LABEL = "agent_label_verified_quote_v1"
 EXPLORATORY = "retain_uncertain_v1"
 UNUSED_REASONS = ("outside_research_scope", "no_identifiable_predictor", "already_registered", "target_or_post_outcome")
@@ -21,6 +28,9 @@ SEARCH = {
 OUTCOME_EVIDENCE = ("directly_reported", "indirect", "inconclusive_or_null", "not_established")
 
 
+# For a worked input to begin(), see
+# test_source_start_keeps_original_system_and_has_only_study_data in
+# ../../../tests/test_original_agent_guidance.py.
 def begin(state, system, plan, group, turns):
     state["source_start"] = len(state["messages"])
     state["source_turn_start"] = turns
@@ -36,10 +46,15 @@ def begin(state, system, plan, group, turns):
     if group == "all" and policy.get("source_followup") in (SEARCH_AND_OPEN, TYPED_READ):
         typed = policy["source_followup"] == TYPED_READ
         state["source_followup"] = {name: ({"row_reviews": {}} if typed else {}) for name in SEARCH}
+        if policy.get("existing_graph_review") == GRAPH_COMPARISON:
+            state["source_followup"]["existing_graph"]["read_order"] = []
     state["messages"].extend([{"role": "system", "content": system},
                               {"role": "user", "content": json.dumps(initial, ensure_ascii=False)}])
 
 
+# For a worked input to record_followup(), see
+# test_graph_document_and_row_results_both_remain_openable in
+# ../../../tests/test_concept_path_review.py.
 def record_followup(progress, name, result):
     """Track source-specific search hits and subsequent successful reads across checkpoints."""
     if "error" in result:
@@ -62,6 +77,8 @@ def record_followup(progress, name, result):
         for hit in hits:
             target = {"source_id": hit.get("source_id") or hit["id"],
                       "offset": hit.get("text_offset", 0), "path_id": hit.get("path_id")}
+            if "read_order" in entry and target["path_id"]:
+                target.update(schema_id=hit.get("schema_id"), bridge=hit.get("row", {}).get("bridge"))
             if target not in targets:
                 targets.append(target)
         return
@@ -75,6 +92,14 @@ def record_followup(progress, name, result):
         if paths and "row_reviews" in entry and name in READ.values():
             path_id, = paths
             entry["row_reviews"][result["packet_id"]] = {"source_id": doc["id"], "path_id": path_id}
+            if "read_order" in progress.get("existing_graph", {}):
+                entry["row_reviews"][result["packet_id"]]["evidence_quote"] = doc["text"]
+            if "read_order" in entry:
+                entry["read_order"].append(result["packet_id"])
+                receipt = entry["row_reviews"][result["packet_id"]]
+                receipt["bridge"] = doc["visible_paths"][0].get("row", {}).get("bridge")
+                if doc.get("schema_id"):
+                    receipt["schema_id"] = doc["schema_id"]
         for target in entry.get("targets", []):
             if target["source_id"] != doc["id"]:
                 continue
@@ -86,6 +111,55 @@ def record_followup(progress, name, result):
                 break
 
 
+# For a worked input to graph_comparison(), see
+# test_graph_alternative_recovery_after_exp40_response in
+# ../../../tests/test_independent_experiment_policy.py.
+def graph_comparison(entry):
+    """Derive the comparison from persisted search hits, read receipts and decisions."""
+    by_key = {(t["source_id"], t["path_id"]): t for t in entry.get("targets", []) if t.get("path_id")}
+    reads = {}
+    for packet in entry["read_order"]:
+        row = entry["row_reviews"][packet]
+        key = (row["source_id"], row["path_id"])
+        # A repeated read must not hide an earlier decision on the same path.
+        if key not in reads or row.get("concept_ids") or row.get("unused_reason"):
+            reads[key] = {**by_key.get(key, {}), **row, "packet_id": packet}
+    if not reads:
+        if by_key:
+            return {"status": "choose_row", "rows": list(by_key.values())}
+        return {"status": "no_row_returned" if entry.get("searched") else "awaiting_search"}
+
+    first_key, first = next(iter(reads.items()))
+    result = {"first_packet_id": first["packet_id"]}
+    current = first
+    if first.get("unused_reason") and not first.get("concept_ids"):
+        alternatives = []
+        for key, target in {**by_key, **reads}.items():
+            if key == first_key:
+                continue
+            for field in ("schema_id", "bridge"):
+                if first.get(field) and target.get(field) and first[field] != target[field]:
+                    alternatives.append({**target, "differs_by": field})
+                    break
+        alternatives.sort(key=lambda row: row["differs_by"] != "schema_id")
+        if not alternatives:
+            return {**result, "status": "no_alternative_returned"}
+        current = next((r for r in alternatives if r.get("packet_id")), None)
+        if current is None:
+            return {**result, "status": "choose_row", "rows": alternatives}
+        result["alternative_packet_id"] = current["packet_id"]
+        result["differs_by"] = current["differs_by"]
+    status = "opened"
+    if current.get("concept_ids"):
+        status = "registered"
+    elif current.get("unused_reason"):
+        status = "unused"
+    return {**result, "status": status, "packet_id": current["packet_id"],
+            "source_id": current["source_id"], "path_id": current["path_id"]}
+
+
+# A search hit identifies a possible source. A successful read provides the evidence used to
+# decide whether that source supports a concept.
 def search_read_gaps(progress):
     gaps = []
     for group, entry in progress.items():

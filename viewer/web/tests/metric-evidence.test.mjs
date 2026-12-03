@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/metricEvidence.ts and ../src/lib/reportLoopText.ts.
+// Check the following behavior in the named test: "undefined precision is distinct from zero and
+// missing evidence".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {precisionExplanation, validationEvidence, splitEvidence} from '../src/lib/metricEvidence.ts';

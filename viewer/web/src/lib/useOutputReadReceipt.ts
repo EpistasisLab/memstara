@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../panels/ExecutionOutputsPanel.tsx.
 import { useEffect, useState, type RefObject } from 'react';
 import { useOutputNotices } from '../store/outputNotices';
 

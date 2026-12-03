@@ -1,3 +1,8 @@
+# This test imports local code from ../viewer/api/main.py and ../viewer/api/run_artifacts.py.
+# Cases include "multi branch exact text pending and stable content identity" and "http export
+# serialization also runs off the event loop".
+# Some cases replace archive.ROOT and archive.saved_outputs with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Narrative exports retain original execution identity and never guess joins."""
 import asyncio
 import copy

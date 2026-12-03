@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/operational.py and
+# ../src/memstara/installation.py.
+# Cases include "new installation is private stable and resolvable" and "missing state never
+# creates replacement identity".
 import json
 
 import pytest

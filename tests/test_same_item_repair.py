@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/repair_state.py and
+# ../src/memstara/pipeline/question_repair.py.
+# Cases include "bounded feedback does not embed nested history" and "rephrasing same unmapped
+# concepts pauses without skipping".
 import asyncio
 import json
 from pathlib import Path

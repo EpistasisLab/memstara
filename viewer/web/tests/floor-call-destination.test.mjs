@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/floorCallDestination.ts.
+// Check the following behavior in the named test: "question and multi-table calls never pretend to
+// touch just the task board".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {floorCallDestination, floorCallCategory} from '../src/lib/floorCallDestination.ts';

@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/startPipelines.ts.
+// Check the following behavior in the named test: "starts idle, resumes paused and skips running
+// pipelines".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {startPipelines} from '../src/lib/startPipelines.ts';

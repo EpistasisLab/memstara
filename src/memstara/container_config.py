@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in ../../deployment/configure.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_container_config.py and
+# ../../tests/test_provider_configuration.py.
 """Derive isolated container settings from the same project configuration as CLI.
 
 No shell evaluation, provider requests or database mutations occur here. Owner
@@ -42,6 +45,8 @@ def database(url: str, key: str, host: str) -> tuple[str, dict[str, str]]:
         ) from None
 
 
+# For a worked input to provision_viewers(), see test_explicit_viewers_are_not_overwritten in
+# ../../tests/test_container_config.py.
 def provision_viewers(values: dict[str, str], previous: dict[str, str]) -> dict[str, str]:
     """Derive private reader credentials once; reuse persisted credentials on restart."""
     result = dict(values)
@@ -67,6 +72,8 @@ def provision_viewers(values: dict[str, str], previous: dict[str, str]) -> dict[
     return result
 
 
+# For a worked input to derive(), see test_custom_inputs_and_output_mapping in
+# ../../tests/test_container_config.py.
 def derive(values: dict[str, str], *, root: Path) -> dict[str, dict[str, str]]:
     """Reject unsupported input paths and split settings by least-privilege consumer."""
     control = dict(values)

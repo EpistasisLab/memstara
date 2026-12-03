@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in control/service.py and
+# research_inputs.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_research_visibility.py and
+# ../../tests/test_combined_source_access.py.
 """Installation-specific research visibility; stored studies remain unchanged."""
 
 import json
@@ -8,6 +12,8 @@ from pathlib import Path
 from memstara.paths import REPO_ROOT
 
 
+# For a worked input to selection_policy(), see test_invalid_knowledge_allowlist_rejected in
+# ../../tests/test_combined_source_access.py.
 def selection_policy(inputs=None):
     root = Path(inputs or os.environ.get("MEMSTARA_INPUTS_DIR") or REPO_ROOT / "user-inputs")
     path = root / "app-selection.json"

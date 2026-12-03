@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/llm.py and
+# ../src/memstara/pipeline/runtime.py.
+# Cases include "upstream retry wrapper is available and disabled per request" and "upstream retry
+# interface preserved without multiplying requests".
 """Retry only model transport requests, with one bounded retry owner."""
 import asyncio
 import json

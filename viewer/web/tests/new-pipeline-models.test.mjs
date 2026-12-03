@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/newPipelineConfiguration.ts.
+// Check the following behavior in the named test: "new drafts replace retired extraction choice
+// without changing saved designs".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newPipelineConfiguration,newPipelineRequest} from '../src/lib/newPipelineConfiguration.ts';

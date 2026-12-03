@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Release checks operate on the publishable tree. Files outside that tree can contain local
+# operational state.
 """Reject ignored files and machine-specific home paths in the published tree."""
 from __future__ import annotations
 

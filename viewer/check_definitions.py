@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Local dependencies used here include api/stores.py and ../src/memstara/pipeline/core.py.
 """Fail if the viewer's copy of the pipeline's tool tables has drifted.
 
 `viewer/api/stores.py` keeps a written-out copy of `BOARD_TOOLS`, `BOARD_SERVERS` and

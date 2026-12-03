@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in Panel.tsx and chain.tsx.
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { CircleHelp } from "lucide-react";
 import { useState, type ReactElement } from "react";

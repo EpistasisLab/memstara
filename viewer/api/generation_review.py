@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in hypothesis_audit.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_generation_review.py.
 """Non-blocking review annotations derived only from recorded generation evidence.
 
 No clinical entailment is inferred from matcher scores, keywords or document reads.

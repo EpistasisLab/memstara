@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/comparisons.py and
+# ../src/memstara/pipeline/board.py.
+# Cases include "guided count boundaries" and "heart failure all uses complete eligible pool
+# without random sampling".
+# Some cases replace bb._pipeline_run and catalog.resolve with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Web selection contract, server persistence and pre-training guards; no model calls."""
 import asyncio
 import json

@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in AgentExplorer.tsx.
 /** Source-reviewed educational scenarios. Never a recorded execution or measured timing. */
 export type ComponentKind = 'source'|'tool'|'runtime'|'agent'|'database'|'ui';
 export type Profile = {inputs:string[]; outputs:string[]; tools:string[]; boundary:string; failure:string; sources:string[]};

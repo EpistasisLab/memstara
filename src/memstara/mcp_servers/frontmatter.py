@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in okf.py and ../pipeline/board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_okf_fields.py.
 """Narrow a set of OKF documents by what their front matter says they are."""
 
 from __future__ import annotations
@@ -6,6 +8,8 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 
+# For a worked input to parse_field_filter(), see test_one_equality in
+# ../../../tests/test_okf_fields.py.
 def parse_field_filter(raw: str) -> dict[str, str]:
     """Read the filter expression.
 
@@ -51,6 +55,7 @@ def _as_strings(value: Any) -> list[str]:
     return [str(value).strip()]
 
 
+# For a worked input to matches(), see test_one_equality in ../../../tests/test_okf_fields.py.
 def matches(doc_fields: Mapping[str, Any], wanted: Mapping[str, str]) -> bool:
     """Does one document satisfy every constraint?
 
@@ -73,6 +78,8 @@ def matches(doc_fields: Mapping[str, Any], wanted: Mapping[str, str]) -> bool:
     return True
 
 
+# For a worked input to merge_locked(), see test_no_lock_leaves_the_caller_alone in
+# ../../../tests/test_okf_fields.py.
 def merge_locked(locked: Mapping[str, str], asked: Mapping[str, str]) -> dict[str, str]:
     """One filter from the branch a run is confined to and the one a caller wrote.
 

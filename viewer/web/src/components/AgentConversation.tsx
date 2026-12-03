@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ExecutionLogs.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/responsive-history.fixture.tsx.
 import {useLoopLabel} from '../lib/useLoopLabel';
 import { displayText } from '../lib/displayText';
 import { lazy, Suspense, useEffect, useState } from 'react';

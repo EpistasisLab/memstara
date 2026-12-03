@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in HypothesisLesson.tsx and
+// KnowledgeFilterUpdate.tsx.
 import {Fragment, useEffect, useId, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import glossary from './lessonTerms.json';

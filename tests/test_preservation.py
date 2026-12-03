@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/preservation.py.
+# Cases include "complete bundle verifies" and "explicit old root mapping is read only".
+# Some cases replace p.command and p.inspect_installation with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Preservation must fail closed without touching an operational installation."""
 import json
 

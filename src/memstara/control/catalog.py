@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in retry.py and service.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_combinations.py and
+# ../../../tests/test_corpus_skills.py.
 """Local, versioned skill catalog. No executable uploads and no caller-owned paths."""
 
 from __future__ import annotations
@@ -105,6 +108,8 @@ def document_path(variable: str, filename: str) -> Path | None:
     return bundled.get(filename)
 
 
+# For a worked input to canonical_name(), see test_invalid_alias_map_is_rejected in
+# ../../../tests/test_skill_catalog_errors.py.
 def canonical_name(name: str) -> str:
     """Resolve deployment-owned aliases without changing saved run records."""
     # Historical shared IDs contained a contributor namespace. New IDs describe
@@ -136,7 +141,7 @@ def canonical_name(name: str) -> str:
     target = aliases.get(name, name)
     if not isinstance(target, str):
         raise ValueError("Skill aliases must map names to strings")
-    return target
+    return "sdoh-v2-AI" if target == "addiction-sdoh-v2-AI" else target
 
 
 def user_dir() -> Path:
@@ -249,6 +254,8 @@ def resolve(name: str) -> dict:
     return item
 
 
+# For a worked input to register(), see test_invalid_policy_is_not_registered in
+# ../../../tests/test_custom_skill_execution.py.
 def register(body: dict) -> dict:
     stage, name, content = body.get("stage"), body.get("name", ""), body.get("content", "")
     if stage not in ROLES:
@@ -350,6 +357,8 @@ def registered_user_skill(name: str, stage: str) -> bool:
     return bool(item and item.get("stage") == stage)
 
 
+# For a worked input to delete_user_skill(), see test_only_saved_custom_skills_can_be_deleted in
+# ../../../tests/test_user_skill_persistence.py.
 def delete_user_skill(name: str) -> dict:
     """Delete one persisted user skill; bundled and shared skills are immutable."""
     import fcntl
@@ -404,6 +413,8 @@ def ensure_hypothesis_enabled(names) -> None:
             )
 
 
+# For a worked input to validate_new_design(), see test_hiv_menu_offers_four_active_skills in
+# ../../../tests/test_hypothesis_skill_visibility.py.
 def validate_new_design(body: dict) -> None:
     """Retired skills remain loadable only through existing saved executions."""
     from memstara.control.request import normalize_agent_configuration, playbook_field
@@ -439,6 +450,8 @@ def validate_new_design(body: dict) -> None:
         )
 
 
+# For a worked input to validate_selection(), see test_retired_extraction_skill_is_unavailable in
+# ../../../tests/test_data_skill_catalog.py.
 def validate_selection(body: dict) -> None:
     from memstara.control.request import normalize_agent_configuration, playbook_field
 

@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in ../../../scripts/check_blackboard.py and
+# ../../../scripts/check_v1_postgres.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_paired_ml.py and
+# ../../../tests/test_ml_engines.py.
 """The five MCP tool servers, plus the two modules here that are not servers.
 
 Each module here is a **separate process**. Core starts it over stdio, so nothing in

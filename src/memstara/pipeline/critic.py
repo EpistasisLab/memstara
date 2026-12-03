@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in ../mcp_servers/blackboard.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_pretraining_critic.py.
 """Deterministic pre-training feasibility critic; never judges biological truth."""
 
 import hashlib
@@ -9,6 +11,8 @@ from datetime import datetime, UTC
 VERSION = "deterministic_feasibility_v1"
 
 
+# For a worked input to assess(), see test_invalid_candidate_is_rejected in
+# ../../../tests/test_pretraining_critic.py.
 def assess(columns, plan):
     reasons = []
     if not columns:
@@ -34,6 +38,8 @@ def assess(columns, plan):
     }
 
 
+# For a worked input to review(), see test_no_critic_activation_for_historical_run in
+# ../../../tests/test_pretraining_critic.py.
 def review(columns, plan, question_id, trial):
     if (plan or {}).get("critic_policy", {}).get("version") != VERSION:
         return None

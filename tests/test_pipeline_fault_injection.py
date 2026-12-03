@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/llm.py and
+# ../src/memstara/final_validation.py.
+# Cases include "sigkill replays no committed effect" and "real tcp disconnects have bounded
+# request retries and no tool replay".
+# Some cases replace final_validation._evaluate_with_budget and llm.TRANSPORT_RETRY_DELAYS with
+# test doubles; follow those substitutions when interpreting the assertions.
 """Real process death and local TCP loss; never touches deployment services or credentials."""
 
 import asyncio

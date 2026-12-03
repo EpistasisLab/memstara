@@ -1,3 +1,4 @@
+# Rejected requests exercise the deployed validation boundary without scheduling a new experiment.
 """Read-only deployment checks plus requests rejected before any run can start."""
 import json
 import re

@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../lib/useOutputReadReceipt.ts and
+// ../components/OutputNavigationButton.tsx.
 import { create } from 'zustand';
 
 const storageKey = 'memstara-output-read-v1';

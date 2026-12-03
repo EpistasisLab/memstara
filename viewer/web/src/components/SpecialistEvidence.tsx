@@ -1,3 +1,4 @@
+// Local dependencies used here include ../types.ts and ../lib/displayText.ts.
 import { displayJson } from '../lib/displayText';
 import type {SpecialistXai} from '../types';
 

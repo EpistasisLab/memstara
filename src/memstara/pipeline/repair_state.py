@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in board.py and question_repair.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_same_item_repair.py.
 """Bounded working feedback; full operational evidence stays outside prompts."""
 
 import asyncio
@@ -18,6 +20,8 @@ def text(value, limit):
     return value[:limit] if isinstance(value, str) else ""
 
 
+# For a worked input to compact(), see test_bounded_feedback_does_not_embed_nested_history in
+# ../../../tests/test_same_item_repair.py.
 def compact(response):
     """A whitelist, not a recursive summary; valid JSON with a hard byte ceiling."""
     rows = response.get("rejected", []) if isinstance(response, dict) else []
@@ -54,6 +58,9 @@ def signature(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
+# For a worked input to observe(), see
+# test_unchanged_obstacle_pauses_without_advancing_then_resumes in
+# ../../../tests/test_same_item_repair.py.
 async def observe(root, identity, state, path, basis, *, wait=None):
     """Pause on an unchanged consecutive obstacle, not a total-attempt ceiling.
 

@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/board.py and
+# ../src/memstara/mcp_servers/blackboard.py.
+# Cases include "invalid question id and omitted lineage return actual task ids" and "explicit icd
+# category allows actual child code".
+# Some cases replace bb._pipeline_run and board.call_board_tool with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Regression cases for unmappable questions and invalid follow-up lineage."""
 import asyncio
 import json

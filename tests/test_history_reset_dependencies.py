@@ -1,3 +1,5 @@
+# Cases include "memory with different fk column and nested steps preserves unrelated rows" and
+# "owned agent memory is cleared even without a live run reference".
 """Exercise scoped deletion predicates with FK-enforced synthetic records."""
 import importlib.util
 from pathlib import Path

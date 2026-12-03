@@ -1,3 +1,4 @@
+# Local dependencies used here include ../viewer/api/db.py and ../viewer/api/scene.py.
 """Read-only live scene check; only temporary tables are created."""
 import asyncio
 import sys

@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/paths.py and ../src/memstara/pipeline/llm.py.
+# Cases include "four modes reach control launch with saved inputs and no server environment
+# change" and "corrupt registration returns 422 without launch".
+# Some cases replace service.new_run_dir and service.skills with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Synthetic input-mode, target-validation and control-launch regression matrix.
 
 Real CSV and OKF parsers are exercised. Process launch and provider calls are

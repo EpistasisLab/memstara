@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/mcp_servers/blackboard.py and
+# ../src/memstara/pipeline/stage_contracts.py.
+# Cases include "origin is bound to actual returned text and position" and "interpreted label
+# keeps verified quote and roundtrips".
 import json
 
 import pytest

@@ -1,3 +1,4 @@
+# To trace how this module is used, follow its import in main.py and export_records.py.
 """Read-only experiment registry queries; no filesystem inventory is required."""
 import json
 from fastapi import HTTPException
@@ -45,6 +46,7 @@ async def experiment(experiment_id):
     return await query(fetch)
 
 
+# Use the run tag to locate one execution within an experiment that may span several runs.
 async def execution(tag):
     async def fetch(conn):
         row=await conn.fetchrow('SELECT * FROM memstara_executions WHERE run_tag=$1',tag)

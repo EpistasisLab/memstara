@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in main.py and costs.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_continuation_views.py.
 """Read-only history for explicit retries; fresh executions remain independent."""
 from fastapi import HTTPException
 import run_artifacts as archive

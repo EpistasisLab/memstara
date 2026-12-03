@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/paths.py and ../src/memstara/evaluation.py.
+# Cases include "combination budget overrides ordinary limit and worker counts" and "existing
+# random schedule is not resampled".
+# Some cases replace paths.RUNS_DIR and preparation.Settings with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Offline budget, recovery and fail-before-provisioning checks for preparation."""
 import asyncio
 import json

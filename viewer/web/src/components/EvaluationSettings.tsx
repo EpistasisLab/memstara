@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in PipelineMLSettings.tsx and
+// ../panels/PipelineCreationDialog.tsx.
 import type { EvaluationPlan } from '../store/control';
 import { evaluationPlanError } from '../lib/evaluationPlan';
 

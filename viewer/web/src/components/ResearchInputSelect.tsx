@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in PipelineSettings.tsx and
+// CombinationWizard.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/research-inputs.fixture.tsx.
 import {useEffect, useState} from 'react';
 import {ArrowUpRight, Check, Database, FileUp, ShieldCheck} from 'lucide-react';
 import './research-inputs.css';

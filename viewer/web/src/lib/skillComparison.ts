@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../panels/ResultsPanel.tsx and
+// ../components/SkillMetricPlot.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/skill-comparison.test.mjs.
 import type {Observation,MetricValue} from './confusionMetrics';
 
 export const metricValue=(value:MetricValue)=>value.value===null?value.infinite?'∞':'Not calculable':value.value.toLocaleString(undefined,{maximumFractionDigits:4});

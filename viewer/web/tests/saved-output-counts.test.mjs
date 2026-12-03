@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/savedOutputCounts.ts.
+// Check the following behavior in the named test: "saved counts remain independent of live caps
+// and require exact continuation scope".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {scopedSavedCounts,workspaceOutputHeads} from '../src/lib/savedOutputCounts.ts';

@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../store/pipelines.ts.
+// For concrete inputs and expected outcomes, see ../../tests/start-pipelines.test.mjs.
 type Item = {id:string; name:string; latest?:{recoverable?:boolean;recovery_blocked?:string}|null; running:{run_tag:string; pause_requested?:boolean; execution_state?:string} | null};
 export type StartOutcome = {id:string; name:string; status:'started'|'resumed'|'skipped'|'failed'; detail:string};
 

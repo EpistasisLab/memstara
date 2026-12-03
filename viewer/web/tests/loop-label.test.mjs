@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/loopLabel.ts and ../src/lib/replicateIdentity.ts.
+// Check the following behavior in the named test: "random start and partial legacy limits retain
+// actual per-pipeline counts".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loopLabel,executionLoopLabel} from '../src/lib/loopLabel.ts';

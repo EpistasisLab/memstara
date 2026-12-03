@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in comparisons.py and pipeline/snapshot.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_feature_reproduction.py and
+# ../../tests/live/test_haiku_pipeline.py.
 """Offline feature-selection replay: python -m memstara.feature_reproduction BUNDLE.
 
 Never executes archived source, contacts a model, or trains an estimator.
@@ -124,6 +127,8 @@ def archive(plan, dataset, knowledge, run_dir):
     return destination
 
 
+# For a worked input to replay(), see test_real_haiku_pipeline in
+# ../../tests/live/test_haiku_pipeline.py.
 def replay(directory, *, source_changes=None):
     directory = Path(directory).resolve()
     manifest = json.loads((directory / "manifest.json").read_text())

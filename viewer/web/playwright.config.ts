@@ -1,3 +1,5 @@
+// The selected test pattern and web server settings determine which browser scenarios run in this
+// suite.
 import {defineConfig} from '@playwright/test';
 export default defineConfig({
   testDir: './tests',

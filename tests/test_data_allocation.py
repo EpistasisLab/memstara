@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/comparisons.py.
+# Cases include "skill bounds" and "stale first data request cannot claim a different existing
+# reserve".
+# Some cases replace evaluation.active_plan and evaluation._explain with test doubles; follow
+# those substitutions when interpreting the assertions.
 """Real synthetic stratified splits through the web tool handoff; no paid calls."""
 import asyncio
 import hashlib
@@ -218,7 +224,8 @@ def test_web_configuration_freezes_both_skill_requests(experiment, monkeypatch, 
     monkeypatch.setattr(catalog, 'resolve', lambda key: {'id': key, 'title': key, 'hash': key,
                         'stage': 'data' if key in allocation.SKILLS else key})
     monkeypatch.setattr('memstara.pipeline.snapshot.load_prompt',
-                        lambda role, book='': {'system_prompt': book or role, 'goal': role})
+                        lambda role, book='', include_skill_body=False: {'system_prompt': book or role, 'goal': role,
+                                                                      **({'skill_body': book} if include_skill_body else {})})
     for role in ('QUESTION', 'HYPOTHESIS', 'DATA', 'ML', 'INTERPRETATION', 'EXPLANATION'):
         monkeypatch.setenv(f'MEMSTARA_{role}_PROVIDER', 'openai')
         monkeypatch.setenv(f'MEMSTARA_{role}_MODEL', 'test')
@@ -233,6 +240,7 @@ def test_web_configuration_freezes_both_skill_requests(experiment, monkeypatch, 
     frozen = freeze(args, run, {})
     assert frozen["ml_configuration_policy"]["version"] == "agent_selected_ml_v2"
     assert frozen["classifier_seed_policy"] == "split_seed_v1"
+    assert frozen["data_worker_binding"] == "controller_v1"
     assert allocation.request(frozen, 0)['maximum_test_size'] == .3
     assert allocation.request(frozen, 1)['minimum_test_size'] == .5
     assert (run/'feature_reproduction/source/data_allocation.py').is_file()

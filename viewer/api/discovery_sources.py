@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in main.py and discovery.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_discovery_sources.py.
 """Read-only source scopes from frozen run metadata, never question wording or tags."""
 import asyncio
 import hashlib

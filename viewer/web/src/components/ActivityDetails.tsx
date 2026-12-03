@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ClinicalLogPanel.tsx.
 import {useLoopLabel} from '../lib/useLoopLabel';
 import { displayText } from '../lib/displayText';
 import { useEffect, useState } from 'react';

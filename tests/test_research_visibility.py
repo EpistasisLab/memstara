@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/research_inputs.py and
+# ../src/memstara/startup_research.py.
+# Cases include "default keeps existing behavior" and "invalid policy is rejected".
 """Visibility settings preserve saved studies and skip optional demo startup."""
 import json
 import tempfile

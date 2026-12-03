@@ -1,3 +1,8 @@
+# This test imports local code from ../viewer/api/scene.py and ../viewer/api/telemetry.py.
+# Cases include "recorded loop wins and global calls stay unassigned" and "client disconnect does
+# not cancel shared refresh".
+# Some cases replace scene._board and scene._results with test doubles; follow those substitutions
+# when interpreting the assertions.
 """Loop isolation must be enforced before aggregating tool calls or displaying logs."""
 import asyncio
 import json

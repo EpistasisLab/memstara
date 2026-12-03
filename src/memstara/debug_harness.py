@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Local dependencies used here include env.py and paths.py.
 """A debugging harness — call the tools directly, in one process."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# This test imports local code from ../viewer/api/export_records.py.
+# Cases include "results are batched ordered lossless and decoded off loop" and "partial cursor
+# failure never returns partial success".
 """Large evidence uses bounded cursor transfers without changing live-screen limits."""
 import asyncio
 import json

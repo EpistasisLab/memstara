@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/matcher/config.py and
+# ../src/memstara/matcher/catalog.py.
+# Cases include "the outcome column never becomes a feature" and "the fingerprint sees a reordered
+# header and a new template".
 # SOURCE: SANDBOX-ORIGINAL — not copied from afc-forge. It tests the builder half
 #   of catalog.py, which is itself sandbox code, so upstream has no counterpart.
 """The EcoXAI builder half of `catalog.py` — the fields the matcher actually reads.

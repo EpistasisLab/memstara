@@ -1,3 +1,4 @@
+# The companion build_agent_swimlane_pdf.cjs renders the generated material for distribution.
 """Generate mirrored, fixed-layout vector swimlanes from the reviewed Methods atlas."""
 from pathlib import Path
 from html import escape

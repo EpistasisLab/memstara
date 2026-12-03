@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in PipelineManagementDialog.tsx.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Pencil } from 'lucide-react';

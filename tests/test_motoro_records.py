@@ -1,3 +1,8 @@
+# This test imports local code from ../viewer/api/costs.py and ../viewer/api/cost_details.py.
+# Cases include "runtime state and usage come from motoro not archive" and "cost details filter
+# loop before reading motoro".
+# Some cases replace cost_details.details and costs.with_ledgers with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Runtime provenance, scope isolation and unavailable records cannot be substituted."""
 import asyncio
 import json

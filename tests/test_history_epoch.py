@@ -1,3 +1,8 @@
+# This test imports local code from ../viewer/api/scene.py and ../viewer/api/discovery.py.
+# Cases include "changed epoch discards an old inflight response" and "malformed epoch is
+# unavailable not old success".
+# Some cases replace run_artifacts.ROOT and history_epoch._seen with test doubles; follow those
+# substitutions when interpreting the assertions.
 """A successful reset must never resurrect old API caches or in-flight reads."""
 import asyncio
 import json

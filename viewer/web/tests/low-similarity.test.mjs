@@ -1,3 +1,7 @@
+// This test imports local code from ../src/lib/lowSimilarity.ts and
+// ../src/lib/outputTileFilters.ts.
+// Check the following behavior in the named test: "strict 0.8 boundary, multiple selected links
+// and partial evidence".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {similarityReview} from '../src/lib/lowSimilarity.ts';

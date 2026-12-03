@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/pipeline/checkpoint.py.
+# Cases include "concurrent writers do not share a temporary file" and "process exit never exposes
+# a partial destination".
 """Concurrent saves and interrupted writes retain complete checkpoint documents."""
 import json
 import threading

@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in linked_outputs.py and
+# developer_generation.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_export_records.py and
+# ../../tests/integration/test_export_records_postgres.py.
 """Bounded, read-only evidence reads with deadlines scoped to the export transaction.
 
 The live screen uses a 3.5-second SQL deadline. Exporting hundreds of MiB must

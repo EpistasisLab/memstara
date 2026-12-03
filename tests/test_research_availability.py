@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/research_inputs.py.
+# Cases include "moved source is not offered as ready" and "availability never promotes failed
+# inspection".
 from memstara.research_inputs import current_availability
 
 

@@ -1,3 +1,5 @@
+// The browser opens responsive-scroll.fixture.html; its entry script supplies the page used by
+// these checks.
 import {expect} from '@playwright/test';
 import {launchResponsiveBrowser} from './responsive-browser.mjs';
 import assert from 'node:assert/strict';

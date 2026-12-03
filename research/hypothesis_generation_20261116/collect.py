@@ -1,3 +1,4 @@
+# Preserving the local paper identity lets an index entry point to an existing download.
 """Collect public papers; reuse local PDFs without duplicating them."""
 import csv, hashlib, html, json, os, re
 from pathlib import Path

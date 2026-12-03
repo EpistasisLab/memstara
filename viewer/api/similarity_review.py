@@ -1,3 +1,4 @@
+# For concrete inputs and expected outcomes, see ../../tests/test_export_files.py.
 """Read-only review of receipt-verified selected mappings, matching the UI policy."""
 import math
 

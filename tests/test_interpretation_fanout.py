@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/scheduler.py and
+# ../src/memstara/interpretation_fanout.py.
+# Cases include "only the assigned free worker is selected" and "submit keeps interpretation and
+# limitations separate".
+# Some cases replace bb._pipeline_run with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Per-skill routing and hypothesis-level aggregation contracts."""
 import asyncio
 from unittest.mock import AsyncMock

@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/control/question_memory.py.
+# Cases include "unconfirmed request never opens database" and "running and paused control
+# processes block clear".
 """Confirmation and control-plane blockers require no data or model calls."""
 
 import threading

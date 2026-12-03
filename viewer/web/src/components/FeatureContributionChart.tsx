@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ResultEvidenceVisuals.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/retained-views.fixture.tsx.
 import { featureImportance, rankedContributions } from "../lib/featureImportance";
 import {useState} from 'react';
 import type {Result} from '../types';

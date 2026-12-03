@@ -1,3 +1,4 @@
+// Local dependencies used here include ../viewer/web/src/components/discovery/geometry.ts.
 import assert from 'node:assert/strict';
 import { pointForId, cameraForPoint, project, angleDelta, overlaps } from '../viewer/web/src/components/discovery/geometry.ts';
 // Every question, not just a favorable hemisphere, must center after selection.

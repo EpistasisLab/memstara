@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in env.py and prep/hiv.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_combinations.py and
+# ../../tests/test_prompt_files.py.
 """Central paths for package resources, dependencies and generated artifacts."""
 
 from __future__ import annotations

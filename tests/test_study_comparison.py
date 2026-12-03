@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/study_comparison.py and
+# ../src/memstara/pipeline/snapshot.py.
+# Cases include "local policy never adds predictors" and "snapshot freezes policy with run hash".
+# Some cases replace snapshot.load_prompt with test doubles; follow those substitutions when
+# interpreting the assertions.
 import hashlib
 import json
 import pytest

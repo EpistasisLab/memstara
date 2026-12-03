@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/novelty.py and
+# ../src/memstara/mcp_servers/okf.py.
+# Cases include "full coverage scoring and dedup" and "row and explicit edge conflicts with
+# uniform document are unknown".
 """Scoring is deterministic and unknown evidence is never a zero score."""
 import json
 from pathlib import Path

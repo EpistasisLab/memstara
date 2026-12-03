@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/exploration.py.
+# Cases include "failed pause publication is retried".
+# Some cases replace os.replace and os.fsync with test doubles; follow those substitutions when
+# interpreting the assertions.
 """A failed state publication must remain eligible for a later save."""
 
 import json

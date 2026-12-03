@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in llm.py and board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_run_ownership.py and
+# ../../../tests/integration/test_run_lease_postgres.py.
 """Fail closed when the database session that owns an execution is lost."""
 
 import asyncio
@@ -144,6 +147,9 @@ class RunLease:
             await asyncio.gather(self.monitor, return_exceptions=True)
 
 
+# For a worked input to record_interruption(), see
+# test_outer_handler_preserves_specific_cause_and_health_history in
+# ../../../tests/test_run_ownership.py.
 def record_interruption(root, reason):
     from pathlib import Path
     from memstara.pipeline.checkpoint import atomic_json
@@ -181,6 +187,8 @@ def record_interruption(root, reason):
     record_stop(root, "interrupted", code=reason)
 
 
+# For a worked input to record_cleanup_warning(), see
+# test_cleanup_warning_does_not_destroy_completed_status in ../../../tests/test_run_ownership.py.
 def record_cleanup_warning(root):
     import json
     from pathlib import Path

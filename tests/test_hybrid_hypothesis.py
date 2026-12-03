@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/paired_ml.py and
+# ../src/memstara/evaluation.py.
+# Cases include "baseline freezes before retrieval and cannot change on retry" and "real worker
+# runs the hybrid and reuses the accepted result".
+# Some cases replace board.require_ownership and board._TRACE_DIR with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Offline hybrid protocol: real mapping/receipts, no provider or private data."""
 import asyncio
 import copy

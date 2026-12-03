@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in snapshot.py and no_knowledge.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_record_and_proceed.py and
+# ../../../tests/test_submission_evidence_review.py.
 """Bounded, non-blocking evidence checks. No model calls or semantic certification."""
 
 import fcntl
@@ -31,6 +34,9 @@ def source_path(config, source_id):
     return root(config) / "sources" / (hashlib.sha256(source_id.encode()).hexdigest() + ".json")
 
 
+# For a worked input to record_reads(), see
+# test_multiple_returned_sections_do_not_erase_prior_quote in
+# ../../../tests/test_submission_evidence_review.py.
 def record_reads(config, documents):
     """Index exactly returned excerpts, not current corpus or full past conversations."""
     plan = json.loads(Path(config).read_text())
@@ -197,6 +203,8 @@ def assess(mapping, sources, *, no_knowledge=False, path_uses=None, text=""):
     }
 
 
+# For a worked input to evaluate(), see test_no_knowledge_never_opens_source_cache in
+# ../../../tests/test_submission_evidence_review.py.
 def evaluate(plan, config, trial, mapping, text, path_uses=None):
     from memstara.pipeline.no_knowledge import selected
 
@@ -236,6 +244,8 @@ def evaluate(plan, config, trial, mapping, text, path_uses=None):
     return result
 
 
+# For a worked input to preview(), see test_old_run_disabled_and_other_run_cache_not_used in
+# ../../../tests/test_submission_evidence_review.py.
 def preview(plan, config, trial, phase, mapping, text, path_uses=None):
     """At most one preview per phase/trial, including across restarts. Never gates submission."""
     if not enabled(plan):
@@ -270,6 +280,8 @@ def preview(plan, config, trial, phase, mapping, text, path_uses=None):
         }
 
 
+# For a worked input to final_review(), see test_old_run_disabled_and_other_run_cache_not_used in
+# ../../../tests/test_submission_evidence_review.py.
 def final_review(plan, config, trial, mapping, text, path_uses=None):
     if not enabled(plan):
         return None

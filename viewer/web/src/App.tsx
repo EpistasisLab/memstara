@@ -1,3 +1,7 @@
+// To trace how this module is used, follow its import in main.tsx.
+// For concrete inputs and expected outcomes, see ../tests/retained-views.fixture.tsx and
+// ../tests/legacy-creation.fixture.tsx.
+// For the state shown in this view, trace the selectors passed to usePipelines and useViewer.
 import PipelineMonitor from "./components/PipelineMonitor";
 import InterfaceHelp from './components/InterfaceHelp';
 import { pipelineLoopLabel } from "./lib/pipelineProgress";
@@ -34,6 +38,8 @@ const SECONDARY: Record<Exclude<ViewId, "chain" | "scene" | "log" | "clinician" 
   access: AccessTab,
 };
 
+// The selected view determines which panel is mounted here. Run configuration and live
+// execution state are held in the stores.
 function TopRegion() {
   const view = useViewer((s) => s.view);
 

@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../panels/DiscoveryPanel.tsx.
 import { useEffect, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 

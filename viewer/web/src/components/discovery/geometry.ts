@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in QuestionSpace.tsx and
+// QuestionFieldRenderer.ts.
 export interface Point3 { x: number; y: number; z: number }
 export interface Camera { yaw: number; pitch: number; zoom: number }
 export function pointForId(id: number): Point3 {

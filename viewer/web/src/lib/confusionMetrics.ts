@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in skillComparison.ts and
+// ../panels/ResultsPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/confusion-metrics.test.mjs.
 /** Read-only metrics from recorded held-out confusion matrices, never predictions. */
 export type Matrix = {tn:number;fp:number;fn:number;tp:number};
 export type MetricValue = {value:number|null;reason?:string;infinite?:boolean};

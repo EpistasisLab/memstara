@@ -1,3 +1,7 @@
+// To trace how this module is used, follow its import in KnowledgeNode.tsx and
+// PipelineManagementDialog.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/retained-views.fixture.tsx.
+// For the state shown in this view, trace the selectors passed to useControl and usePipelines.
 import LoopLimitSettings from "./LoopLimitSettings";
 import ResearchInputSelect from './ResearchInputSelect';
 import type {RunRequest} from '../store/control';

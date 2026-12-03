@@ -1,3 +1,5 @@
+# Local dependencies used here include ../src/memstara/control/restore.py and
+# ../src/memstara/pipeline/checkpoint.py.
 """Restore retained experiment definitions using the existing control image.
 
 The controller is stopped briefly to avoid racing its in-memory workspace.

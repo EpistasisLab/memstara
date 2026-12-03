@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/blackboard.py and
+# ../src/memstara/pipeline/checkpoint.py.
+# Cases include "lease created in callback records loss without owner task" and "outer handler
+# preserves specific cause and health history".
+# Some cases replace board.dsn with test doubles; follow those substitutions when interpreting the
+# assertions.
 """Session-loss detection, cancellation and recovery without models or real DBs."""
 
 import asyncio

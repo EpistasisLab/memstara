@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in scene.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_flat_history.py and
+# ../../tests/test_history_epoch.py.
 """Reuse immutable completed invocations; refresh active history on every read.
 
 Only compact tool attribution is cached, never clinical datasets or full ML payloads.

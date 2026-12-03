@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ScientificProvenance.tsx.
 import NoveltyEvidence from './NoveltyEvidence';
 import { knowledgeProvenance } from '../lib/knowledgeProvenance';
 

@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/dataset_upload.py.
+# Cases include "schema reports ambiguity and registration blocks guessing" and "schema is frozen
+# and informs the ml agent".
 """Typed uploads retain train-only imputation and encoding throughout execution."""
 from pathlib import Path
 from types import SimpleNamespace

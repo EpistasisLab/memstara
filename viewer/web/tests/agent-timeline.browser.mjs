@@ -1,3 +1,6 @@
+// The browser locates "Study" and "Hypothesis evidence review" while checking this interaction.
+// Requests matching **/api/** are intercepted here; inspect the route handlers for the responses
+// seen by the page.
 import {expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';

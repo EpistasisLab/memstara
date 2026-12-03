@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/matcher/catalog.py and
+# ../src/memstara/matcher/service.py.
+# Cases include "pages include low and negative scores with durable receipts" and "comparison
+# records exact operands without changing tool payload".
+# Some cases replace bb.task_provenance with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Evidence-backed CSV selection, without models or patient data."""
 import asyncio
 import json

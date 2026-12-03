@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in FinalReport.tsx and TelemetryTotals.tsx.
 import {identityLabel} from '../lib/replicateIdentity';
 import { Clock3, Coins, Hash } from 'lucide-react';
 import type { ExecutionUsage } from './TelemetryTotals';

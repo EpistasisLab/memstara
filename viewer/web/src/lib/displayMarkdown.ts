@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../components/ReportBody.tsx and
+// ../components/SkillMarkdown.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/display-text.test.mjs.
 import type { Root, RootContent } from 'mdast';
 import { displayText } from './displayText.ts';
 

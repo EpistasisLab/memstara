@@ -1,3 +1,5 @@
+// The browser opens research-inputs.fixture.html; its entry script supplies the page used by these
+// checks.
 import {chromium,expect} from '@playwright/test';
 const browser=await chromium.launch();
 async function drop(page,names) {

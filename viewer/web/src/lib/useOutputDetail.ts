@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../panels/ExecutionOutputsPanel.tsx.
 import {useEffect, useState} from 'react';
 import type {ExecutionTile, OutputView} from './executionTiles';
 import type {Result, Snapshot} from '../types';

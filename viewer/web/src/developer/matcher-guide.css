@@ -1,3 +1,5 @@
+/* Loaded by MatcherGuide.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .eyebrow also occurs in MatcherGuide.tsx. */
 .matcher-guide{padding:24px;border-bottom:1px solid #35465e;scroll-margin-top:16px;background:linear-gradient(135deg,#172c3c,#101a29)}
 .matcher-guide-heading,.matcher-detail-heading{display:flex;justify-content:space-between;gap:12px;align-items:start;flex-wrap:wrap}
 .matcher-guide h2{font-size:25px;line-height:1.25;letter-spacing:-.6px;color:#edf6ff;margin:10px 0}

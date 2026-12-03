@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/ResultsPanel.tsx and
+// ../lib/useResultsReadReceipt.ts.
 import { create } from 'zustand';
 import type { Result } from '../types';
 

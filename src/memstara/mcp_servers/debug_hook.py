@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# To trace how this module is used, follow its import in ml.py and okf.py.
 """The hook that lets a debugger attach to a tool server (a child process).
 
 Why it is needed

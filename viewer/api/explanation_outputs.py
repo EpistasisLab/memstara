@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in run_artifacts.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_explanation_outputs.py and
+# ../../tests/test_history_epoch.py.
 """Read saved Explanation narratives, never substitute a deterministic final report."""
 import hashlib
 import json

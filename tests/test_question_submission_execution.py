@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/llm.py and
+# ../src/memstara/pipeline/core.py.
+# Cases include "mixed submission and final routes to actual motoro act" and "termination guard is
+# scoped and preserves call arguments".
+# Some cases replace service._complete_with_tools_once and pattern._record_turn with test doubles;
+# follow those substitutions when interpreting the assertions.
 """Experiment 17: requested submissions must execute before concluding a turn."""
 import asyncio
 import json

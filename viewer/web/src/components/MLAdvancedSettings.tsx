@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in PipelineMLSettings.tsx and
+// ../panels/PipelineCreationDialog.tsx.
+// For the state shown in this view, trace the selectors passed to useControl.
 import {useState} from 'react';
 import {useControl} from '../store/control';
 import {getMlSettingsSchema,modelsForSkills,modelLabels,overridesForSkills,overrideCount,mlOverridesError,type MlOverrides,type ModelName,type ModelOverrides} from '../lib/mlOverrides';

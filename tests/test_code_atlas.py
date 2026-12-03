@@ -1,3 +1,5 @@
+# Cases include "excludes secrets artifacts and personal notes" and "curated entrypoints and
+# reading paths exist".
 """Source-map extraction must resolve local code without indexing private data."""
 
 import importlib.util
@@ -19,7 +21,7 @@ def test_excludes_secrets_artifacts_and_personal_notes():
         "src/memstara/notes.md",
     ]:
         assert not atlas.eligible(path), path
-    assert atlas.eligible("src/memstara/agent_guidance/hypothesis_agent/instructions/blind_exploration.md")
+    assert atlas.eligible("src/memstara/agent_guidance/hypothesis_agent/instructions/exploration_instruction.md")
     assert atlas.eligible("viewer/web/src/App.tsx")
 
 

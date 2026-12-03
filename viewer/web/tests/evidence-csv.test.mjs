@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/evidenceCsv.ts.
+// Check the following behavior in the named test: "complete evidence CSV contains every evidence
+// record and stable analysis columns".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {evidenceToCsv} from '../src/lib/evidenceCsv.ts';

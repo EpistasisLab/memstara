@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/corpus_skills.py and
+# ../src/memstara/control/catalog.py.
+# Cases include "frailty hidden and rejected including alias".
 """Temporary execution ban preserves source files and historical display."""
 import json
 

@@ -1,4 +1,5 @@
 #!/bin/sh
+# A host-side port check alone cannot establish that the container engine can publish that port.
 # Probe Docker's actual host publisher, including Docker Desktop; no host Python needed.
 set -eu
 image=$1

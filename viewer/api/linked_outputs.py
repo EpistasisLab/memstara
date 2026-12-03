@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in main.py and export_files.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_linked_outputs.py and
+# ../../tests/test_export_files.py.
 """Export saved results and final agent documents with explicit foreign keys.
 
 All operations are reads. Raw documents live in separate collections; result rows

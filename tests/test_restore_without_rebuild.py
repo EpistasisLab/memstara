@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/control/restore.py.
+# Cases include "merge preserves active definition and restores original ids" and "restore failure
+# restarts exact original container".
+# Some cases replace restore.run and definition_module.definition with test doubles; follow those
+# substitutions when interpreting the assertions.
 import importlib.util
 import json
 from pathlib import Path

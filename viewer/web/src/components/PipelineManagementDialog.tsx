@@ -1,3 +1,5 @@
+// Local dependencies used here include PipelineSettings.tsx and FloorDetailDialog.tsx.
+// For the state shown in this view, trace the selectors passed to usePipelines.
 import {useLoopLabel} from '../lib/useLoopLabel';
 import PipelineSettings from './PipelineSettings';
 import PipelineMLSettings from './PipelineMLSettings';

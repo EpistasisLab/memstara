@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/infra.py.
+# Cases include "wrong or ambiguous mount is rejected" and "running services are not restarted".
+# Some cases replace infra.docker with test doubles; follow those substitutions when interpreting
+# the assertions.
 """Protect live-data volume identity without touching Docker or running services."""
 import pytest
 

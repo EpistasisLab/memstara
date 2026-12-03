@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in preparedExport.ts and
+// linkedFileDownload.ts.
 export type ExportKind='table'|'summaries'|'complete'|'zip';
 export type ExportRequest={tags:string[];kind:ExportKind};
 export type PreparedExport={blob:Blob;results:number;executions:number;warnings:number};

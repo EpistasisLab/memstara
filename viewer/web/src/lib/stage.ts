@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in planned.ts and ../tabs/TaskTab.tsx.
 import type { StageId, StoreId } from "../types";
 
 /** One colour per stage, shared by the character, its card and its edges, so a task

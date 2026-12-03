@@ -1,3 +1,6 @@
+// The browser locates "Workspace settings" and "System status" while checking this interaction.
+// Requests matching **/api/** or **/control/** are intercepted here; inspect the route handlers
+// for the responses seen by the page.
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';

@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../App.tsx and ../panels/LogPanel.tsx.
 import Help from "./Help";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";

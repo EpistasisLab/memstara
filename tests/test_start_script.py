@@ -1,3 +1,5 @@
+# Cases include "missing env creates private template and starts for gui setup" and "late port
+# collision rechecks with bounded retries".
 """Exercise the user entrypoint without Docker, providers, or project secrets."""
 import os
 from pathlib import Path

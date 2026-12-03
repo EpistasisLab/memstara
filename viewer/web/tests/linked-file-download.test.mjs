@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/linkedFileDownload.ts.
+// Check the following behavior in the named test: "binary download never parses a large response
+// as JSON".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readLinkedFile} from '../src/lib/linkedFileDownload.ts';

@@ -1,3 +1,5 @@
+// This test imports local code from ../src/components/ExecutionStatusNotice.tsx.
+// This fixture is loaded by execution-status.fixture.html.
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import ExecutionStatusNotice from '../src/components/ExecutionStatusNotice';

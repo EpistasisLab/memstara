@@ -23,7 +23,7 @@ BACKLOG.md
 *[kK][rR]*
 /src/memstara/agent_guidance/hypothesis_agent/skills/hiv/**/*.docx
 scripts/backlog_to_issues.py
-/docs/
+/private_docs/
 daily_log/
 papers/
 photos/

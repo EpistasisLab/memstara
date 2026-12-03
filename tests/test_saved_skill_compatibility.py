@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/control/catalog.py and
+# ../src/memstara/pipeline/prompts.py.
+# Cases include "saved ml alias keeps role and workspace loads" and "unavailable saved skill does
+# not hide the workspace".
 """Saved configurations keep the original role and prompt after a skill rename."""
 
 import json

@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../store/pipelines.ts and
+// ../components/CombinationWizard.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/new-pipeline-models.test.mjs.
 import {overridesForSkills} from './mlOverrides.ts';
 import {compatibleResearchSkill,researchSkillProfile} from './researchSkills.ts';
 import type { RunRequest } from '../store/control';

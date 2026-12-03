@@ -1,3 +1,4 @@
+// The browser locates "Experiments" and "Use CI dataset" while checking this interaction.
 import {preparedInputs,fixtureSkillId} from './current-research.fixture.mjs';
 import {openBuildModeFixture} from './build-mode.fixture.mjs';
 // All API writes and model generation mocked; no production mutation.

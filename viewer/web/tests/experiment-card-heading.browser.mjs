@@ -1,3 +1,7 @@
+// The browser locates "My experiment" and "Waiting for hypothesis" while checking this
+// interaction.
+// Requests matching **/control/** or **/api/** are intercepted here; inspect the route handlers
+// for the responses seen by the page.
 import {chromium,expect} from '@playwright/test';
 const browser=await chromium.launch();
 try{for(const width of [390,1440]){

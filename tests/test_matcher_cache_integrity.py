@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/matcher/catalog.py and
+# ../src/memstara/matcher/service.py.
+# Cases include "invalid cached matrix rejected before query" and "valid cached matrix retains
+# matching".
+# Some cases replace embedder.current_device with test doubles; follow those substitutions when
+# interpreting the assertions.
 # SOURCE: SANDBOX-ORIGINAL — cached matrix validation around the unchanged port.
 """Corrupt numeric caches must fail before encoding a query or ranking columns."""
 

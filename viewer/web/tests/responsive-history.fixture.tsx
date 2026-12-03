@@ -1,3 +1,6 @@
+// This test imports local code from ../src/components/RunLog.tsx and
+// ../src/components/AgentConversation.tsx.
+// This fixture is loaded by responsive-history.fixture.html.
 import {createRoot} from 'react-dom/client';
 import {useState} from 'react';
 import AgentConversation from '../src/components/AgentConversation';

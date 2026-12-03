@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in preparation.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_specialist_xai.py and
+# ../../../tests/test_data_allocation.py.
 """Freeze a run before provisioning agents; the MCP children read the same policy."""
 
 import hashlib
@@ -10,6 +13,10 @@ from memstara.agent_labels import AGENT_LABELS
 from memstara.pipeline.prompts import load_prompt
 
 
+# The run configuration captures resolved choices here so later workers can use the same
+# experiment settings.
+# For a worked input to freeze(), see test_snapshot_freezes_policy_with_run_hash in
+# ../../../tests/test_study_comparison.py.
 def freeze(args, run_dir: Path, books: dict) -> dict:
     os.environ.pop("MEMSTARA_RUN_CONFIG", None)
     from memstara.preprocessing_policy import VERSION, TYPED, requires_numeric
@@ -49,11 +56,12 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     resolved = {}
     from memstara.pipeline.question_isolation import VERSION as question_input_version
     blind_questions = previous is None or previous.get("question_input_policy") == question_input_version
-    from memstara.pipeline.concept_evidence_review import CURRENT, frozen_layout
-    semantic_review = CURRENT if previous is None else frozen_layout(previous)
+    from memstara.pipeline.concept_evidence_review import frozen_layout
+    # Keep an existing snapshot byte-compatible when resuming an archived run.
+    semantic_review = frozen_layout(previous or {})
     if semantic_review:
         key = semantic_review.prompt + ":"
-        resolved[key] = dict(previous["prompts"][key]) if previous else load_prompt(semantic_review.prompt)
+        resolved[key] = dict(previous["prompts"][key])
     # Preserve historical snapshot hashes on resume. New runs freeze only the
     # exploration prompt used by the hypothesis worker below.
     if previous:
@@ -83,7 +91,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
         for book in books.get("hypothesis") or [""]:
             key = f"board/blind_exploration:{book}"
             if previous is None:
-                template = "board/blind_exploration_no_knowledge" if llm_only_exploration else "board/blind_exploration"
+                template = "board/exploration_instruction_no_knowledge" if llm_only_exploration else "board/exploration_instruction"
                 resolved[key] = load_prompt(template, book, include_skill_body=True)
             elif key in previous["prompts"]:
                 resolved[key] = dict(previous["prompts"][key])
@@ -416,6 +424,9 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     from memstara.pipeline.experiment_policy import freeze as freeze_experiment
 
     freeze_experiment(state, args, previous)
+    # Preserve the explicit-worker contract of already provisioned historical runs.
+    if previous is None or previous.get("data_worker_binding") == "controller_v1":
+        state["data_worker_binding"] = "controller_v1"
     from memstara.seed_schedule import freeze as freeze_seeds
 
     freeze_seeds(state, args, previous)

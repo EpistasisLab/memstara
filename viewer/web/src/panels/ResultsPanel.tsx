@@ -1,3 +1,8 @@
+// To trace how this module is used, follow its import in TelemetryPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/agent-verbatim.fixture.tsx and
+// ../../tests/results-notices.fixture.tsx.
+// For the state shown in this view, trace the selectors passed to usePipelines and
+// useResultNotices.
 import ExecutionStatusNotice from "../components/ExecutionStatusNotice";
 import { floorExecutionState } from '../lib/floorActivity';
 import { loopLabel } from '../lib/loopLabel';

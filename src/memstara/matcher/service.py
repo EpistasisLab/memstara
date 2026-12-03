@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in ../preflight.py and ../pipeline/board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_leakage_rules.py and
+# ../../../tests/test_selection_search.py.
 # SOURCE: SANDBOX-ORIGINAL — not copied from afc-forge. This file exists so that
 #   the ported files stay copies: everything EcoXAI-specific is collected here
 #   rather than edited into matcher.py. Do not move code from here into a ported
@@ -143,6 +146,8 @@ def current_fingerprint(run_config: RunConfig | None = None, *, rules=_LOAD_RULE
     )
 
 
+# Both controller code and the matcher service can enter here to obtain the matcher for the
+# current catalog.
 def get_matcher() -> Matcher:
     # Re-read policy on each request so an edited policy cannot reuse a stale singleton.
     rules = load_rules()
@@ -158,6 +163,9 @@ def get_matcher() -> Matcher:
         )
 
 
+# For a worked input to _get_matcher_cached(), see
+# test_runtime_rejects_excluded_entry_even_if_metadata_matches in
+# ../../../tests/test_leakage_rules.py.
 @lru_cache(maxsize=1)
 def _get_matcher_cached(fingerprint_json, rules_json) -> Matcher:
     """Loaded once per process — the model (~420MB) and matrix cannot be re-read

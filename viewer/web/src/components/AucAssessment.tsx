@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/ClinicianPanel.tsx and
+// discovery/EvidenceVisuals.tsx.
 import {aucAssessment} from '../lib/aucAssessment';
 export default function AucAssessment({auc}:{auc:unknown}) {
  const assessment=aucAssessment(auc);

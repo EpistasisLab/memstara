@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in HypothesisMetricComparison.tsx.
 import {useId,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {boxSummary,type Metric,type MetricValue,type Observation} from '../lib/confusionMetrics';

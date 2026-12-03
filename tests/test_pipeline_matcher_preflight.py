@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/board.py and
+# ../src/memstara/matcher/catalog.py.
+# Cases include "dataset pipeline rejects stale matcher before execution" and "proposal pipeline
+# does not require dataset matcher".
+# Some cases replace board.dsn and catalog.verify_catalog with test doubles; follow those
+# substitutions when interpreting the assertions.
 """A stale predictor-mapping cache must stop the run before agent calls."""
 
 import csv

@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/experiment_registry.py.
+# Cases include "artifacts never index outside output root" and "permission deferred only with
+# verified evidence".
+# Some cases replace registry._sync with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Registry privacy boundaries and explicit identity; no model APIs or DB needed."""
 import json
 from pathlib import Path

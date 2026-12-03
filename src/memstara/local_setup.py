@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in ../../deployment/initialize.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_operational_config.py.
 """Start local services from project .env without shell sourcing or model JSON."""
 
 from __future__ import annotations
@@ -15,6 +17,8 @@ from memstara.operational import PORT_DEFAULTS, check, database_errors, managed,
 from memstara.paths import REPO_ROOT
 
 
+# For a worked input to child_environment(), see test_generic_key_not_forwarded_to_viewer in
+# ../../tests/test_operational_config.py.
 def child_environment(values, service):
     """Only workers/control need provider credentials; web never receives DB keys."""
     generic = {
@@ -61,6 +65,9 @@ def assert_free(ports):
             sock.close()
 
 
+# For a worked input to compose_definition(), see
+# test_compose_uses_configured_ports_and_rejects_remote_database in
+# ../../tests/test_operational_config.py.
 def compose_definition(values):
     """Construct a new local stack from database URLs; refuse remote destinations."""
     import re
@@ -115,6 +122,8 @@ def compose_definition(values):
     return {"name": project, "services": services, "volumes": {"board-data": {}, "runtime-data": {}}}, ports
 
 
+# For a worked input to probe_connections(), see test_connection_probe_redacts_driver_errors in
+# ../../tests/test_operational_config.py.
 async def probe_connections(values):
     """Probe only selected services; never infer model success from credentials."""
     import asyncpg

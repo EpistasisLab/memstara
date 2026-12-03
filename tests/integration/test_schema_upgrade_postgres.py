@@ -1,3 +1,8 @@
+# This test imports local code from ../../src/memstara/blackboard.py.
+# Cases include "additive upgrade preserves legacy evidence and detaches deleted tasks" and
+# "upgrade lock timeout is bounded and retry succeeds".
+# Some cases replace blackboard.SCHEMA with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Synthetic legacy shapes, failed DDL and bounded startup lock waits."""
 
 import asyncio

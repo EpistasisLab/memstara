@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in evidenceCsv.ts and hypothesisSummary.ts.
 /** User-facing projection only. Developer records and stored evidence stay intact. */
 const diagnostic = /similarity|cosine|selection_search|selected_feature_mappings/i;
 export function publicEvidence<T>(value:T):T {

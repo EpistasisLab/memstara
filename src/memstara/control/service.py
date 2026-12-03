@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in __main__.py and
+# ../../../deployment/check_control_routes.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_combinations.py and
+# ../../../tests/test_skill_drafts.py.
 """The HTTP surface that starts a run, and the child process it owns.
 
 ==============================================================================
@@ -112,6 +116,8 @@ _KEEP = 10
 _MAX_LOG = 64_000
 
 
+# The web control routes use this object to manage execution processes. Follow Handler for HTTP
+# requests and board.run for the experiment running in the child.
 class _Runs:
     """The one child this service may have, and the last few that finished.
 
@@ -469,6 +475,8 @@ def skills(root=None) -> list[dict[str, Any]]:
     return out
 
 
+# For a worked input to playbooks(), see test_playbook_ids_and_records_use_one_snapshot in
+# ../../../tests/test_skill_catalog_errors.py.
 def playbooks() -> dict[str, Any]:
     """The behavioural standards on disk, and the stages that can be given one.
 

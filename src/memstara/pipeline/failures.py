@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in llm.py and board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_run_artifacts.py and
+# ../../../tests/test_stage_contracts.py.
 """Persist the first execution failure and prevent subsequent model calls."""
 
 import json
@@ -64,6 +67,8 @@ def rate_limit_lookup_failed(error):
     return False
 
 
+# For a worked input to provider_error_details(), see
+# test_unsafe_correlation_values_are_not_persisted in ../../../tests/test_failure_diagnostics.py.
 def provider_error_details(error):
     """Extract bounded correlation metadata, never response text or request contents."""
     details: dict[str, int | str] = {}
@@ -113,6 +118,8 @@ def exception_chain(error):
         error = getattr(error, "__cause__", None) or getattr(error, "__context__", None)
 
 
+# For a worked input to failure_summary(), see test_nontransport_failures_keep_their_meaning in
+# ../../../tests/test_failure_diagnostics.py.
 def failure_summary(error):
     status = provider_error_details(error).get("http_status")
     if status == 429:
@@ -189,6 +196,8 @@ def ensure_not_failed(run_dir):
         raise PipelineExecutionFailure(failure["message"])
 
 
+# For a worked input to stop_execution(), see test_first_failure_is_not_overwritten in
+# ../../../tests/test_pipeline_compatibility.py.
 def stop_execution(run_dir, stage, loop, error, *, code=None, message=None) -> NoReturn:
     kind, summary = failure_summary(error)
     if stage and stage == advisory_review_stage.get():
@@ -268,6 +277,8 @@ def record_startup_failure(run_dir, problems):
     atomic_json(root / "pipeline_status.json", {"status": "failed", "failure": record, "message": record["message"]})
 
 
+# For a worked input to visible_failure(), see test_first_failure_is_not_overwritten in
+# ../../../tests/test_pipeline_compatibility.py.
 def visible_failure(run_dir, *, include_legacy=True):
     """Surface an older failed run's cause without altering its original artifacts."""
     from memstara.rebuild_report import recovered, report_failure
@@ -343,6 +354,8 @@ def visible_failure(run_dir, *, include_legacy=True):
     return None
 
 
+# For a worked input to ensure_tasks_not_failed(), see
+# test_work_in_progress_is_not_a_terminal_failure in ../../../tests/test_board_read_recovery.py.
 def ensure_tasks_not_failed(run_dir, loop, tasks):
     """A terminal task failure must stop scheduling, never become a dry Loop."""
     failed = [task for task in tasks if task.get("status") == "failed"]

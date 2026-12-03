@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py and question_isolation.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_question_regeneration.py and
+# ../../../tests/test_repair_pause.py.
 """Regenerate questions in the same Loop until a verified question is saved."""
 
 import asyncio
@@ -23,6 +26,8 @@ def generation_attempt():
     return context["attempt"] if context is not None else None
 
 
+# For a worked input to writer_feedback(), see test_restart_uses_durable_attempt_and_feedback in
+# ../../../tests/test_question_regeneration.py.
 def writer_feedback(writer):
     context = _context.get()
     if context is None:
@@ -58,6 +63,8 @@ def record_bank_read(submission_attempt, returned_count, eligible_ids):
            decision='use_saved_question' if eligible_ids else 'no_eligible_saved_question')
 
 
+# For a worked input to remember_writer(), see test_restart_uses_durable_attempt_and_feedback in
+# ../../../tests/test_question_regeneration.py.
 def remember_writer(writer, response, call=None):
     context = _context.get()
     if context is None:
@@ -98,6 +105,8 @@ async def retry_delay(attempt):
     await asyncio.sleep(min(attempt, 5))
 
 
+# For a worked input to until_saved(), see test_mismatched_saved_state_is_rejected in
+# ../../../tests/test_question_regeneration.py.
 async def until_saved(operation, *, root, wave, run_tag, config_hash, wait=None,
                       max_attempts=None, pause_repeated=False):
     """Keep the question checkpoint active; never advance the schedule on an empty bank."""

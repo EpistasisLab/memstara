@@ -1,3 +1,4 @@
+# Local dependencies used here include ../src/memstara/local_setup.py.
 """Repeatable schema setup and read-only grants; never reset existing data."""
 
 import asyncio
@@ -13,6 +14,8 @@ def identifier(value):
     return '"' + value.replace('"', '""') + '"'
 
 
+# Grant the viewer access through a dedicated database role so the results API can read data
+# using its own connection.
 async def grants(owner_key, viewer_key):
     owner = os.environ[owner_key].replace("postgresql+asyncpg://", "postgresql://", 1)
     viewer = urlsplit(os.environ[viewer_key])
@@ -30,6 +33,8 @@ async def grants(owner_key, viewer_key):
         await conn.execute(f"GRANT CONNECT ON DATABASE {identifier(db)} TO {identifier(role)}")
         await conn.execute(f"GRANT USAGE ON SCHEMA public TO {identifier(role)}")
         await conn.execute(f"GRANT SELECT ON ALL TABLES IN SCHEMA public TO {identifier(role)}")
+        # Grants on existing tables do not cover tables created by a later migration. Apply the
+        # same read access to future tables owned by this role.
         await conn.execute(f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO {identifier(role)}")
     finally:
         await conn.close()

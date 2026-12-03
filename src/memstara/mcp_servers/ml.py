@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in ../../../scripts/check_v1_postgres.py and
+# ../../../scripts/check_interpretation_fanout.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_paired_ml.py and
+# ../../../tests/test_ml_engines.py.
 """MCP model evaluation with run-scoped policy and concurrent native ML jobs.
 
 The synchronous function is also used by offline callers. The registered asynchronous
@@ -52,6 +56,8 @@ def _make_model(engine: str, seed: int):
     return model_for(engine, seed)
 
 
+# For a worked input to get_ml_configuration(), see test_real_tool_pair_and_replay in
+# ../../../tests/test_paired_ml.py.
 @mcp.tool()
 async def get_ml_configuration(path: str = "", y_column: str = "", task_id: int | None = None, worker: str = "") -> str:
     """Get the selected model's parameters and permitted choices before proposing ml_plan.
@@ -90,6 +96,10 @@ async def get_ml_configuration(path: str = "", y_column: str = "", task_id: int 
         return json.dumps({"error": str(exc) if isinstance(exc, ValueError) else type(exc).__name__})
 
 
+# This tool is the entry from an agent request into model fitting. Follow the task input and
+# evaluation helpers below for the data and scoring rules.
+# For a worked input to train_and_score(), see test_real_tool_pair_and_replay in
+# ../../../tests/test_paired_ml.py.
 def train_and_score(
     path: str,
     y_column: str,
@@ -196,6 +206,8 @@ def train_and_score(
         return json.dumps({"error": f"{type(e).__name__}: {e}"})
 
 
+# For a worked input to train_and_score_async(), see
+# test_standalone_async_mcp_accepts_explicit_governance in ../../../tests/test_ml_engines.py.
 @mcp.tool(name="train_and_score")
 async def train_and_score_async(
     path: str = "",

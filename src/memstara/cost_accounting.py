@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in azure_costs.py and pipeline/llm.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_cost_accounting.py and
+# ../../tests/test_manual_pricing.py.
 """Record Motoro estimates; legacy catalog helpers are offline utilities only."""
 
 import hashlib
@@ -23,6 +26,8 @@ def catalog_path():
     return path() if path().is_file() else None
 
 
+# For a worked input to estimate(), see test_custom_pricing_requires_explicit_configuration in
+# ../../tests/test_cost_accounting.py.
 def estimate(profile, prompt, output, cached=0, written=0):
     """Normalized LiteLLM prompt count includes cached input. Never guess TTL prices."""
     path = catalog_path()

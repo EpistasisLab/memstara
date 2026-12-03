@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in control/retry.py and seed_schedule.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_combinations.py and
+# ../../tests/test_feature_audit.py.
 """Deterministic Cartesian skill schedules, without starting agents or spending tokens."""
 
 from math import prod
@@ -27,6 +30,8 @@ def execution_label(position, plan=None):
     return f"Pipeline 1 · Replicate {position}"
 
 
+# For a worked input to build_plan(), see test_wrong_roles_rejected in
+# ../../tests/test_combinations.py.
 def build_plan(choices, repetitions=1, *, random_start=False, max_loops=None, start_index=None, execution_order=None):
     """Each complete ordered combination is one Loop, repeated in stable cycles."""
     from memstara.control.catalog import resolve
@@ -93,6 +98,8 @@ def build_plan(choices, repetitions=1, *, random_start=False, max_loops=None, st
     return plan
 
 
+# For a worked input to validate_plan(), see test_versioned_orders_cover_prefix_and_replay in
+# ../../tests/test_combinations.py.
 def validate_plan(plan):
     """Validate a frozen schedule without drawing a new random start."""
     if not isinstance(plan, dict) or plan.get("version") not in (1, 2, 3):
@@ -121,6 +128,10 @@ def validate_plan(plan):
     return rebuilt
 
 
+# Use this lookup to trace a numbered loop back to its assigned combination, replicate and agent
+# skills.
+# For a worked input to loop_flavors(), see test_versioned_orders_cover_prefix_and_replay in
+# ../../tests/test_combinations.py.
 def loop_flavors(plan, loop):
     """Resolve a 1-based Loop without expanding the full Cartesian product in memory."""
     if type(loop) is not int or not 1 <= loop <= plan["total_loops"]:

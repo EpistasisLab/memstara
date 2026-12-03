@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/comparisons.py and
+# ../src/memstara/dataset_upload.py.
+# Cases include "registered typed data reaches frozen split real ml and replay".
+# Some cases replace os.environ with test doubles; follow those substitutions when interpreting
+# the assertions.
 """Meeting 17/19/21/22/23: exercise the registered-input to real ML tool boundary.
 
 Synthetic data only, no LLM or database. Unlike direct score() tests, this freezes

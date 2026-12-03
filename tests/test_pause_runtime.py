@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/paired_ml.py and
+# ../src/memstara/pipeline/pause_runtime.py.
+# Cases include "outer framework deadlines do not cancel a long pause" and "paused fit releases
+# global lock and publishes wait".
 """Real process cancellation and active-time budgets, without provider calls."""
 import asyncio
 import os

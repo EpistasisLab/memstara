@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_worker_progress.py and
+# ../../../tests/test_streaming_scheduler.py.
 """Bounded stage workers with completion-driven handoffs and cancellation cleanup."""
 
 import asyncio
@@ -39,6 +42,8 @@ class StageWorkers:
         order = [(start + offset) % capacity + 1 for offset in range(capacity)]
         return [slot for slot in order if slot not in occupied and (eligible is None or slot in eligible)][:waiting]
 
+    # A slot stays occupied for the lifetime of the worker coroutine. A board row can advance
+    # while the worker is still returning its final response.
     def launch(self, stage, slot, coroutine):
         key = stage, slot
         if key in self.active:

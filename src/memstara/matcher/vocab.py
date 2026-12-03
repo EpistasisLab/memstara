@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in catalog.py and matcher.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_vocab.py.
 # PORT NOTE: Repository Ruff formatting was applied for CI; upstream logic and text are unchanged.
 # Byte-identical claims below describe the port before this whitespace-only normalization.
 # SOURCE: PORTED FROM afc-forge — NOT sandbox-authored code.

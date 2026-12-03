@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_execution_reporting.py.
 """Optional console output must not invalidate a persisted agent result."""
 
 from memstara.pipeline.checkpoint import atomic_json

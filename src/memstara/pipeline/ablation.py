@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in board.py and call_policy.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_board_ablation.py.
 """Explicit no-OKF experimental condition; does not erase pretrained model knowledge."""
 
 def enabled(plan):

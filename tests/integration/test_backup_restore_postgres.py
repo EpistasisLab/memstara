@@ -1,3 +1,6 @@
+# This test imports local code from ../../src/memstara/experiment_registry.py.
+# Cases include "dump restore preserves evidence and constraints" and "motoro dump restore retains
+# runs steps and readonly acl".
 """Offline recovery rehearsal for a disposable schema and synthetic artifacts."""
 
 import asyncio

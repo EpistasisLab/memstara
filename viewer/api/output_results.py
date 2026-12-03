@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in main.py and output_snapshot.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_run_artifacts.py and
+# ../../tests/test_output_loading.py.
 """Read-only, versioned result cache for output screens; never used by exports.
 
 Postgres tuple versions detect updates as well as inserts and deletes. This does

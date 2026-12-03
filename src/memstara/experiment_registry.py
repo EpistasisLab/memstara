@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in pipeline/board.py and rebuild_report.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_experiment_registry.py and
+# ../../tests/test_proposal_registry.py.
 """Application-owned experiment registry. Files remain a recoverable ingestion journal.
 
 Run with --run-dir to reconcile an execution without making model calls.
@@ -115,6 +118,10 @@ async def initialize(conn):
             await conn.execute("GRANT SELECT ON " + ", ".join(REGISTRY_TABLES) + " TO memstara_viewer")
 
 
+# When tracing stored results from register_experiment(), check memstara_experiments,
+# memstara_experiment_combinations.
+# For a worked input to register_experiment(), see test_cannot_redefine_registered_experiment in
+# ../../tests/test_experiment_registry.py.
 async def register_experiment(conn, experiment_id, definition, combinations):
     """A declared design is immutable; retries cannot silently redefine a batch."""
     await conn.execute(
@@ -141,6 +148,8 @@ async def register_experiment(conn, experiment_id, definition, combinations):
             raise ValueError("Combination definition changed")
 
 
+# For a worked input to artifacts(), see test_artifacts_never_index_outside_output_root in
+# ../../tests/test_experiment_registry.py.
 def artifacts(root, board, output_root, *, candidates=None, fingerprints=None, metrics=None):
     """Index run files and explicit analysis references, never arbitrary external paths."""
     output_root = output_root.resolve()
@@ -207,6 +216,9 @@ def record_metrics(root, value):
         logging.getLogger(__name__).warning("Registry timing evidence could not be saved")
 
 
+# For a worked input to appended_costs(), see
+# test_cost_cursor_keeps_partial_receipt_and_backfills_replaced_file in
+# ../../tests/test_incremental_execution_journal.py.
 def appended_costs(path, cursor=None):
     """Read complete appended records; replacement/truncation triggers a backfill."""
     if not path.exists():
@@ -258,6 +270,8 @@ async def sync_incremental(root, call):
                 raise
 
 
+# For a worked input to proposal_evidence(), see test_mixed_or_mismatched_evidence_rejected in
+# ../../tests/test_proposal_registry.py.
 def proposal_evidence(root, config, call):
     """Proposal adapter IDs identify local stage records, not Motoro agent runs."""
     from memstara.proposal_contract import STAGES
@@ -362,6 +376,8 @@ async def sync_after_agent(root: Path, *, call=None):
         print(f"Experiment registry pending: {type(exc).__name__}; agent results retained.")
 
 
+# When tracing stored results from _sync(), check memstara_executions,
+# memstara_execution_artifacts, memstara_execution_agents, memstara_execution_costs.
 async def _sync(root: Path, *, evidence=True, delta=None, cache=None):
     root = root.resolve()
     from memstara.artifact_changes import pending, acknowledge
@@ -439,6 +455,9 @@ async def _sync(root: Path, *, evidence=True, delta=None, cache=None):
     conn = await asyncpg.connect(dsn(), timeout=10, command_timeout=30)
     try:
         await initialize(conn)
+        # Changes to memstara_executions and memstara_execution_artifacts and
+        # memstara_execution_agents and memstara_execution_costs within this block commit
+        # together. An exception leaving the block rolls them back.
         async with conn.transaction():
             # Same-run mirrors must acquire locks in one order, including first INSERT.
             await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", "memstara.registry.run:" + tag)

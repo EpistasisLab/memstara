@@ -1,3 +1,5 @@
+# This test imports local code from ../../src/memstara/env.py and ../../src/memstara/paths.py.
+# Cases include "real haiku pipeline" and "private hiv pipeline".
 """Real Haiku provider, board, tools and persistence across supported input modes."""
 
 import asyncio

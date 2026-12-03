@@ -1,3 +1,5 @@
+// Local dependencies used here include ../store/viewer.ts and ../store/control.ts.
+// For the state shown in this view, trace the selectors passed to useControl and usePipelines.
 import { pipelineLoopLabel } from "../lib/pipelineProgress";
 import { usePipelines } from "../store/pipelines";
 import ControlAgentSettings from "../components/ControlAgentSettings";

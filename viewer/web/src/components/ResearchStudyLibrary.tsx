@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ResearchInputSelect.tsx.
 import {Check, Database, FileText, AlertCircle} from 'lucide-react';
 import type {ResearchConfig} from './ResearchInputs';
 

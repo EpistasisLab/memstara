@@ -1,3 +1,7 @@
+# This test imports local code from ../../src/memstara/blackboard.py and
+# ../../src/memstara/mcp_servers/blackboard.py.
+# Cases include "clear preserves evidence and releases duplicate memory" and "legacy execution
+# lock blocks clear".
 """Actual transactions and locks, exclusively in disposable test schemas."""
 
 import json

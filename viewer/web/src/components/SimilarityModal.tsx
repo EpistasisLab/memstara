@@ -1,3 +1,4 @@
+// Local dependencies used here include ../types.ts and SimilarityReview.tsx.
 import {useEffect, useId, useRef} from 'react';
 import {createPortal} from 'react-dom';
 import type {Result} from '../types';

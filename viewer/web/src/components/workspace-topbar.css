@@ -1,3 +1,5 @@
+/* Loaded by WindowWorkspace.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .memstara-brand also occurs in WindowWorkspace.tsx. */
 /* One identity and navigation row; secondary content opens above the workspace. */
 .unified-topbar.memstara-header { display:block; padding:0; position:relative; z-index:50; margin:0 0 10px; }
 .unified-topbar .memstara-identity-row { display:grid; grid-template-areas:"brand status cost actions"; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:16px; min-height:64px; padding:10px 16px; }

@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/experimentHeading.ts.
+// Check the following behavior in the named test: "advancing replicate hides previous hypothesis
+// until current hypothesis is recorded".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {experimentHypothesis as heading} from '../src/lib/experimentHeading.ts';

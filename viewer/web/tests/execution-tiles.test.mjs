@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/executionTiles.ts.
+// Check the following behavior in the named test: "multiple analyses and interpreter branches stay
+// in one tile, failures never reuse a neighbouring result".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {executionTiles, tileComplete, tileStatus, testAuroc} from '../src/lib/executionTiles.ts';

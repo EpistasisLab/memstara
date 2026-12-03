@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../components/PipelineBrowser.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/experiment-heading.test.mjs.
 /** Match the execution iteration, never a previous replicate or another run. */
 export function experimentHypothesis(
   runTag: string, iteration: number | undefined, active: boolean, trials: number | undefined,

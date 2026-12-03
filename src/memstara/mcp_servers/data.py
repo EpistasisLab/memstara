@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# To trace how this module is used, follow its import in blackboard.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_slice_columns.py and
+# ../../../tests/test_v1_configuration.py.
 """Data-tool MCP server — inspect the columns, slice a subset.
 
 Core launches this file as a stdio subprocess. Same FastMCP shape as
@@ -128,6 +131,10 @@ def describe_dataset() -> str:
     )
 
 
+# This is the extraction boundary: it receives the selected predictor names and target and
+# produces the subset consumed downstream.
+# For a worked input to slice_columns(), see test_receipt_is_blind_and_handoff_is_idempotent in
+# ../../../tests/integration/test_blind_exploration_postgres.py.
 def slice_columns(columns: list[str], y_column: str, tag: str) -> str:
     """Extract the named columns plus the outcome into a sub-dataset CSV.
 

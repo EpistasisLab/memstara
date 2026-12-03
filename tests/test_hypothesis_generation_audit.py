@@ -1,3 +1,8 @@
+# This test imports local code from ../viewer/api/main.py and ../viewer/api/run_artifacts.py.
+# Cases include "no knowledge uses its recorded inputs without claiming internal reasoning" and
+# "review calls link their own frozen prompt".
+# Some cases replace Path.glob and main.result with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Generation provenance must never cross execution boundaries or invent evidence."""
 import asyncio
 import hashlib

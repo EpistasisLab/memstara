@@ -1,3 +1,5 @@
+// This test imports local code from ../src/store/control.ts and ../src/store/pipelines.ts.
+// This fixture is loaded by responsive-scroll.fixture.html.
 import {Provider} from '@radix-ui/react-tooltip';
 import {createRoot} from 'react-dom/client';
 import CombinationWizard from '../src/components/CombinationWizard';

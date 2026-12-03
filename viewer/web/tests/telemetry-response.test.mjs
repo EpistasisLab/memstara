@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/telemetryResponse.ts.
+// Check the following behavior in the named test: "usage responses require usable collections and
+// metrics before rendering".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {validateTelemetryResponse} from '../src/lib/telemetryResponse.ts';

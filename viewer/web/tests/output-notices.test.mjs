@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/outputNotices.ts.
+// Check the following behavior in the named test: "only completed view-specific records produce
+// notifications".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {outputNoticeKeys} from '../src/lib/outputNotices.ts';

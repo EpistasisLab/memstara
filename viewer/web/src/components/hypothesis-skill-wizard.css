@@ -1,3 +1,5 @@
+/* Loaded by HypothesisSkillWizard.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .hypothesis-skill-wizard also occurs in HypothesisSkillWizard.tsx. */
 .hypothesis-skill-wizard { margin-top: 1rem; border-top: 1px solid var(--paper-line, #cbd5e1); padding-top: 1rem; min-width: 0; }
 .skill-assistant-trigger { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; }
 .skill-assistant-body { display: grid; gap: 1rem; padding-top: 1rem; overflow-wrap: anywhere; }

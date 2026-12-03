@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in paired_ml.py and mcp_servers/ml.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_paired_ml.py and
+# ../../tests/test_ml_overrides.py.
 """Agent-proposed configuration for the user-selected model."""
 
 from __future__ import annotations
@@ -216,6 +219,8 @@ def enabled(snapshot):
     return (snapshot or {}).get("ml_configuration_policy", {}).get("version") in {VERSION, "agent_paired_ml_v1"}
 
 
+# For a worked input to context(), see test_schema_is_frozen_and_informs_the_ml_agent in
+# ../../tests/test_typed_imputation.py.
 def context(snapshot, evaluation, *, editable_only=False):
     if uses_default(snapshot):
         if snapshot.get("controlled_comparison") or snapshot.get("ml_overrides"):
@@ -342,6 +347,8 @@ def context(snapshot, evaluation, *, editable_only=False):
     return specification
 
 
+# Trace the effective training configuration here when a submitted model plan differs from the
+# skill defaults.
 def resolve(proposal, snapshot, evaluation):
     """Fixed experiments execute a server-owned plan, never an LLM transcription."""
     controls = (snapshot or {}).get("controlled_comparison")
@@ -373,6 +380,8 @@ def resolve(proposal, snapshot, evaluation):
     }
 
 
+# For a worked input to validate(), see test_consented_study_freezes_and_informs_ml_agent in
+# ../../tests/test_dataset_upload_imputation.py.
 def validate(proposal, snapshot, evaluation, *, agent_input=False):
     if uses_default(snapshot):
         expected = context(snapshot, evaluation)["proposal_template"]

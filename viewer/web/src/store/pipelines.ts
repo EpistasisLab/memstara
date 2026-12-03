@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../App.tsx and control.ts.
+// For concrete inputs and expected outcomes, see ../../tests/meeting-ui.fixture.tsx and
+// ../../tests/history-clear.fixture.tsx.
 import {controlResponse} from '../lib/controlResponse';
 import { create } from "zustand";
 import { useControl, type RunRequest, type RunningRun } from "./control";
@@ -25,6 +28,8 @@ function remembered(): string | null {
   try { return localStorage.getItem(selectionKey); } catch { return null; }
 }
 let inFlight = false;
+// A poll can overlap a local edit or save. The revision and save queue below keep older
+// responses from overtaking newer workspace state.
 let workspaceRevision = 0;
 let saveQueue: Promise<unknown> = Promise.resolve();
 let bulkStart: Promise<void> | null = null;
@@ -80,6 +85,8 @@ export const usePipelines = create<{
       const response=await fetch('/control/pipelines',{signal:AbortSignal.timeout(10000)});
       if(!response.ok) throw new Error('Pipeline workspace is unavailable; last settings are retained.');
       const data=await controlResponse(response);
+      // A local edit happened after this poll started. Applying its old snapshot would overwrite
+      // what the operator just changed.
       if(revision !== workspaceRevision) return;
       if(!get().busy) {
         const firstLoad = !get().loaded;

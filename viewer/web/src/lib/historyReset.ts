@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../store/historyReset.ts and
+// ../components/HistoryClearButton.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/history-reset.test.mjs.
 /** Execution selections and receipts only; settings/drafts/theme are preserved. */
 export const historyRevisionKey = 'memstara-history-revision-v1';
 export const historyNoticeKey = 'memstara-history-clear-notice-v1';

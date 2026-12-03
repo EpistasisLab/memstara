@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/operational.py and
+# ../src/memstara/stage_models.py.
+# Cases include "env defaults keep role overrides and hide credentials" and "missing credentials
+# are not offered as ready defaults".
+# Some cases replace model_connections.probe and model_defaults.public_defaults with test doubles;
+# follow those substitutions when interpreting the assertions.
 """Environment defaults reach the GUI and frozen connections without exposing keys."""
 import json
 

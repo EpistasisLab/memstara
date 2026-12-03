@@ -1,3 +1,5 @@
+/* Loaded by CompactActivityRow.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .compact-activity-detail also occurs in CompactActivityRow.tsx. */
 .activity-browser-heading { display:flex; flex-direction:column; gap:4px; padding:4px 0 12px; border-bottom:1px solid rgb(var(--line)); }
 .clinical-log-detail-view .activity-browser-heading h4 { margin:0; font-size:13px; overflow-wrap:anywhere; }
 .activity-browser-heading span,.compact-activity-caption { font-size:11px; color:rgb(var(--ink-soft)); }

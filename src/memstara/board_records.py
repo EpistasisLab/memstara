@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in pipeline/final_board.py and
+# mcp_servers/blackboard.py.
 """Full task projection shared by the blackboard tool and the run archive."""
 
 import json

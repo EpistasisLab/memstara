@@ -1,3 +1,5 @@
+// Requests matching **/* are intercepted here; inspect the route handlers for the responses seen
+// by the page.
 // Read-only smoke test of the served app; no fixture API and no pipeline mutation.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';

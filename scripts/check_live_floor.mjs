@@ -1,3 +1,4 @@
+// Inspect the assertions below when diagnosing live floor in the browser.
 // Inspect the served floor plan without starting an analysis.
 import assert from 'node:assert/strict';
 const {default:puppeteer}=await import(process.env.PUPPETEER_MODULE||'puppeteer');

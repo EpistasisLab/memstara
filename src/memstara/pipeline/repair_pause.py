@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in snapshot.py and executable_question.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_repair_pause.py.
 """Frozen operational review intervals; never skip an unfinished research item."""
 import json
 from pathlib import Path
@@ -8,6 +10,9 @@ VERSION = 'same_item_review_interval_v1'
 DEFAULT = {'version': VERSION, 'mapping_candidates': 5, 'empty_question_rounds': 3}
 
 
+# For a worked input to review_if_due(), see
+# test_unacknowledged_pause_cannot_continue_and_old_configs_keep_policy in
+# ../../../tests/test_repair_pause.py.
 async def review_if_due(root, identity, state, path, *, kind, count, wait=None):
     root = Path(root)
     config = root / 'config.json'

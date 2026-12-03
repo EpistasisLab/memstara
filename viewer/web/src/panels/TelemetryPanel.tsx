@@ -1,3 +1,7 @@
+// To trace how this module is used, follow its import in ExecutionOutputsPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/responsive-reading.fixture.tsx and
+// ../../tests/telemetry-workspace.fixture.tsx.
+// For the state shown in this view, trace the selectors passed to usePipelines and useViewer.
 import {useLoopLabel} from '../lib/useLoopLabel';
 import { useEffect, useState } from 'react';
 import { Activity, AlertCircle, ChevronLeft, ChevronRight, Layers3, LayoutDashboard, RefreshCw } from 'lucide-react';

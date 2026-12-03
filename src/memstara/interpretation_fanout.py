@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in pipeline/board.py and specialist_xai.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_interpretation_fanout.py and
+# ../../tests/test_board_read_recovery.py.
 """One routed interpretation task per skill; one aggregate result per ML outcome.
 
 Uses existing JSONB metadata, avoiding runtime schema changes. Callers must hold
@@ -19,6 +22,9 @@ def pending_slots(tasks):
     return {int(metadata(t.get("evaluation"))["interpretation_branch"]["slot"]) for t in ready}
 
 
+# For a worked input to expand(), see
+# test_combination_uses_current_loop_skill_without_extra_branches in
+# ../../tests/test_interpretation_fanout.py.
 async def expand(conn, task_id, config, trial=None):
     if config.get("interpretation_mode") != "all_per_hypothesis":
         return
@@ -64,6 +70,11 @@ async def expand(conn, task_id, config, trial=None):
             )
 
 
+# Interpreter branches share a source task. Bring their saved outputs back together before the
+# combined result is reported.
+# For a worked input to aggregate(), see
+# test_aggregate_preserves_all_perspectives_and_marks_missing_results in
+# ../../tests/test_interpretation_fanout.py.
 async def aggregate(conn, source_id):
     rows = await conn.fetch(
         """

@@ -1,3 +1,7 @@
+// To trace how this module is used, follow its import in ../App.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/legacy-creation.fixture.tsx and
+// ../../tests/fresh-experiment.fixture.tsx.
+// For the state shown in this view, trace the selectors passed to useControl and usePipelines.
 import ExplanationLengthSettings, {explanationLengthError} from '../components/ExplanationLengthSettings';
 import { displayText, skillLabel } from '../lib/displayText';
 import MLAdvancedSettings from '../components/MLAdvancedSettings';
@@ -29,7 +33,7 @@ const guidance = {
   report: 'Choose how findings are compared and useful hypotheses are recommended.',
 };
 const field = 'w-full rounded-lg border border-paper-line bg-white px-3 py-2 text-sm text-ink';
-const addictionSkills = new Set(['addiction-psychiatric-substance-use-v2-AI', 'addiction-sdoh-v2-AI']);
+const addictionSkills = new Set(['addiction-psychiatric-substance-use-v2-AI', 'sdoh-v2-AI']);
 
 export default function PipelineCreationDialog() {
   const open = usePipelines(s => s.creationOpen);
@@ -37,6 +41,8 @@ export default function PipelineCreationDialog() {
 }
 
 // Retained for isolated compatibility fixtures; not part of the creation menu.
+// The wizard collects stage choices before persisting a pipeline definition. The launch request
+// is handled by the pipeline store.
 export function CreationWizard() {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);

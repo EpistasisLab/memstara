@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py and proposal.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_feature_audit.py and
+# ../../../tests/test_okf_bundle_surface.py.
 """Post-run, deterministic measurement/provenance audit; never modifies results.
 
 This is a conservative automatic review, not the manual clinical adjudication used
@@ -68,6 +71,10 @@ def detail_context(root, config, tag):
     return outcomes, meanings, excerpts
 
 
+# Use the detailed export to examine individual associations before aggregating counts across
+# concepts or runs.
+# For a worked input to detailed_csv_rows(), see test_assesses_actual_skill_concept_and_feature in
+# ../../../tests/test_feature_audit.py.
 def detailed_csv_rows(details):
     pairs = sorted({(d["Requested concept"], d["Actual feature"]) for d in details})
     pair_ids = {pair: index for index, pair in enumerate(pairs, start=1)}
@@ -102,6 +109,9 @@ def normalize(value):
     return " ".join(re.findall(r"[\w]+", str(value).casefold()))
 
 
+# For a worked input to measurement(), see
+# test_declared_direct_does_not_turn_unknown_semantics_into_pass in
+# ../../../tests/test_feature_audit.py.
 def measurement(concept, column):
     """Only explicit label facts justify a decision; no embedding-score verdict."""
     c, col = normalize(concept), str(column)
@@ -185,6 +195,8 @@ def concept_source_category(status, origin):
     return category
 
 
+# For a worked input to proposal_path_candidates(), see
+# test_proposal_candidates_are_not_declared_paths in ../../../tests/test_feature_audit.py.
 def proposal_path_candidates(origin, text):
     """Recover quote locations in archived relationship tables, never infer declared use."""
     if not text:
@@ -323,6 +335,10 @@ def match_evidence(evaluation, config, mapping, meaning):
     return ["No saved matcher comparison", None, None, None, None]
 
 
+# The export joins concept origins and column matches with final selection. A matched column can
+# appear under more than one concept.
+# For a worked input to audit_rows(), see test_packet_traversal_rejected in
+# ../../../tests/test_feature_audit.py.
 def audit_rows(results, sources):
     rows, details = [], []
     contexts = {}
@@ -481,6 +497,8 @@ def audit_rows(results, sources):
     return rows, details
 
 
+# For a worked input to write_csv(), see test_spreadsheet_formula_text_is_escaped in
+# ../../../tests/test_feature_audit.py.
 def write_csv(path, rows, headers=HEADERS):
     buffer = io.StringIO(newline="")
     writer = csv.DictWriter(buffer, fieldnames=headers)
@@ -612,6 +630,8 @@ def experiment_sources(root, experiment_id):
     return sources
 
 
+# For a worked input to generate_experiment(), see test_cross_experiment_lineage_is_rejected in
+# ../../../tests/test_feature_audit.py.
 async def generate_experiment(root):
     """Maintain one representative CSV per experiment without rewriting run records."""
     root = Path(root).resolve()

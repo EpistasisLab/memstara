@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in model_catalog.py and model_defaults.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_model_connections.py and
+# ../../tests/test_current_model.py.
 """Immutable, encrypted model connections selected by an experiment.
 
 Only opaque IDs enter designs/argv. Credentials are resolved into a dedicated

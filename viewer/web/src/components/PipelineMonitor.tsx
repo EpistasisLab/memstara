@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../App.tsx.
 import { Bell, Volume2, VolumeX, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';

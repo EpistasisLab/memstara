@@ -1,4 +1,6 @@
 #!/bin/sh
+# The failure output determines whether the build can be retried. An application build error must
+# remain visible to the operator.
 # Retry only recognizable Docker builder transport failures, never compilation errors.
 set -eu
 if [ "$#" -ne 1 ] && [ "$#" -ne 2 ]; then

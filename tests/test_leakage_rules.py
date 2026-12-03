@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/matcher/rules.py and
+# ../src/memstara/matcher/catalog.py.
+# Cases include "blocked exact feature cannot return through matching" and "local retention policy
+# is loaded without env override".
+# Some cases replace service.current_fingerprint and service._get_matcher_cached with test
+# doubles; follow those substitutions when interpreting the assertions.
 # SOURCE: SANDBOX-ORIGINAL — exact study-policy enforcement and cache identity.
 import json
 import numpy as np

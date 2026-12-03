@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Consult the individual assertions invoked below to trace a provenance failure to retrieval,
+# citation or storage.
 # Run the clinical-source provenance matrix with a disposable, local-only PostgreSQL server.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."

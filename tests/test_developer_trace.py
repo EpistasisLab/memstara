@@ -1,3 +1,6 @@
+# This test imports local code from ../viewer/api/developer.py.
+# Cases include "cross execution invocation is rejected before database access" and "step payload
+# excludes credentials and private reasoning".
 """Developer inspection must preserve run boundaries and distinguish missing evidence."""
 
 import asyncio

@@ -1,3 +1,5 @@
+# Start with sample.py when exercising the pipeline with a synthetic cohort and matching knowledge
+# source.
 """Making the data a run reads.
 
     sample.py  a synthetic cohort and a matching OKF bundle — no real data needed

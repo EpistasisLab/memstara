@@ -1,3 +1,4 @@
+// Local dependencies used here include ../viewer/web/src/lib/scientificProvenance.ts.
 import assert from 'node:assert/strict';
 import { scientificProvenance } from '../viewer/web/src/lib/scientificProvenance.ts';
 assert.match(scientificProvenance(undefined, false).label, /pending/);

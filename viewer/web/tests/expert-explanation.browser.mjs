@@ -1,3 +1,7 @@
+// The browser opens results-notices.fixture.html; its entry script supplies the page used by these
+// checks.
+// The browser identifies report-page by test ID; those identifiers link the checks to the rendered
+// components.
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';

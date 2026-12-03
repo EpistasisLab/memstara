@@ -1,3 +1,5 @@
+/* Loaded by CombinationWizard.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .comb-ai-section also occurs in CombinationWizard.tsx. */
 .combination-dialog { width:min(1080px,calc(100vw - 32px)); }
 .comb-builder { color:rgb(var(--ink)); font-size:14px; line-height:1.55; }
 .comb-builder h3 { font-size:20px; font-weight:650; letter-spacing:-.025em; margin:0; }

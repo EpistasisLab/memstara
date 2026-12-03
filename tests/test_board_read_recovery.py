@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/board.py and
+# ../src/memstara/pipeline/failures.py.
+# Cases include "transient read retries without replaying work and records recovery" and "stop
+# history survives resume and retains nested initial failure".
+# Some cases replace bb._pipeline_run and board.board_state with test doubles; follow those
+# substitutions when interpreting the assertions.
 import asyncio
 import json
 from unittest.mock import AsyncMock, MagicMock

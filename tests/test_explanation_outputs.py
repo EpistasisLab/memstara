@@ -1,3 +1,8 @@
+# This test imports local code from ../viewer/api/explanation_outputs.py.
+# Cases include "ordinary output is exact and scoped" and "verified summary cache invalidates
+# changed and removed evidence".
+# Some cases replace module._read_saved_outputs with test doubles; follow those substitutions when
+# interpreting the assertions.
 import hashlib
 import json
 import sys

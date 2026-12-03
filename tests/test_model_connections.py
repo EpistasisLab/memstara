@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/config.py and ../src/memstara/operational.py.
+# Cases include "encrypted persistence and restart" and "gui connection makes empty server model
+# configuration executable".
+# Some cases replace connections.probe and config.settings with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Experiment model choices persist without leaking keys or changing other runs."""
 import asyncio
 import json

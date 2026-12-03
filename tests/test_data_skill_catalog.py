@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/control/catalog.py and
+# ../src/memstara/pipeline/prompts.py.
+# Cases include "catalog contains two data skills and manual split contract" and "retired
+# extraction skill is unavailable".
 """Extraction is common behavior; only allocation strategies are menu choices."""
 import pytest
 

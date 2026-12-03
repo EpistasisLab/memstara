@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in HypothesisGenerationAudit.tsx and
+// ../developer/GenerationReviewPage.tsx.
 type Reference = {run_id?: string; stage?: string; sequence?: number; tool?: string};
 export type SubmissionReviewRecord = {
   version: string; status?: string; execution_effect: string; preview_record?: string | null;

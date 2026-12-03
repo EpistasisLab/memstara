@@ -1,3 +1,7 @@
+# Cases include "failed run stops before second launch" and "ambiguous launch timeout is not
+# retried".
+# Some cases replace run_all64.request with test doubles; follow those substitutions when
+# interpreting the assertions.
 """A failed/ambiguous launch must stop a costly batch rather than duplicate work."""
 import importlib.util
 import json

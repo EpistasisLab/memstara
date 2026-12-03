@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in main.py and telemetry_totals.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_motoro_records.py and
+# ../../tests/test_workspace_cost.py.
 """Workspace cost estimates from distinct, explicitly scoped Motoro run IDs."""
 import asyncio
 import uuid

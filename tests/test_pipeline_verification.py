@@ -1,3 +1,6 @@
+# Cases include "complete live suite" and "docker skip or failure is not a full pass".
+# Some cases replace verify_pipeline.__file__ with test doubles; follow those substitutions when
+# interpreting the assertions.
 """A partial or skipped live suite must never count as successful verification."""
 
 from xml.etree import ElementTree as ET

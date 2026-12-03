@@ -1,3 +1,5 @@
+# This check exercises the running services. Read the selected run configuration before
+# interpreting its results as evidence for a deployment.
 """Run paid acceptance inside the application network, without restarting it."""
 import asyncio
 import os

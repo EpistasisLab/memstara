@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in llm.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_live_request_pause.py.
 """Pause only an in-flight model request, never a tool call or local fit.
 
 The live agent continuation owns its messages and completed tool results. Process
@@ -16,6 +18,8 @@ class RequestPaused(Exception):
     """The local provider coroutine stopped before returning a response."""
 
 
+# For a worked input to invoke(), see test_external_cancellation_never_triggers_new_provider_call
+# in ../../../tests/test_live_request_pause.py.
 async def invoke(operation, context):
     from memstara.evaluation import active_plan
 

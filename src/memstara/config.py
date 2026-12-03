@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in env.py and trace/run.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_model_connections.py and
+# ../../tests/live/test_request_pause.py.
 """The settings class every sandbox script shares."""
 
 from __future__ import annotations

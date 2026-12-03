@@ -1,3 +1,7 @@
+# This test imports local code from ../../src/memstara/path_reporting.py and
+# ../../src/memstara/mcp_servers/blackboard.py.
+# Cases include "interpretation claim and submission preserve question identity" and "wrong
+# question provenance is still rejected".
 """Real SQL must preserve provenance identity from claim through saved results."""
 
 import json

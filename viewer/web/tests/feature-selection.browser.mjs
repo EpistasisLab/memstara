@@ -1,3 +1,5 @@
+// The browser opens execution-tiles.fixture.html; its entry script supplies the page used by these
+// checks.
 // Render saved selection provenance and measured columns; every API response is synthetic.
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';

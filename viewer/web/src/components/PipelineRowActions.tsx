@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in PipelineBrowser.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/report-recovery.fixture.tsx.
+// For the state shown in this view, trace the selectors passed to usePipelines.
 import { useState } from 'react';
 import { Play, Pause } from 'lucide-react';
 import { usePipelines, type PipelineDefinition } from '../store/pipelines';

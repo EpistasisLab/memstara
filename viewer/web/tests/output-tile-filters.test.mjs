@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/outputTileFilters.ts.
+// Check the following behavior in the named test: "filter identity uses saved source choices and
+// result evidence, including retained executions".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {outputTileFilterIndex, filterOutputTiles, resultTestAveragePrecision, resultTestThresholdMetric, UNRECORDED_SKILL} from '../src/lib/outputTileFilters.ts';

@@ -1,3 +1,5 @@
+// Browser checks that navigate the application itself use this server rather than a
+// single-component fixture.
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve, extname, sep} from 'node:path';

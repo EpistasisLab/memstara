@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ResearchInputs.tsx.
 import {useContext, useEffect, useState} from 'react';
 import {ExperimentModelContext} from './ExperimentModelSettings';
 import {stageModelRows, type ModelConfiguration} from '../lib/stageModels';

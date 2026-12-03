@@ -1,3 +1,8 @@
+# This test imports local code from ../../src/memstara/path_reporting.py and
+# ../../src/memstara/mcp_servers/okf.py.
+# Cases include "okf provenance matrix" and "discovery without outcome evidence".
+# Some cases replace okf._bundle_root with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Trace known OKF sources through the hypothesis writer, matcher handoff and Explanation."""
 import csv
 import json

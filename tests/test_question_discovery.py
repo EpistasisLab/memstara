@@ -1,3 +1,6 @@
+# This test imports local code from ../viewer/api/main.py and ../viewer/api/discovery.py.
+# Cases include "page boundary does not drop the next question" and "background failure remains an
+# error not an empty success".
 """Read-only discovery preserves identity, pagination and outage semantics."""
 import asyncio
 import unittest

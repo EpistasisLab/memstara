@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/research_inputs.py and
+# ../src/memstara/pipeline/checkpoint.py.
+# Cases include "failed serialization leaves previous registration readable" and "valid record and
+# missing record remain distinct".
+# Some cases replace json.dump and inputs.inspect with test doubles; follow those substitutions
+# when interpreting the assertions.
 """A failed or concurrent registration must not expose a partial profile."""
 
 import json

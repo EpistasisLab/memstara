@@ -1,3 +1,5 @@
+/* Loaded by HypothesisResultsTable.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .hypothesis-column-sort also occurs in HypothesisResultsTable.tsx. */
 .hypothesis-comparison{margin:16px 0;border:1px solid rgb(var(--line));border-radius:14px;background:rgb(var(--panel));min-width:0;overflow:hidden;color:rgb(var(--ink))}
 .hypothesis-comparison-toggle{display:flex;align-items:center;gap:12px;width:100%;padding:16px 20px;text-align:left;background:transparent;cursor:pointer}
 .hypothesis-comparison-toggle>span:first-of-type{display:grid;gap:3px;flex:1}

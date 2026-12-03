@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/ReportPanel.tsx and
+// ../panels/ClinicianPanel.tsx.
 import {useLoopLabel} from '../lib/useLoopLabel';
 import KnowledgeProvenance from "./KnowledgeProvenance";
 import ContentOrigin from "./ContentOrigin";

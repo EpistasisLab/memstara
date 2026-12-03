@@ -1,3 +1,5 @@
+// Consumers use this fixture to represent a research selection without reading the deployment's
+// saved inputs.
 // A checked input is required before choosing skills; server defaults are not a dataset.
 export const preparedInputs={inputs:[{id:'ci-data',input_checks_passed:true,configuration:{
  name:'CI dataset',dataset_path:'/fixture/data.csv',knowledge_mode:'llm_only',data_mode:'dataset',

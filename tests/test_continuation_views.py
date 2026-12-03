@@ -1,3 +1,8 @@
+# This test imports local code from ../viewer/api/main.py and ../viewer/api/costs.py.
+# Cases include "explicit chain only fresh runs stay separate" and "live summary uses same
+# continuation scope as tiles".
+# Some cases replace archive.ROOT and continuations.tags with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Retried work belongs to one displayed experiment, with original provenance."""
 import asyncio
 import json

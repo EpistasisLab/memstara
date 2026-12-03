@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# To trace how this module is used, follow its import in preflight.py and blackboard.py.
+# For concrete inputs and expected outcomes, see ../../tests/conftest.py and
+# ../../tests/test_skill_drafts.py.
 """The single place where the environment is set up.
 
 Why this file exists

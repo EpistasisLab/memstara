@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in snapshot.py and call_policy.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_selection_search.py and
+# ../../../tests/test_v1_configuration.py.
 """Per-condition isolation for the HIV model-knowledge control."""
 
 VERSION = "isolated_no_knowledge_v1"
@@ -22,6 +25,9 @@ def selected(plan, wave):
     return books == [SKILL]
 
 
+# For a worked input to scope(), see
+# test_historical_unisolated_controls_cannot_resume_under_new_label in
+# ../../../tests/test_no_knowledge_isolation.py.
 def scope(plan, wave):
     if not selected(plan, wave):
         return plan
@@ -46,6 +52,9 @@ def scope(plan, wave):
     }
 
 
+# For a worked input to tools_for_condition(), see
+# test_new_no_knowledge_tools_allow_only_local_review_plus_original_tools in
+# ../../../tests/test_submission_evidence_review.py.
 def tools_for_condition(tools, plan=None):
     # No arbitrary reference reader, prior-question catalog, memory, documents,
     # external knowledge retrieval, web, or raw data access. The controller claims the exact

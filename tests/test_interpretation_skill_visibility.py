@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/control/catalog.py and
+# ../src/memstara/pipeline/prompts.py.
+# Cases include "only supplied interpretation choices visible" and "hidden skills still resolve
+# and load without changing file".
+# Some cases replace catalog.specialist_dir with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Hiding built-in alternatives must not change historical prompt loading."""
 import pytest
 from memstara.control import catalog

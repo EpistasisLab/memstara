@@ -1,3 +1,4 @@
+# This test imports local code from ../../src/memstara/blackboard.py.
 """Shared schema fixture uses genuine connections; paired recovery creates disposable databases."""
 
 import os

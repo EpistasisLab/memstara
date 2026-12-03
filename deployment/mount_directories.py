@@ -1,3 +1,5 @@
+# The caller needs host paths for bind mounts. Service environment values are outside the output
+# format.
 """List directory bind sources from resolved Compose JSON (no environment values)."""
 import json
 import sys

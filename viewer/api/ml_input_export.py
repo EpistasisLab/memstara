@@ -1,3 +1,4 @@
+# To trace how this module is used, follow its import in export_files.py.
 """Describe saved ML inputs; never infer model columns from proposed hypotheses."""
 HEADERS = ['result_uid', 'Run Tag', 'Result ID', 'Analysis Task ID', 'Pipeline Number',
            'Pipeline Replicate', 'Model Fit within Result', 'Model', 'Input Stage',

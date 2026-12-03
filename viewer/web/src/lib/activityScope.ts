@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/FeedPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/activity-scope.test.mjs.
 /** Match runtime stage aliases without mixing unrelated stages. */
 export function normalizeActivityStage(value?: string | null): string {
   const name=(value??'').toLowerCase().trim().split('#')[0];

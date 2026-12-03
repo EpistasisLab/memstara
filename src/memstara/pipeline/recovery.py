@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py and executable_question.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_iteration_recovery.py and
+# ../../../tests/test_pipeline_compatibility.py.
 """Bounded recovery driven by persisted artifacts, never by agent prose."""
 
 import asyncio
@@ -6,6 +9,8 @@ from memstara.pipeline.failures import PipelineExecutionFailure
 MAX_ATTEMPTS = 2
 
 
+# For a worked input to ensure_artifact(), see test_call_failure_after_commit_is_not_replayed in
+# ../../../tests/test_iteration_recovery.py.
 async def ensure_artifact(invoke, present, *, attempts=MAX_ATTEMPTS):
     """Check before replay, including when a call failed after committing its work.
 

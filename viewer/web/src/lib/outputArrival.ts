@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../store/liveOutputs.ts and
+// ../../../../scripts/check_output_arrivals.mjs.
 /** Polling the same record twice must not create a second arrival. */
 export function outputArrivals<T extends { id:string; revision:string }>(versions:Map<string,string>, incoming:T[], receivedAt:number, fresh:boolean) {
   const next=new Map(versions);

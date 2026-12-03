@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../App.tsx.
+// For the state shown in this view, trace the selectors passed to useViewer.
 import { useLoopLabel } from '../lib/useLoopLabel';
 import { motion, AnimatePresence } from "framer-motion";
 import { RotateCcw, AlertCircle } from "lucide-react";

@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in ../mcp_servers/blackboard.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_combination_questions.py and
+# ../../../tests/test_meeting_execution_contract.py.
 """Explicit question policy for independent combination evaluations.
 
 Only newly frozen runs opt in. Historical iterative runs keep their contract.
@@ -16,6 +19,8 @@ def enabled(plan):
     return (plan or {}).get("hypothesis_policy", {}).get("combination_questions") == VERSION
 
 
+# For a worked input to skip_unavailable(), see test_old_frozen_runs_do_not_silently_change_policy
+# in ../../../tests/test_combination_questions.py.
 def skip_unavailable(plan, run_dir, wave, checkpoint, *, dry_streak, waves_run, seeded_total, missing_trials):
     """Advance only a verified empty bank, never a provider/DB exception."""
     if not enabled(plan):

@@ -1,3 +1,5 @@
+/* Loaded by SkillMarkdown.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .skill-document also occurs in SkillMarkdown.tsx. */
 .skill-document { min-width:0; max-width:100%; overflow-wrap:anywhere; }
 .skill-document-views { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
 .skill-document-views button { padding:6px 12px; min-height:36px; border:1px solid rgb(var(--line)); border-radius:6px; background:rgb(var(--panel)); color:rgb(var(--ink)); cursor:pointer; }

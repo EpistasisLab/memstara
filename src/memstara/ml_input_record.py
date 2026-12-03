@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in evaluation.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_ml_input_record.py.
 """Record fitted input names without reading patient values or changing fitting."""
 def fitted_input_record(columns, fitted):
     record = {'version': 'ml_input_features_v1', 'raw_columns': [str(c) for c in columns],

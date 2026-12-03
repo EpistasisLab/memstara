@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in SystemWalkthrough.tsx.
 import {useEffect, useState} from 'react';
 import {BookOpen, Brain, CheckCheck, Database, FileText, Package, ArrowRight, Code2} from 'lucide-react';
 import './workflow-movie.css';

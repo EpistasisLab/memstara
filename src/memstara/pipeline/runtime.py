@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in llm.py and snapshot.py.
+# For concrete inputs and expected outcomes, see ../../../tests/live/test_request_pause.py and
+# ../../../tests/test_execution_preparation.py.
 """Bounded long-context execution policy, frozen with each research run."""
 
 TRANSPORT_RETRY_DELAYS = (2, 4, 8, 16, 32)

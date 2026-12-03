@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in service.py and skill_drafts.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_model_defaults.py and
+# ../../../tests/test_control_model_policy.py.
 """Provider restriction for user-facing model setup and new web executions."""
 
 PROVIDER = "azure_foundry"
@@ -21,6 +24,9 @@ def defaults_view(body):
     }
 
 
+# For a worked input to require_selection(), see
+# test_saved_azure_connection_overrides_disallowed_server_defaults in
+# ../../../tests/test_control_model_policy.py.
 def require_selection(body, *, use_defaults=False):
     """Check explicit, stored and environment-based assignments before side effects.
 

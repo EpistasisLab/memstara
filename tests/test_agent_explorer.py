@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/core.py and
+# ../src/memstara/pipeline/scientific_policy.py.
+# Cases include "every transfer has known endpoints and existing source" and "narrative examples
+# use the real fixed target templates".
 """Keep educational source links and agent tool permissions aligned with this checkout."""
 import ast
 import json

@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/paths.py and
+# ../src/memstara/control/request.py.
+# Cases include "an empty body is the default run" and "okf dataset automatically uses blind
+# matcher".
 """What the control service will accept as a request to start a run."""
 
 from __future__ import annotations

@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/comparisons.py.
+# Cases include "new experiments follow data settings seed mode" and "existing incrementing runs
+# keep original seeds on resume".
+# Some cases replace seed_schedule.create with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Data settings seed modes, recorded replay and end-to-end split/model identity.
 
 These checks use synthetic data and real local estimators, never paid providers.

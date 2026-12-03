@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/env.py.
+# Cases include "environment overrides old draft" and "environment endpoint preserves valid ports
+# and provider scope".
+# Some cases replace core_config.settings with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Verify environment-selected Azure routing without making model calls."""
 import asyncio
 from types import SimpleNamespace

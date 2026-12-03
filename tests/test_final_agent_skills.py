@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/control/catalog.py and
+# ../src/memstara/pipeline/prompts.py.
+# Cases include "current skill is selectable and reaches prompt" and "retired explanation skill
+# cannot start execution".
+# Some cases replace catalog.user_dir with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Final-stage instructions support supplied and registered custom skills."""
 import pytest
 from memstara.control import catalog

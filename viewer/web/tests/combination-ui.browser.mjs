@@ -1,3 +1,6 @@
+// The browser locates "Experiments" and "Knowledge sources" while checking this interaction.
+// Requests matching **/control/** are intercepted here; inspect the route handlers for the
+// responses seen by the page.
 import {preparedInputs,fixtureSkillId} from './current-research.fixture.mjs';
 import {openBuildModeFixture} from './build-mode.fixture.mjs';
 // Browser regression: all writes are mocked; no pipeline or paid LLM call is started.

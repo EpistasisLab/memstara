@@ -1,3 +1,6 @@
+// The browser locates "Activity study" and "MLAgent" while checking this interaction.
+// Requests matching **/control/** or **/api/** are intercepted here; inspect the route handlers
+// for the responses seen by the page.
 import {chromium,expect} from '@playwright/test';
 const browser=await chromium.launch();
 try {for(const width of [1440,390]){

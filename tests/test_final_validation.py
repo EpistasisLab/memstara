@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/reproducibility.py.
+# Cases include "final refit uses all development rows and saved model replays" and "analysis
+# ready final refit preserves numeric values".
+# Some cases replace evaluation.active_plan and Pipeline.fit with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Every completed hypothesis task gets its own one-time reserve score; no LLM calls."""
 import json
 from pathlib import Path

@@ -1,3 +1,5 @@
+// When a corpus selection test fails, compare the hypothesis and reporting skill IDs in this
+// fixture with the current bindings returned by the backend.
 // Explicit current corpus profiles for isolated UI tests; no patient data.
 export const corpusSkillBindings={
   "profiles": {
@@ -5,7 +7,7 @@ export const corpusSkillBindings={
       "label": "HIV / Addiction knowledge corpus",
       "hypothesis": [
         "addiction-psychiatric-substance-use-v2-AI",
-        "addiction-sdoh-v2-AI",
+        "sdoh-v2-AI",
         "hiv-all-domains-v2-AI",
         "hiv-immunology-medication-v2-AI"
       ],

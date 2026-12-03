@@ -1,3 +1,7 @@
+# Cases include "complete backup preserves files and dumps" and "container archive failure
+# prevents complete marker".
+# Some cases replace module.run with test doubles; follow those substitutions when interpreting
+# the assertions.
 import importlib.util
 import json
 from pathlib import Path

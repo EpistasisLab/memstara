@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../components/chain.tsx and
+// ../components/nodes.tsx.
 import {
   BookOpen,
   BrainCircuit,

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# For concrete inputs and expected outcomes, see ../../tests/test_preflight_modes.py.
+# Local dependencies used here include env.py and paths.py.
 """Check everything before a run, and on failure say **what to fix**.
 
     python -m memstara.preflight                 # with the default provider

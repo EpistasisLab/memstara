@@ -1,3 +1,5 @@
+# Run this against the built package to catch resources that are present in a checkout but missing
+# from distribution metadata or the wheel.
 """Verify wheel metadata, importable version and packaged prompt resources."""
 
 from pathlib import Path

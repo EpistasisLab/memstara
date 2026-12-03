@@ -1,3 +1,6 @@
+# This test imports local code from ../viewer/api/scene.py and ../viewer/api/queries.py.
+# Cases include "selected run is filtered before json materialization" and "agent counts exclude
+# other runs unused agents".
 """Telemetry polls must never materialize unrelated run history."""
 import asyncio
 import sys

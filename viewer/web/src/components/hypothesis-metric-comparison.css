@@ -1,3 +1,5 @@
+/* Loaded by HypothesisMetricComparison.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .hmc-body also occurs in HypothesisMetricComparison.tsx. */
 .hypothesis-metric-comparison{margin:16px 0;border:1px solid rgb(var(--line));border-radius:16px;background:rgb(var(--panel));color:rgb(var(--ink));min-width:0;overflow:hidden}
 .hmc-toggle{display:flex;align-items:center;gap:12px;width:100%;padding:20px 22px;text-align:left}
 .hmc-heading-icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:12px;background:rgb(var(--accent)/.09);color:rgb(var(--accent))}

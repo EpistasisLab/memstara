@@ -1,3 +1,5 @@
+/* Loaded by DiscoveryPanel.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .universe-alert also occurs in DiscoveryPanel.tsx. */
 .universe-page { container-type: inline-size; height:100%; min-height:0; overflow:auto; color:rgb(var(--ink)); background:rgb(var(--paper)); }
 .universe-header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; }
 .universe-eyebrow { display:flex; align-items:center; gap:7px; color:rgb(var(--ink-soft)); font-size:13px; font-weight:750; letter-spacing:.17em; }

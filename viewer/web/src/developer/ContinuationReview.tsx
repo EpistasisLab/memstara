@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ExecutionReplay.tsx.
 import {useEffect, useState} from 'react';
 
 type RecordEvent = {event_id: string; at: string; event: string; identity: {wave?: number; trial?: number}; [key: string]: unknown};

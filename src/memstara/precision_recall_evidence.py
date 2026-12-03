@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in reproducibility.py and
+# ../../deployment/backfill-pr-evidence.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_precision_recall_thresholds.py.
 """Durable Test threshold evidence, distinct from fixed-cutoff metrics."""
 from __future__ import annotations
 
@@ -8,6 +11,8 @@ from pathlib import Path
 VERSION = 'test_precision_recall_v1'
 
 
+# For a worked input to build(), see test_all_thresholds_match_sklearn_with_ties in
+# ../../tests/test_precision_recall_thresholds.py.
 def build(labels, probability, *, recorded_ap=None, prediction_sha256=None):
     import numpy as np
     from sklearn.metrics import precision_recall_curve, average_precision_score
@@ -60,6 +65,8 @@ def write(path: Path, value):
             os.unlink(temporary)
 
 
+# For a worked input to backfill_bundle(), see test_actual_two_score_case_pagination_and_integrity
+# in ../../tests/test_precision_recall_thresholds.py.
 def backfill_bundle(directory: Path, output_root: Path):
     import numpy as np
 

@@ -1,3 +1,6 @@
+# This test imports local code from ../../src/memstara/blackboard.py and
+# ../../src/memstara/pipeline/run_ownership.py.
+# Cases include "same session lock verification and missing lock".
 """Prove heartbeat ownership checks against actual advisory locks."""
 import asyncio
 import zlib

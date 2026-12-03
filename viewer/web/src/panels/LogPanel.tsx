@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../App.tsx.
+// For the state shown in this view, trace the selectors passed to useControl and useViewer.
 import { useExecutionContext } from "../components/ExecutionContext";
 import { useEffect } from "react";
 import { Terminal } from "lucide-react";

@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/comparisons.py.
+# Cases include "paired real models same parameters and reserved rows" and "control transports
+# baseline and blocks target".
+# Some cases replace e.active_plan and e._explain with test doubles; follow those substitutions
+# when interpreting the assertions.
 """Real offline paired ML fits; no LLM calls or patient data."""
 import json
 

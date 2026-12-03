@@ -1,3 +1,5 @@
+# Local dependencies used here include ../src/memstara/combinations.py and
+# ../src/memstara/control/service.py.
 """Offline HTTP smoke test; no experiments, credentials or provider requests.
 
 Runs inside every runtime image build so local deployment cannot bypass CI's

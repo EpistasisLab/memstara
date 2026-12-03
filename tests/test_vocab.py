@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/matcher/vocab.py.
+# Cases include "written forms collapse to one key" and "every declared vocabulary explains
+# itself".
 # SOURCE: PORTED FROM afc-forge — NOT sandbox-authored code.
 #   upstream: afc-forge/tests/test_vocab.py (153 lines)
 #   Only the import paths differ. See the PORT NOTE below.

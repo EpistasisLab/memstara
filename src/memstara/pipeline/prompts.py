@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in core.py and board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_prompts.py and
+# ../../../tests/test_prompt_files.py.
 """Read an agent's system prompt from a file instead of a string literal."""
 
 from __future__ import annotations
@@ -172,6 +175,10 @@ def project_playbooks():
         for path in sorted(skills_dir.rglob("*.md")):
             if "originals" in path.relative_to(skills_dir).parts[:-1] or _is_hiv_v3_draft(path, AGENT_GUIDANCE_DIR):
                 continue
+            # A previous version may be kept under the same filename for audit.
+            # Only the active HIV file should supply that skill to the catalog.
+            if path.parent == skills_dir / "hiv/archived_skills" and (path.parent.parent / path.name).is_file():
+                continue
             if path.name not in specialists and not path.name.endswith("_KR.md"):
                 yield stage, path
 
@@ -192,13 +199,13 @@ BOARD_FOLDERS = {
     "_claim_preamble": "shared",
     "_ml_common": "ml_agent",
     "_two_way_data": "data_agent",
-    "blind_exploration": "hypothesis_agent",
-    "blind_exploration_no_knowledge": "hypothesis_agent",
+    "exploration_instruction": "hypothesis_agent",
+    "exploration_instruction_no_knowledge": "hypothesis_agent",
     "data": "data_agent",
     "final_feature_review": "hypothesis_agent",
     "interpreter": "interpreter_agent",
     "ml": "ml_agent",
-    "concept_evidence_review": "concept_evidence_review",
+    "concept_evidence_review": "hypothesis_agent",
     "report": "explanation_agent",
 }
 
@@ -208,12 +215,17 @@ def prompt_file(name: str, playbook: str = "") -> Path:
     mode, _, key = name.partition("/")
     if mode == "board" and key == "question_review":
         key = "concept_evidence_review"
-    if mode == "board" and key == "hypothesis":
-        key = "blind_exploration"
+    # Frozen experiment keys remain stable when instruction files are renamed.
+    if mode == "board":
+        key = {
+            "hypothesis": "exploration_instruction",
+            "blind_exploration": "exploration_instruction",
+            "blind_exploration_no_knowledge": "exploration_instruction_no_knowledge",
+        }.get(key, key)
     if mode != "board" or key not in BOARD_FOLDERS:
         return Path(name).with_suffix(".md")
-    if playbook == "hiv-no-knowledge" and key == "blind_exploration":
-        key += "_no_knowledge"
+    if playbook == "hiv-no-knowledge" and key == "exploration_instruction":
+        key = "exploration_instruction_no_knowledge"
     folder = Path(BOARD_FOLDERS[key])
     if folder.name != "shared":
         folder /= "instructions"
@@ -240,6 +252,8 @@ def accepts_playbook(name: str) -> bool:
     return bool(_PLAYBOOK.search(body))
 
 
+# For a worked input to load_prompt(), see test_empty_body_raises in
+# ../../../tests/test_prompts.py.
 def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = False) -> dict[str, str]:
     """Read one agent's prompt, optionally with a playbook spliced into it.
 
@@ -327,6 +341,8 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
     if name == "board/ml":
         if playbook in ("ml_logistic_regression", "ml_xgboost"):
             body += "\n\n" + _read(AGENT_GUIDANCE_DIR / prompt_file("board/_ml_common"))[1]
+    # The assembled body is what the model receives as its system instruction. The selected
+    # skill can also be retained separately for the later feature review.
     definition = {"goal": front["goal"], "system_prompt": body}
     if include_skill_body and playbook:
         definition["skill_body"] = _INCLUDE.sub(_resolve_include(path), _PLAYBOOK.sub("", text))
@@ -347,6 +363,8 @@ def _resolve_include(path: Path) -> Callable[[re.Match[str]], str]:
     return _include
 
 
+# For a worked input to prompt_digest(), see test_two_playbooks_are_two_digests in
+# ../../../tests/test_prompts.py.
 def prompt_digest(name: str, playbook: str = "") -> dict[str, str]:
     """The sha256 of each field an agent is given, for a run's record.
 
@@ -392,6 +410,8 @@ def _verify_system_source(root: Path, content: str) -> None:
     """
     paths = set(root.glob("*/instructions/*.md")) | set(root.glob("*/skills/**/*.md"))
     paths.update(root.glob("shared/*.md"))
+    # Previously frozen runs can still contain the original explicit-identity data instructions.
+    paths.update((root / "data_agent/frozen").glob("data.md"))
     fragments = set()
     for path in paths:
         if path.stem.endswith("_KR") or "originals" in path.parts or _is_hiv_v3_draft(path, root) or not path.resolve().is_relative_to(root.resolve()):
@@ -440,6 +460,9 @@ def _verify_task_data(data) -> None:
                 _verify_task_data(json.loads(nested) if isinstance(nested, str) else nested)
 
 
+# For a worked input to verify_model_messages(), see
+# test_wrapped_report_cannot_reintroduce_a_controller_instruction in
+# ../../../tests/test_original_agent_guidance.py.
 def verify_model_messages(messages) -> None:
     """Enforce source and request shape immediately before calling Motoro's transport."""
     for message in messages:

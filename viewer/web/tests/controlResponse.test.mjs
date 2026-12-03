@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/controlResponse.ts.
+// Check the following behavior in the named test: "HTML proxy failures are uncertain and never
+// expose JSON syntax errors".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {controlResponse} from '../src/lib/controlResponse.ts';

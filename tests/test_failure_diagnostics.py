@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/pipeline/failures.py.
+# Cases include "historical 429 display is corrected without changing evidence" and "failure
+# preserves original locations without sensitive message".
 """Wrapped transport failures retain safe, actionable provenance."""
 import json
 

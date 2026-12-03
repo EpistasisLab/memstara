@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../components/NoveltyRanking.tsx and
+// ../components/NoveltyEvidence.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/novelty.test.mjs.
 export const NOVELTY_POLICY = 'predicted_path_fraction_v1';
 const obj = (v: unknown): Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};
 export function novelty(value: unknown) {

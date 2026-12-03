@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in board.py and snapshot.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_hybrid_hypothesis.py.
 """Opt-in, durable model-knowledge baseline followed by graph augmentation.
 
 Only the new skill enables this protocol. No state or source policy of an existing
@@ -96,6 +98,9 @@ def read_baseline(plan, wave, *, required=True):
     return record
 
 
+# For a worked input to save_baseline(), see
+# test_hybrid_can_keep_baseline_when_no_supported_addition_exists in
+# ../../../tests/test_hybrid_hypothesis.py.
 def save_baseline(plan, wave, proposal):
     require(plan, wave)
     if type(wave) is not int or wave < 0:
@@ -148,6 +153,9 @@ def contract_metadata(plan, wave, mapping):
     }
 
 
+# For a worked input to prepare_baseline(), see
+# test_prepare_baseline_reuses_receipt_without_another_agent_call in
+# ../../../tests/test_hybrid_hypothesis.py.
 async def prepare_baseline(plan, wave, registry, tools, invoke):
     require(plan, wave)
     stored = read_baseline(plan, wave, required=False)

@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/reproducibility.py.
+# Cases include "missing evaluation splits fail before persisting results" and "refit failure
+# never claims verified".
+# Some cases replace evaluation.active_plan and evaluation.evaluation_splits with test doubles;
+# follow those substitutions when interpreting the assertions.
 """Real offline refits; no LLM calls or clinical data."""
 import json
 import subprocess

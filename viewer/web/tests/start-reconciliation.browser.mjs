@@ -1,3 +1,5 @@
+// The browser opens start-reconciliation.fixture.html; its entry script supplies the page used by
+// these checks.
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 

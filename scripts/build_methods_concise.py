@@ -1,3 +1,4 @@
+# Follow question_isolation.py for the content used by this rendering step.
 """Seven-page paired reading edition of the reviewed Methods; no runtime changes."""
 from pathlib import Path
 from html import escape

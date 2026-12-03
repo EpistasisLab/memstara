@@ -1,3 +1,7 @@
+// To trace how this module is used, follow its import in ExecutionLogs.tsx and
+// ../panels/LogPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/responsive-history.fixture.tsx.
+// For the state shown in this view, trace the selectors passed to usePipelines.
 import {useSnapshot} from '../store/viewer';
 import {usePipelines} from '../store/pipelines';
 import { cleanLog, executionLog } from "../lib/telemetry";

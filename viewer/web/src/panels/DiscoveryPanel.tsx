@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../App.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/question-universe.fixture.tsx.
 import {savedReportText} from '../lib/savedReportText';
 import { displayJson } from '../lib/displayText';
 import FloorDetailDialog from '../components/FloorDetailDialog';

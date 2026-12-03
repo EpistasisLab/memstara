@@ -1,3 +1,5 @@
+# This test imports local code from ../../src/memstara/preservation.py.
+# Cases include "paired dump and isolated restore".
 """Actual pg_dump/pg_restore in isolated synthetic containers; no app databases."""
 import json
 import uuid

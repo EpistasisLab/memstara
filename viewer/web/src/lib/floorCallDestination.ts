@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/PipelineWorkspace.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/floor-call-destination.test.mjs.
 /** Display categories are not SQL audit records. A tool can touch several tables. */
 export function floorCallDestination(tool: string, place: string): string | null {
   if (['read_questions','read_question_catalog','propose_questions','register_concepts','claim_question','record_question_outcomes','submit_result','recover_interpretation'].includes(tool)) return 'database';

@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/control/catalog.py and
+# ../src/memstara/pipeline/prompts.py.
+# Cases include "roles and original files" and "deployment alias resolves without changing saved
+# prompt".
+# Some cases replace catalog.user_dir with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Shared reference documents must never masquerade as selectable skills."""
 import pytest
 

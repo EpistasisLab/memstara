@@ -1,3 +1,6 @@
+# This test imports local code from ../viewer/api/db.py and ../viewer/api/read_gate.py.
+# Cases include "concurrent readers share work and cancel independently" and "statement timeout
+# does not destroy other readers pool".
 import asyncio
 import sys
 from pathlib import Path

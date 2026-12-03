@@ -1,3 +1,4 @@
+# Local dependencies used here include ../src/memstara/control/recovery.py.
 """Refresh control while preserving any durably recorded, recoverable pipeline."""
 import json
 import os

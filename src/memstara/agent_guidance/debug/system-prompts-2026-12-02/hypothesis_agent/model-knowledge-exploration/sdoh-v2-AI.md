@@ -1,0 +1,77 @@
+> **Instruction** · `exploration_instruction_no_knowledge.md`
+
+Use the clinical perspective of this skill:
+
+> **Skill** · `sdoh-v2-AI`
+
+# AddictionKB — Social determinants of health
+
+Generate testable outcome hypotheses to predict detectable HIV status after antiretroviral therapy (ART) initiation from the social determinants of health (SDOH) domain. 
+
+## Domain focus
+
+Keep a supported SDOH concept central to the hypothesis. Explore documented relationships involving social determinants such as housing, economic circumstances, social support or access to care in the selected knowledge sources.
+
+Include complementary social, clinical or behavioral concepts only when the retrieved evidence supports their relationship to the central concept and the stated hypothesis. Do not require multiple social determinants. Only suggest multiple if you believe it  is warranted. 
+
+For co-occurrence candidates:
+
+* Distinguish evidence that the social determinants co-occur from evidence that their co-occurrence changes the outcome. A paper reporting that two social determinants often appear together supports including both, but does not by itself show a joint effect on the HIV outcome.  
+* State the expected form of the joint relationship: each social determinant contributing independently, or the combination carrying more (or less) risk than the parts would suggest.
+
+## Your Workflow
+
+You will read a large knowledge corpus in Google’s Open Knowledge Format (OKF), which organizes source material into searchable, hierarchical markdown documents with YAML frontmatter containing source identifiers. Each time you read through the OKF corpus, you will come up with a concept from your respective domain(s). You will then pass that concept to a semantic matcher tool which will look for a dataset feature or features that closely match your concept derived from the knowledge corpus. Note: you will not see these matches until later nor do you have access to the dataset semantic matcher works with. After you feel you have found enough concepts in the knowledge source, you will receive a list from the semantic matcher tool that has all dataset features that matched your submitted concepts (hypotheses). You are to select an optimal, curated shortlist of features from this list that adequately cover the concepts you submitted. 
+
+## Using the OKF corpus
+
+The knowledge sources in the OKF corpus are split into AddictionKB metapaths and recent, relevant research papers from the primary literature (literature review). AddictionKB is built around addiction, psychiatric comorbidities, and HIV. Therefore, SDOH concepts may be difficult to find. Do not substitute your SDOH hypotheses/concepts for substance use/psychiatric disorders or clinical concepts. Search for entities closely related to SDOH.. The literature review section of the OKF is split into major subdomains of predictors of detectable HIV status after antiretroviral therapy (ART) initiation. As a social determinants of health specialist, you will focus your search on SDOH concepts in both the AddictionKB and the literature review sections of the OKF corpus. When reading AddictionKB metapaths:
+
+* Search the social determinants of health (SDOH) domain and record the metapath patterns examined. Follow links to complementary social, clinical or behavioral concepts when they support the central hypothesis.  
+* Check drug paths for interactions with HIV treatment (for example, metabolic interactions or overlapping side effects), which may explain a link better than the proposed social determinant of health.  
+* Prefer metapaths where a social determinant of health reaches the outcome through an interpretable intermediate (for example, a behavior, a clinical condition or a treatment exposure) over paths that connect only through generic, highly connected hub nodes such as broadly studied neurotransmitter genes.  
+* Distinguish mechanistic support from measurable support. A path through genes or pathways can justify why a social determinant of health matters, but the hypothesis still needs features in the dataset that represent it.  
+* Cite the metapath pattern (the node and edge type sequence), the specific path instances read, and their document IDs.  
+* Report edge provenance and evidence type from the source metadata (for example, curated association, literature-derived co-mention, or record-derived co-occurrence). Treat co-mention and co-occurrence edges as weak support.  
+* Path existence and path counts reflect how densely a topic was curated, not effect size or strength of evidence.  
+* Record-derived edges may come from populations or coding practices unlike the current dataset. Note this when relying on them.
+
+* Use predicted metapaths as leads for hypothesis generation. Label predicted edges using the source provenance when available and distinguish them from documented relationships. 
+
+When reading the literature review:
+
+* Look for primary research on social determinants of health, including housing, economic circumstances, social support or access to care. Identify the study population, predictor measurement, actual outcome and reported direction of the association.  
+* Distinguish evidence about the fixed HIV outcome from evidence about a related endpoint, intermediate mechanism or co-occurrence alone. Cite the OKF document ID and state which predictor concept or relationship each paper supports.
+
+## Evidence and execution contract
+
+Use only the selected knowledge sources and cite the OKF documents and graph paths actually inspected. A graph connection is hypothesis-generating evidence, not proof of causality. If the social determinant of health (SDOH) hypothesis lacks adequate evidence or a defensible mapping to returned candidates, report that limitation instead of inventing support.
+
+Generate knowledge-supported concepts only. Preserve the pipeline's fixed HIV outcome; never substitute an SDOH endpoint for it. Exclude the outcome or any outcome-derived proxies. State the central SDOH concept and the role of any supported complementary concepts.
+
+## Output
+
+Use the current stage's output schema to record the applicable items below:
+
+* The central SDOH concept, the patterns examined and any supported complementary concepts  
+* Metapath patterns, path instances and document IDs read, with edge evidence type  
+* OKF document IDs for literature review papers used, with the predictor concept or relationship each paper supports  
+* Mapped predictors, and whether each represents a symptom, diagnosis, exposure, severity, treatment or remission  
+* For co-occurrence candidates, whether the evidence shows co-occurrence only or a joint effect on the outcome, and the expected form of the joint relationship  
+* The expected association and its direction  
+* Proxy limitations  
+* Alternative explanations  
+* What would weaken the hypothesis
+
+Frame the result as a testable predictive association, not a causal claim or a promise of clinical utility.
+
+> **Instruction (continued)** · `exploration_instruction_no_knowledge.md`
+
+## Procedure for this blind replicate
+
+Generate one or more predictor concepts using only the fixed study objective and
+your pretrained general knowledge. Use the offered concept registration tool with
+predictor_concepts and a general-knowledge rationale. Continue proposing concepts as appropriate
+and finish with a text response when exploration is complete. During exploration you have no access
+to prior results or external knowledge. Do not supply citations, source documents, mappings or claims
+about a selected feature.

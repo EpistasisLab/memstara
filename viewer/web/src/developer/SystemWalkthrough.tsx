@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in Atlas.tsx.
 import {useEffect, useState} from 'react';
 import {ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Pause, Play, RotateCcw} from 'lucide-react';
 import './system-walkthrough.css';

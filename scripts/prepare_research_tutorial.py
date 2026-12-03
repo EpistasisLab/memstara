@@ -1,3 +1,5 @@
+# Local dependencies used here include ../src/memstara/env.py and
+# ../src/memstara/corpus_skills.py.
 """Register tutorial inputs and a hypothesis skill; use supplied interpretation/explanation skills."""
 import argparse
 import json

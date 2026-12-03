@@ -1,3 +1,4 @@
+// The browser locates "Workspace summary" and "Pipeline costs" while checking this interaction.
 import {chromium, expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';

@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in main.py and scene.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_agent_names.py and
+# ../../tests/test_scene_layout.py.
 """Which store each tool touches, and where things sit on the scene."""
 
 from __future__ import annotations

@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/path_inventory.py and
+# ../src/memstara/path_reporting.py.
+# Cases include "nested bundle loads and is addressable" and "graph search paginates different
+# schemas without losing rows".
+# Some cases replace okf._bundle_root and okf._idf with test doubles; follow those substitutions
+# when interpreting the assertions.
 """Exercise the real OKF reader with a synthetic nested bundle, no cohort data."""
 import json
 
@@ -32,6 +38,22 @@ def test_nested_evidence_edits_invalidate_cache(bundle):
     path = bundle / "alpha/deep/one.md"
     path.write_text("---\ntitle: Updated nested evidence\n---\nNew evidence text.\n")
     assert "New evidence text." in okf._read_documents("alpha/deep/one")
+
+
+@pytest.mark.parametrize(("folder", "slug"), [
+    ("Addiction-KB-MetaPath", "addiction-kb"),
+    ("Addiction KB MetaPath", "addiction-kb"),
+    ("HIV-Suppression-Literature", "hiv-suppression"),
+    ("HIV Suppression Literature", "hiv-suppression"),
+])
+def test_renamed_hiv_folders_preserve_citations_and_domain_titles(bundle, folder, slug):
+    (bundle / "alpha").rename(bundle / slug)
+    (bundle / slug / "index.md").write_text("---\ntitle: Domain title\n---\n")
+    ref = f"{slug}/deep/one"
+    before = json.loads(okf._read_documents(ref))["documents"]
+    (bundle / slug).rename(bundle / folder)
+    assert json.loads(okf._read_documents(ref))["documents"] == before
+    assert {"slug": slug, "title": "Domain title", "documents": 1} in json.loads(okf.okf_list_domains())["domains"]
 
 
 def test_domains_respect_same_lock_as_reader(bundle, monkeypatch):
@@ -526,3 +548,66 @@ def test_typed_prediction_read_separates_prose_from_a_row(bundle, monkeypatch):
     assert not prose["visible_paths"]
     assert "error" in json.loads(okf.okf_read_graph_path(0, source, row["path_id"]))
     assert "error" in json.loads(okf.okf_read_predicted_edge(0, source, "line-999"))
+
+
+def test_prediction_leads_include_unmatched_endpoints_and_verify_their_source(bundle, monkeypatch):
+    from memstara.pipeline import okf_concept_origin as origin, source_discovery as discovery
+
+    source = "addiction-kb/predictions/edges/sample"
+    path = bundle / (source + ".md")
+    path.parent.mkdir(parents=True)
+    path.write_text("---\ntitle: Example\ntype: Predicted Edges\nrelation_type: DRUGTREATSDISEASE\n---\n"
+                    "| overall rank | source | target | consensus |\n|---|---|---|---|\n" +
+                    "".join(f"| {i} | Compound {i} | Anxiety type {i} | 0.01 |\n" for i in range(1, 12)))
+    config = bundle / "config.json"
+    policy = {"prediction_leads": discovery.PREDICTION_LEADS, "source_followup": discovery.TYPED_READ,
+              "source_discovery": discovery.PER_SOURCE, "concept_path_citations": True, "okf_topic_search": True}
+    plan = {"run_tag": "test-leads", "question": "Anxiety", "question_concept_origin_policy": origin.VERSION,
+            "hypothesis_policy": policy}
+    config.write_text(json.dumps(plan))
+    monkeypatch.setenv("MEMSTARA_RUN_CONFIG", str(config))
+    first = json.loads(okf.okf_discover_prediction_leads(0))
+    assert first["total_candidates"] == 22 and first["scanned_edges"] == 11
+    weak = next(x for x in first["candidates"] if not x["matched_terms"])
+    assert weak["endpoint_role"] == "source" and weak["measurement_to_investigate"] == "drug exposure history"
+    candidates = first["candidates"][:]
+    page = first
+    while page["next_offset"] is not None:
+        page = json.loads(okf.okf_discover_prediction_leads(0, offset=page["next_offset"]))
+        candidates.extend(page["candidates"])
+    assert len({x["candidate_endpoint"] for x in candidates}) == len(candidates) == 22
+    ref, = weak["rows"]
+    packet = json.loads(okf.okf_read_predicted_edge(0, ref["source_id"], ref["path_id"]))
+    item = discovery.proposal({"concept": weak["candidate_endpoint"], "rationale": "Exploratory exposure",
+                               "source_id": source, "packet_id": packet["packet_id"],
+                               "path_ids": [ref["path_id"]], "evidence_quote": weak["candidate_endpoint"]}, "all")
+    checked, = origin.validate({**item, "origin_wave": 0},
+                               {**plan, "_discovery_group": "all", "offered_review_paths": {packet["packet_id"]: []}})
+    assert checked["outcome_evidence_status"] == "not_established"
+    assert checked["path_citations"][0]["path_id"] == ref["path_id"]
+    monkeypatch.setenv("MEMSTARA_OKF_FIELDS", "branch=a")
+    assert json.loads(okf.okf_discover_prediction_leads(0))["scanned_edges"] == 0
+    config.write_text(json.dumps({**plan, "hypothesis_policy": {}}))
+    assert "error" in json.loads(okf.okf_discover_prediction_leads(0))
+
+
+def test_graph_search_paginates_different_schemas_without_losing_rows(bundle, monkeypatch):
+    directory = bundle / "addiction-kb/mechanisms"
+    directory.mkdir(parents=True)
+    for schema in ("mp001", "mp002"):
+        (directory / f"{schema}.md").write_text(
+            f"---\ntitle: Synthetic association\ntype: Metapath Evidence\nschema_id: {schema}\nterminus: disorder\n---\n"
+            "| # | Origin (HIV) | Bridge |\n| --- | --- | --- |\n"
+            "| 1 | HIV | alpha |\n| 2 | HIV | beta |\n")
+    monkeypatch.setattr(okf, "_DEFAULT_K", 2)
+    def page(offset, diversify):
+        data = json.loads(okf.okf_search_addiction_kb(["association"], offset, diversify))
+        return data["row_results"][0]
+    def keys(result):
+        return [(r["source_id"], r["path_id"]) for r in result["hits"]]
+
+    first = page(0, True)
+    assert [r["schema_id"] for r in first["hits"]] == ["mp001", "mp002"]
+    second = page(first["next_offset"], True)
+    assert first["total"] == 4 and second["next_offset"] is None
+    assert sorted(keys(first) + keys(second)) == sorted(keys(page(0, False)) + keys(page(2, False)))

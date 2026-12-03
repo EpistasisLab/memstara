@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/source_discovery.py and
+# ../src/memstara/pipeline/blind_exploration.py.
+# Cases include "partial grouped and explicit no review" and "graph document and row results both
+# remain openable".
 import pytest
 
 from memstara.pipeline.concept_path_review import PREVIOUS_VERSION, VERSION, validate_review

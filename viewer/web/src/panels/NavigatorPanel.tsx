@@ -1,3 +1,5 @@
+// Local dependencies used here include ../types.ts and ../lib/cn.ts.
+// For the state shown in this view, trace the selectors passed to useViewer.
 import { useLoopLabel } from '../lib/useLoopLabel';
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Compass } from "lucide-react";

@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/ExecutionOutputsPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/recorded-model.test.mjs.
 type ObjectRecord = Record<string, unknown>;
 const object = (value: unknown): ObjectRecord => value && typeof value === 'object' && !Array.isArray(value) ? value as ObjectRecord : {};
 const present = (value: unknown) => value !== undefined;

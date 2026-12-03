@@ -1,3 +1,5 @@
+// This test imports local code from ../src/store/control.ts and ../src/store/pipelines.ts.
+// This fixture is loaded by fresh-experiment.fixture.html.
 import React from 'react';
 import {TooltipProvider} from '@radix-ui/react-tooltip';
 import {createRoot} from 'react-dom/client';

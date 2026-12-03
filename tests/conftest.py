@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/env.py and ../src/memstara/operational.py.
+# Some cases replace matcher_config.CATALOG_JSON with test doubles; follow those substitutions
+# when interpreting the assertions.
 # SOURCE: MIXED. `bag_of_words_encoder` and `fake_encoder` are PORTED VERBATIM
 #   from afc-forge/tests/conftest.py:220-272 — the ported tests are
 #   only evidence if they run against upstream's encoder stub, not a rewritten

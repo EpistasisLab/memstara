@@ -1,3 +1,4 @@
+# The overview belongs at the beginning of the compiled Methods figure set.
 """Prepend the overview to Methods PDFs without duplicating an existing front page."""
 from pathlib import Path
 import fitz

@@ -1,3 +1,5 @@
+# This test imports local code from ../src/memstara/corpus_skills.py.
+# Cases include "fresh user modes" and "invalid input does not register skills or inputs".
 """Fresh-user preparation validates source modes and execution skill compatibility."""
 import importlib.util
 import json

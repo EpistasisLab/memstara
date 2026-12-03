@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../App.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/results-notices.fixture.tsx.
 import { useEffect, useRef } from 'react';
 import { useViewer } from '../store/viewer';
 import { usePipelines } from '../store/pipelines';

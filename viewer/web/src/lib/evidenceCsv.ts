@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in linkedOutputExport.ts and
+// ../components/ExperimentRegistry.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/evidence-csv.test.mjs.
 import {publicEvidence} from './publicEvidence.ts';
 type JsonObject = Record<string, unknown>;
 type CsvScalar = string | number | boolean | null | undefined;

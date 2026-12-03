@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in operational.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_installation.py.
 """Generated local Docker identity and credentials; never a user settings file."""
 
 from __future__ import annotations
@@ -50,6 +52,8 @@ def _write(path: Path, text: str):
         temp.unlink(missing_ok=True)
 
 
+# For a worked input to prepare(), see test_existing_override_is_never_replaced in
+# ../../tests/test_installation.py.
 def prepare(root: Path):
     """Retain explicit legacy identities; otherwise generate once and persist."""
     raw = dotenv_values(root / ".env", interpolate=False)

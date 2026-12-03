@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/llm.py and
+# ../src/memstara/pipeline/prompts.py.
+# Cases include "source start keeps original system and has only study data" and "wrapped report
+# cannot reintroduce a controller instruction".
 """Model request boundaries use the registered Markdown while retaining task data."""
 
 import json

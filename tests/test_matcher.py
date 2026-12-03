@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/matcher/config.py and
+# ../src/memstara/matcher/catalog.py.
+# Cases include "the false friend is shown not culled" and "an unstamped or differently embedded
+# matrix reads as stale".
+# Some cases replace matcher_mod.FAMILY_CAP with test doubles; follow those substitutions when
+# interpreting the assertions.
 # SOURCE: PORTED FROM afc-forge — NOT sandbox-authored code.
 #   upstream: afc-forge/tests/test_matcher.py (495 lines)
 #   Only the import paths differ. These 21 tests are the evidence that this

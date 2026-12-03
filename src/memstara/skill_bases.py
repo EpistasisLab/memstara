@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in control/catalog.py and
+# data_allocation.py.
 """Executable policies for custom Data/ML instructions, frozen with each run."""
 
 CHOICES = {

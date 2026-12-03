@@ -1,3 +1,4 @@
+// Local dependencies used here include MasterStop.tsx.
 import { useEffect, useRef } from 'react';
 import { Layers3 } from 'lucide-react';
 import MasterStop from './MasterStop';

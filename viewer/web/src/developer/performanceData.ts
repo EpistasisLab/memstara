@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in PerformanceTrends.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/developer-performance.test.mjs.
 export type Measurements = {
   calls: number;
   input_tokens: number | null;

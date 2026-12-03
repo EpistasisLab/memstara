@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in main.tsx.
 import {useEffect, useMemo, useState} from 'react';
 import {ReactFlow, Background, Controls, MarkerType, type Node, type Edge} from '@xyflow/react';
 import {ArrowUpRight, ArrowRight, Braces, Check, Copy, FileCode2, GitBranch, Layers3, Search, Waypoints, X} from 'lucide-react';

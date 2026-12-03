@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/combinations.py and
+# ../src/memstara/seed_schedule.py.
+# Cases include "custom skills freeze and execute each selected policy" and "invalid policy is not
+# registered".
+# Some cases replace catalog.resolve with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Saved custom instructions retain an executable policy in immutable run snapshots."""
 import json
 from types import SimpleNamespace

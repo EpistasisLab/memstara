@@ -1,3 +1,7 @@
+// The browser locates "Synthetic study" and "Execution performance" while checking this
+// interaction.
+// Requests matching **/api/** are intercepted here; inspect the route handlers for the responses
+// seen by the page.
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';

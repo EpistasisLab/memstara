@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/pipeline/prompts.py.
+# Cases include "local korean reading copy is not a skill" and "playbook names lists what is
+# there".
+# Some cases replace prompts.AGENT_GUIDANCE_DIR with test doubles; follow those substitutions when
+# interpreting the assertions.
 """The prompt loader."""
 
 from __future__ import annotations

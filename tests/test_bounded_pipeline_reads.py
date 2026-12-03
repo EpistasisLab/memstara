@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/board.py and
+# ../src/memstara/pipeline/failures.py.
+# Cases include "poll bounds cover all trials in current wave and do not scope final archive" and
+# "interrupted board archive preserves previous snapshot".
+# Some cases replace board._TRACE_DIR and board.get_server_by_name with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Current-loop work stays bounded without losing history or replaying writes."""
 
 import asyncio

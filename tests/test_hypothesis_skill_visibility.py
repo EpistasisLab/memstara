@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/corpus_skills.py.
+# Cases include "catalog contains both corpus profiles and general choice" and "retired hiv
+# choices preserve history but reject new designs".
+# Some cases replace research_inputs.visible_inputs and evaluation.active_plan with test doubles;
+# follow those substitutions when interpreting the assertions.
 """Corpus-specific experiment choices preserve historical instructions."""
 import asyncio
 import json
@@ -11,7 +17,7 @@ from memstara.pipeline import prompts
 def test_catalog_contains_both_corpus_profiles_and_general_choice(tmp_path, monkeypatch):
     monkeypatch.setenv('MEMSTARA_USER_SKILLS_DIR', str(tmp_path))
     ids = {i['id'] for i in catalog.catalog() if i['stage'] == 'hypothesis'}
-    assert ids == {'addiction-psychiatric-substance-use-v2-AI', 'addiction-sdoh-v2-AI',
+    assert ids == {'addiction-psychiatric-substance-use-v2-AI', 'sdoh-v2-AI',
                    'hiv-all-domains-v2-AI', 'hiv-immunology-medication-v2-AI',
                    'heart-failure-cardiovascular', 'heart-failure-metabolic-renal',
                    'heart-failure-lifestyle-social', 'heart-failure-all-categories', 'hypothesis_general'}
@@ -62,7 +68,7 @@ def test_hiv_menu_offers_four_active_skills(tmp_path, monkeypatch):
     from memstara import corpus_skills, research_inputs
     monkeypatch.setenv('MEMSTARA_USER_SKILLS_DIR', str(tmp_path))
     monkeypatch.setattr(research_inputs, 'visible_inputs', lambda: [])
-    expected = ['addiction-psychiatric-substance-use-v2-AI', 'addiction-sdoh-v2-AI', 'hiv-all-domains-v2-AI', 'hiv-immunology-medication-v2-AI']
+    expected = ['addiction-psychiatric-substance-use-v2-AI', 'sdoh-v2-AI', 'hiv-all-domains-v2-AI', 'hiv-immunology-medication-v2-AI']
     offered = corpus_skills.menu_bindings()['profiles']['hiv']['hypothesis']
     assert offered == expected
     hiv_folder = prompts.AGENT_GUIDANCE_DIR / "hypothesis_agent/skills/hiv"

@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/activityScope.ts.
+// Check the following behavior in the named test: "numbered runtime calls match their floor-plan
+// stage".
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { matchesActivityStage } from '../src/lib/activityScope.ts';

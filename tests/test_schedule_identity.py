@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/combinations.py and
+# ../src/memstara/control/catalog.py.
+# Cases include "full cycles keep pipeline and replicate distinct" and "display matches actual
+# scheduler for all 480 positions".
+# Some cases replace catalog.resolve with test doubles; follow those substitutions when
+# interpreting the assertions.
 import pytest
 import sys
 from pathlib import Path

@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in reportTransparency.ts and
+// ../components/ReportBody.tsx.
 /** Some agents wrap the entire document in a Markdown fence. Unwrap only that
  * transport wrapper; leave code examples and inline backticks untouched. */
 export function reportMarkdown(text: string): string {

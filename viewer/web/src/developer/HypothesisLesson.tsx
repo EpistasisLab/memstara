@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in AgentExplorer.tsx.
 import KnowledgeFilterUpdate from './KnowledgeFilterUpdate';
 import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {ArrowRight, Pause, Play, ShieldCheck} from 'lucide-react';

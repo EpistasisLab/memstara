@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in pipelines.ts and
+// ../panels/PipelineWorkspace.tsx.
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { RunRequest } from './control';

@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in CombinationDesign.tsx.
 import {lazy, Suspense, useEffect, useState} from 'react';
 import {displayText} from '../lib/displayText';
 const SkillMarkdown = lazy(() => import('./SkillMarkdown'));

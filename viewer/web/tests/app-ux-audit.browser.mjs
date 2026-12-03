@@ -1,3 +1,6 @@
+// The browser locates "Agents" while checking this interaction.
+// Requests matching **/control/** or **/api/** are intercepted here; inspect the route handlers
+// for the responses seen by the page.
 // Read-only UI audit. Every mutation is blocked; no pipeline is started or changed.
 import {chromium} from '@playwright/test';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';

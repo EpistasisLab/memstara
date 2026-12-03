@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/workspaceGeometry.ts.
+// Check the following behavior in the named test: "all panel subsets keep readable nonoverlapping
+// dock slots".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {workspaceGeometry} from '../src/lib/workspaceGeometry.ts';

@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in HypothesisResultsTable.tsx.
+// For the state shown in this view, trace the selectors passed to useControl.
 import {useMemo,useState,useId} from 'react';
 import {ArrowUpRight,BarChart3,ChevronDown,Info,SlidersHorizontal} from 'lucide-react';
 import {boxSummary,calculateMetric,confusionMetrics,confusionObservations,type Metric,type Observation} from '../lib/confusionMetrics';

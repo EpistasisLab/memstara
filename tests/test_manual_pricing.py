@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/stage_models.py and
+# ../src/memstara/manual_pricing.py.
+# Cases include "optional save estimate and disable" and "legacy override cannot be silently
+# overwritten".
+# Some cases replace stage_models.deployment_profiles with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Manual rates are optional, deployment-bound estimates with explicit provenance."""
 from copy import deepcopy
 

@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in HypothesisLesson.tsx.
 import KnowledgeFilterUpdate from './KnowledgeFilterUpdate';
 import {useEffect, useRef, useState} from 'react';
 import {ArrowDown} from 'lucide-react';

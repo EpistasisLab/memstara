@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/pipeline/critic.py.
+# Cases include "invalid candidate is rejected" and "no critic activation for historical run".
+# Some cases replace evaluation.active_plan with test doubles; follow those substitutions when
+# interpreting the assertions.
 import asyncio
 import json
 import pytest

@@ -1,3 +1,4 @@
+// The browser locates "Responsive zoom test" while checking this interaction.
 import {chromium,firefox,webkit} from '@playwright/test';
 import {mkdtemp,writeFile,rm,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';

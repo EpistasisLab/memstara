@@ -1,3 +1,6 @@
+# For concrete inputs and expected outcomes, see ../../tests/test_export_files.py and
+# ../../tests/test_run_artifacts.py.
+# Local dependencies used here include db.py and costs.py.
 """Memstara Viewer — read-only HTTP surface over the two databases.
 
 One polling endpoint on purpose. Six screens each fetching their own slice would send
@@ -97,6 +100,8 @@ async def experiment_inventory():
 
 
 @app.get('/api/experiments/combinations')
+# Translate the browser's experiment identifier into the registry view of its scheduled
+# combinations.
 async def experiment_combinations(experiment_id: str = Query(min_length=1, max_length=200)):
     import experiments
     return await experiments.experiment(experiment_id)

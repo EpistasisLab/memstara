@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../components/ReportTransparency.tsx.
 import { reportLoopText } from './reportLoopText';
 import { reportMarkdown } from './reportMarkdown';
 

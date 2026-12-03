@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/board.py and
+# ../src/memstara/trace/diagnose.py.
+# Cases include "orm export preserves columns without loading relationships" and "edited export
+# and unfinished step cannot certify complete".
+# Some cases replace board._TRACE_DIR and board._CALLS with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Public Motoro step export preserves complete tool I/O with integrity references."""
 import asyncio
 from datetime import UTC, datetime

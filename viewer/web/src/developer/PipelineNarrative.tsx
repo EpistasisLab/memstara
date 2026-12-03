@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in AgentExplorer.tsx.
 import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {ArrowDown, ArrowRight, BookOpen, Check, Database, Pause, Play} from 'lucide-react';
 import './pipeline-narrative.css';

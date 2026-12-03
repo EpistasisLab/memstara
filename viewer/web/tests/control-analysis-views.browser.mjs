@@ -1,3 +1,6 @@
+// The browser locates "View navigation" and "execution-outputs" while checking this interaction.
+// Requests matching **/* are intercepted here; inspect the route handlers for the responses seen
+// by the page.
 import {chromium, expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';

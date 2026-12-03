@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/paths.py and
+# ../src/memstara/control/catalog.py.
+# Cases include "standalone catalog and preserved hashes" and "release content and publication
+# gates".
+# Some cases replace paths.WORKSPACE_ROOT with test doubles; follow those substitutions when
+# interpreting the assertions.
 """A fresh installation resolves current contributed bytes without sibling files."""
 import hashlib
 import importlib.util

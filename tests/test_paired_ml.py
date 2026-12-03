@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/paired_ml.py and
+# ../src/memstara/evaluation.py.
+# Cases include "paused fit survives parent process death" and "completed fit winning pause race
+# is not replayed".
+# Some cases replace evaluation.active_plan and paired_ml.supervise with test doubles; follow
+# those substitutions when interpreting the assertions.
 """Real bounded synthetic selected-model integration; no model API or private data."""
 import asyncio
 import copy

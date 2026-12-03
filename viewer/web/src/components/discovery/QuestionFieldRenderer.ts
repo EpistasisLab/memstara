@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in QuestionSpace.tsx.
 import { pointForId, type Camera, type Point3 } from './geometry';
 
 interface Node { position?:Point3; size?:number; id:number; color:string; active:boolean; arrival:number }

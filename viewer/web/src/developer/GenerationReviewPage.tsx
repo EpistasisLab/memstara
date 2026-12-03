@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in main.tsx.
 import ConceptFeatureMappings from './ConceptFeatureMappings';
 import PathProvenance from '../components/PathProvenance';
 import {useEffect, useRef, useState} from 'react';

@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in history.py and service.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_history_clear.py and
+# ../../../tests/test_history_scope.py.
 """Installation-wide exclusion between execution and history maintenance."""
 
 import fcntl
@@ -93,6 +96,9 @@ def execution_files_guard(directory):
         yield lock
 
 
+# For a worked input to selected_maintenance(), see
+# test_selected_lease_does_not_wait_on_unrelated_execution_or_ml in
+# ../../../tests/test_history_scope.py.
 @contextmanager
 def selected_maintenance(root, paths):
     """Other experiments keep running; only selected execution leases are checked."""

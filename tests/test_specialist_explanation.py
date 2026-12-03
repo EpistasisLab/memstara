@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/okf_expert.py and
+# ../src/memstara/mcp_servers/ml.py.
+# Cases include "real sqlite scopes and read only" and "specialist receives only result scoped
+# feature tool".
+# Some cases replace asyncpg.connect and catalog.specialist_dir with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Scoped real database retrieval and offline specialist handoff integration."""
 
 import asyncio

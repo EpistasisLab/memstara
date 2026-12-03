@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/PipelineWorkspace.tsx.
+// For the state shown in this view, trace the selectors passed to useControl and useLiveOutputs.
 import {createPortal} from 'react-dom';
 import { useMemo, useState, useRef, useLayoutEffect, useEffect } from 'react';
 import { PanelLeftClose, PanelLeftOpen, Trash2 } from 'lucide-react';

@@ -1,3 +1,5 @@
+// This test imports local code from ../src/store/pipelines.ts and ../src/store/liveOutputs.ts.
+// This fixture is loaded by saved-output-counts.fixture.html.
 import {createRoot} from 'react-dom/client';
 import HeaderStatus from '../src/components/HeaderStatus';
 import ExplorationSummary from '../src/components/ExplorationSummary';

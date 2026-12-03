@@ -1,3 +1,6 @@
+// This test imports local code from ../src/developer/ConceptFeatureMappings.tsx and
+// ../src/components/HypothesisGenerationAudit.tsx.
+// This fixture is loaded by developer-mappings.fixture.html.
 import {createRoot} from 'react-dom/client';
 import ConceptFeatureMappings from '../src/developer/ConceptFeatureMappings';
 import type {Audit} from '../src/components/HypothesisGenerationAudit';

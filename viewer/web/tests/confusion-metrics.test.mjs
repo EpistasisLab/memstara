@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/confusionMetrics.ts.
+// Check the following behavior in the named test: "numeric results agree with independent sklearn
+// reference calculations".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {confusionMetrics,calculateMetric,confusionObservations,boxSummary,metricCsv} from '../src/lib/confusionMetrics.ts';

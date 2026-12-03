@@ -1,3 +1,5 @@
+// Use this configuration alongside the PostCSS setup when tracing how a utility class becomes a
+// CSS rule.
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],

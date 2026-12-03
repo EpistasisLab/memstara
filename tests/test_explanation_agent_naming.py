@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/agent_labels.py and
+# ../src/memstara/control/catalog.py.
+# Cases include "old workspace gets new labels without changing skills" and "conflicting legacy
+# and new settings rejected".
 """Agent naming changes preserve saved definitions and historical identities."""
 import json
 

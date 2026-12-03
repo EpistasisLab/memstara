@@ -1,3 +1,5 @@
+// This test imports local code from ../src/components/HypothesisResultsTable.tsx.
+// This fixture is loaded by hypothesis-metrics.fixture.html.
 import {createRoot} from 'react-dom/client';
 import {useState} from 'react';
 import HypothesisResultsTable from '../src/components/HypothesisResultsTable';

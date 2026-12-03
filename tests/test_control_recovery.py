@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/control/recovery.py.
+# Cases include "recovery reattaches only to same process" and "finished schedule with skips
+# survives controller restart".
+# Some cases replace recovery.identity with test doubles; follow those substitutions when
+# interpreting the assertions.
 import json
 
 from memstara.control import recovery

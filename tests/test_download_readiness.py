@@ -1,3 +1,5 @@
+# Cases include "native route probe checks auth and schema without a real export" and "old api or
+# substitute success cannot pass readiness".
 """A deployment must not report ready with a missing/old download API."""
 from io import BytesIO
 import json

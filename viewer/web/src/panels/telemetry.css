@@ -1,3 +1,5 @@
+/* Loaded by TelemetryPanel.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .telemetry-tab-body also occurs in TelemetryPanel.tsx. */
 /* One vertical reading surface. Tables scroll horizontally, never inside a
    second vertical viewport. Container queries also cover resized windows. */
 .telemetry-workspace {

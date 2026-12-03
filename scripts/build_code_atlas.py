@@ -1,3 +1,5 @@
+# Use the resulting inventory for source navigation. Conditional imports and tool dispatch still
+# require following the live execution path.
 """Build a metadata-only code atlas; never read credentials, datasets or run artifacts.
 
 Run from the repository: .venv/bin/python scripts/build_code_atlas.py [--check]
@@ -52,6 +54,8 @@ def layer(path):
     return "foundation"
 
 
+# The atlas follows source imports; a link in this inventory describes a dependency rather than
+# a tool invocation observed during a run.
 def resolve_file(base, paths):
     base = str(Path(base)).replace("\\", "/")
     # Resolve .. without following any filesystem symlinks.

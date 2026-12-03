@@ -1,3 +1,4 @@
+# Follow question_isolation.py for the content used by this rendering step.
 """Two-page, diagram-first reading edition of the verified Methods."""
 from pathlib import Path
 from html import escape

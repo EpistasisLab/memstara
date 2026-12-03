@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../App.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/execution-tiles.fixture.tsx and
+// ../../tests/results-notices.fixture.tsx.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Settings2, X, HelpCircle, Maximize2, Minimize2, RotateCcw } from "lucide-react";
 

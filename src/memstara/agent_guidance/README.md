@@ -5,13 +5,12 @@ Start with the folder for the role you are working on. Each role's `instructions
 | Role | Instructions | Skills and references |
 |---|---|---|
 | Hypothesis generation | [instructions](hypothesis_agent/instructions/) | [skills](hypothesis_agent/skills/) |
-| Concept evidence review | [instructions](concept_evidence_review/instructions/) | — |
 | Data preparation | [instructions](data_agent/instructions/) | [skills](data_agent/skills/) |
 | ML training and evaluation | [instructions](ml_agent/instructions/) | [skills](ml_agent/skills/) · [references](ml_agent/references/) |
 | Result interpretation | [instructions](interpreter_agent/instructions/) | [skills](interpreter_agent/skills/) |
 | Report writing | [instructions](explanation_agent/instructions/) | [skills](explanation_agent/skills/) |
 
-The data, ML, and interpreter agents use the same [instructions for claiming and submitting tasks](shared/).
+The ML and interpreter agents use the same [instructions for claiming and submitting tasks](shared/).
 
 ## Instructions, skills and references
 
@@ -20,13 +19,13 @@ The data, ML, and interpreter agents use the same [instructions for claiming and
 | `instructions/` | The controller selects a procedure for the stage or execution mode. Every skill used in that mode follows its input, tool and submission rules. | During HIV exploration, read OKF material and register proposed concepts with their evidence. |
 | `skills/` | The run assigns a perspective or method to the role. Changing that choice changes how the role carries out its task. | The psychiatric and substance-use skill emphasizes diagnoses and comorbidities. The immunology and medication skill emphasizes immune measurements and drug interactions. |
 | `references/` | The loader supplies background material for the agent to consult. | ML tool documentation. |
-| `shared/` | Multiple roles include the same procedural text in their prompts. | Data, ML and Interpretation share the task-claim procedure. |
+| `shared/` | Multiple roles include the same procedural text in their prompts. | ML and Interpretation share the task-claim procedure. |
 
 ### Where should a new rule go?
 
 Keep the stage and execution mode fixed, then imagine switching skills. A rule that every eligible skill must follow belongs in `instructions/`. A judgment or method that depends on the chosen skill belongs in `skills/`. The controller supplies the scheduled skill when it builds the stage prompt.
 
-- **Same stage, different skill.** Switching from psychiatric and substance-use exploration to immunology and medication keeps `blind_exploration.md` in place. Both skills follow the same registration procedure. The selected skill guides which relationships to investigate in the material.
+- **Same stage, different skill.** Switching from psychiatric and substance-use exploration to immunology and medication keeps `exploration_instruction.md` in place. Both skills follow the same registration procedure. The selected skill guides which relationships to investigate in the material.
 - **Same skill, different stage.** In Experiment 36, Pipeline 1, Rep 1, the psychiatric and substance-use skill guided both exploration (7 concepts) and final selection (8 of 20 unique candidates). The controller ran the matcher between those stages. The final review instructions define when selection begins and which names are eligible. The skill’s **Selecting features** section guides which eligible names best represent the domain concepts. It takes effect when the candidate list arrives.
 
 English Markdown supplies runtime text. Korean translations and Word review copies are for readers.
@@ -36,13 +35,12 @@ English Markdown supplies runtime text. Korean translations and Word review copi
 | Role | Instructions: shared procedure | Skills: selected method or perspective | Reason for the split |
 |---|---|---|---|
 | Hypothesis | Register concepts during exploration. Select columns from matcher candidates during final review. | Psychiatric skills emphasize diagnoses and comorbidities. Immunology and medication skills emphasize immune measurements and drug interactions. | Domains share the registration and selection procedure. The same domain perspective applies across both stages of a run. |
-| Concept evidence review | Judge each concept against the supplied excerpts and return a status, reason and quotations. | No selectable skill. | Every originating hypothesis skill receives the same evidence assessment. |
 | Data | Claim the saved columns and submit one split plan per replicate in a two-way run. | Choose a 70/30, 50/50 or user-defined train/test ratio. | Changing the allocation preserves the selected columns and submission fields. |
 | ML | Train the designated model on the prepared split and record its evaluation and results. | Explicit model skills choose allowed settings. An empty ML choice uses server-fixed logistic regression. | Experiments vary the estimator and who sets its parameters while keeping a common handoff to interpretation. |
 | Interpretation | Read the saved ML results and submit the full interpretation in the interpretation field. | SHAP explains feature contributions. LIME explains behavior around individual predictions. | Either method must attach its output to the same task. |
 | Explanation | Return the complete report through final_answer using the supplied results and evidence. | Explain the results from an HIV and sexual health perspective or an addiction, psychiatric and social perspective. | The clinical lens can change while the report delivery procedure stays the same. |
 
-**Why a shared folder?** Data, ML and Interpretation all include `shared/_claim_preamble.md` in their stage instructions. Each claims a blackboard task with the assigned run_tag and worker, stops on a null task_id, and submits its result under the same worker identity. A single source keeps those ownership rules consistent across all three roles.
+**Why a shared folder?** ML and Interpretation include `shared/_claim_preamble.md` in their stage instructions. Each claims a blackboard task with the assigned run_tag and worker, stops on a null task_id, and submits its result under the same worker identity. A single source keeps those ownership rules consistent across both roles. For Data, Memstara binds the task owner internally when dispatching the claim and submission.
 
 ## Runtime files by role
 
@@ -52,11 +50,11 @@ The last column describes Experiment 36, Pipeline 1, Rep 1. Other choices remain
 
 | File or folder | Purpose and selection rule | Experiment 36 P1 · Rep 1 |
 |---|---|---|
-| [instructions/blind_exploration.md](hypothesis_agent/instructions/blind_exploration.md) | When the run uses OKF, read source material and register concepts with evidence before seeing matched columns. | Used |
-| [instructions/blind_exploration_no_knowledge.md](hypothesis_agent/instructions/blind_exploration_no_knowledge.md) | In model-knowledge-only exploration, register concepts from general knowledge without OKF retrieval. | Other mode |
+| [instructions/exploration_instruction.md](hypothesis_agent/instructions/exploration_instruction.md) | When the run uses OKF, read source material and register concepts with evidence before seeing matched columns. | Used |
+| [instructions/exploration_instruction_no_knowledge.md](hypothesis_agent/instructions/exploration_instruction_no_knowledge.md) | In model-knowledge-only exploration, register concepts from general knowledge without OKF retrieval. | Other mode |
 | [instructions/final_feature_review.md](hypothesis_agent/instructions/final_feature_review.md) | After matching, choose only from the supplied unique names, using the same domain skill. | Used |
 | [skills/hiv/addiction-psychiatric-substance-use-v2-AI.md](hypothesis_agent/skills/hiv/addiction-psychiatric-substance-use-v2-AI.md) | In HIV designs this is the first corpus default when the hypothesis choice is empty. Focus on psychiatric and substance-use concepts. | Selected |
-| [skills/hiv/addiction-sdoh-v2-AI.md](hypothesis_agent/skills/hiv/addiction-sdoh-v2-AI.md) | Select to investigate housing, social support or access to care and identify proxy measurements. | Other choice |
+| [skills/hiv/sdoh-v2-AI.md](hypothesis_agent/skills/hiv/sdoh-v2-AI.md) | Select to investigate housing, social support or access to care and identify proxy measurements. | Other choice |
 | [skills/hiv/hiv-all-domains-v2-AI.md](hypothesis_agent/skills/hiv/hiv-all-domains-v2-AI.md) | Select to follow evidence across any HIV predictor domain, including a single domain if appropriate. | Other choice |
 | [skills/hiv/hiv-immunology-medication-v2-AI.md](hypothesis_agent/skills/hiv/hiv-immunology-medication-v2-AI.md) | Select to investigate immune measurements, treatment indications, adverse effects and drug interactions. | Other choice |
 | [skills/hiv/originals/](hypothesis_agent/skills/hiv/originals/) | Preserved source copies. Skill discovery skips this folder. | Archive |
@@ -64,11 +62,11 @@ The last column describes Experiment 36, Pipeline 1, Rep 1. Other choices remain
 | [skills/heart_failure/](hypothesis_agent/skills/heart_failure/) | Four current heart-failure perspectives. The older heart-failure-all is retired. | Other corpus |
 | [skills/not_used/](hypothesis_agent/skills/not_used/) | Includes the active general default hypothesis_general.md. hypothesis_research and random_features are disabled for new designs. | General default / historical |
 
-### Concept evidence review · `concept_evidence_review/`
+### Archived concept evidence review · `hypothesis_agent/instructions/`
 
 | File or folder | Purpose and selection rule | Experiment 36 P1 · Rep 1 |
 |---|---|---|
-| [instructions/concept_evidence_review.md](concept_evidence_review/instructions/concept_evidence_review.md) | At evidence review, assess concepts against supplied excerpts without tools or a selected skill. Return status, reason and quotations as advisory findings. | 7 reviews |
+| [instructions/concept_evidence_review.md](hypothesis_agent/instructions/concept_evidence_review.md) | Experiment 36 used this instruction to assess citations. Current runs proceed from matching to final feature selection. | 7 reviews |
 
 ### Data · `data_agent/`
 
@@ -114,7 +112,7 @@ The last column describes Experiment 36, Pipeline 1, Rep 1. Other choices remain
 
 | File or folder | Purpose and selection rule | Experiment 36 P1 · Rep 1 |
 |---|---|---|
-| [_claim_preamble.md](shared/_claim_preamble.md) | Automatically inserted into Data, ML and Interpretation. Claim the task for the specified run and submit under the same worker identity. | All three stages |
+| [_claim_preamble.md](shared/_claim_preamble.md) | Automatically inserted into ML and Interpretation. Claim the task for the specified run and submit under the same worker identity. | ML and Interpretation |
 
 ## Where to make a change
 

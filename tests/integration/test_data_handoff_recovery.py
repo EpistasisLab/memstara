@@ -1,3 +1,8 @@
+# This test imports local code from ../../src/memstara/mcp_servers/blackboard.py.
+# Cases include "missing handoff recovery is atomic scoped and bounded" and "committed data
+# handoff is never requeued".
+# Some cases replace tools._pipeline_run with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Exercise the actual MCP recovery transaction against an isolated database."""
 import asyncio
 import json

@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in mcp_servers/ml.py and data_allocation.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_ml_task_inputs.py.
 """Bind ML tools to a claimed board task; never infer a filename from similar paths."""
 
 import json

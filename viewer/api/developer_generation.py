@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in main.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_generation_review.py.
 """Paged, read-only generation-review index; never loads trace bodies for a list."""
 import asyncio
 import json

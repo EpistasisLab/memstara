@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# For concrete inputs and expected outcomes, see ../../../tests/test_selection_search.py and
+# ../../../tests/test_cosine_only_matcher.py.
+# Local dependencies used here include debug_hook.py and ../evaluation.py.
 # SOURCE: SANDBOX-ORIGINAL — not copied from afc-forge. afc-forge exposes the
 #   matcher through its own CLI, not through MCP, so it has no counterpart to
 #   this file. The matcher itself lives in memstara/matcher/ and IS a copy — see the
@@ -149,6 +152,8 @@ def _retrieve(concepts, top_k, offset):
                             plan.get("dataset_sha256"), comparison=comparison)
 
 
+# For a worked input to match_concepts(), see test_both_tool_surfaces_ignore_legacy_filters in
+# ../../../tests/test_cosine_only_matcher.py.
 @mcp.tool()
 def match_concepts(
     concepts: list[str],

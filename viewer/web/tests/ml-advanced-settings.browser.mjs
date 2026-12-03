@@ -1,3 +1,6 @@
+// The browser locates "Experiments" and "Create a pipeline" while checking this interaction.
+// Requests matching **/control/** or **/api/** are intercepted here; inspect the route handlers
+// for the responses seen by the page.
 import {retainedWorkspaceUrl} from './retained-views.mjs';
 import {preparedInputs} from './current-research.fixture.mjs';
 import {openBuildModeFixture} from './build-mode.fixture.mjs';

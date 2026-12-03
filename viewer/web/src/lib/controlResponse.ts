@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../store/pipelines.ts and
+// ../panels/TelemetryPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/controlResponse.test.mjs.
 /** Proxy outages are uncertain responses, never proof that a start was rejected. */
 export async function controlResponse(response: Response) {
   let value;

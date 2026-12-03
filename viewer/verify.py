@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Run the viewer first so these checks can exercise the service endpoints a browser would use.
 """End-to-end checks for the viewer. Run with the viewer up (docker compose up -d).
 
 Every number the screens show is compared against the databases directly, because a

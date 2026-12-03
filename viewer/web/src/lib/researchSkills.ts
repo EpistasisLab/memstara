@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../store/control.ts and
+// newPipelineConfiguration.ts.
+// For concrete inputs and expected outcomes, see ../../tests/research-skills.test.mjs.
 import type {RunRequest} from '../store/control';
 
 type Profile={label:string;hypothesis:string[];report:string[]};

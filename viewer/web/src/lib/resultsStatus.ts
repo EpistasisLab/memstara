@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../components/ExecutionStatusNotice.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/results-status.test.mjs.
 import {isConceptEvidenceReview} from './conceptEvidenceReview.ts';
 import {scheduledLabel,type Schedule} from './replicateIdentity.ts';
 interface PipelineStatus {status: string; message?: string; stage?: string; loop?: number | null; code?: string}

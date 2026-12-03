@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in run_artifacts.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_schedule_identity.py.
 """Public experiment units derived from immutable scheduler metadata."""
 
 def identity(config, position):

@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in report_inputs.py and specialist_xai.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_path_reporting.py and
+# ../../tests/test_feature_audit.py.
 """Source-relative path disclosure; advisory only, never a selection policy.
 
 Evidence is agent-declared use checked against archived annotations, not proof of
@@ -123,6 +126,8 @@ def task_provenance(refs, config_path, *, run_tag, trial, question_id, path_uses
     return result
 
 
+# For a worked input to handoff(), see test_receipt_is_blind_and_handoff_is_idempotent in
+# ../../tests/integration/test_blind_exploration_postgres.py.
 def handoff(plan, task):
     if not enabled(plan):
         return None

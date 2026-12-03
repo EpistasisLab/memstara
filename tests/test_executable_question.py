@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/board.py and
+# ../src/memstara/pipeline/failures.py.
+# Cases include "missing housing regenerates same trial and only committed task succeeds" and
+# "writer does not reuse failed or another writers question".
+# Some cases replace board.call_board_tool and board.call_agent with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Missing housing data regenerates a question instead of entering Explanation."""
 import asyncio
 import json

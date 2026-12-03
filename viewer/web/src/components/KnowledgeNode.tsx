@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in chain.tsx and
+// ../panels/PipelineWorkspace.tsx.
+// For the state shown in this view, trace the selectors passed to useControl.
 import PipelineSettings from './PipelineSettings';
 import { useRef, useState, useEffect } from "react";
 import { createPortal } from "react-dom";

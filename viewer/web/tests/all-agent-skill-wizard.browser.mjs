@@ -1,3 +1,6 @@
+// The browser locates "Experiments" and "Use CI dataset" while checking this interaction.
+// Requests matching **/api/** or **/control/** are intercepted here; inspect the route handlers
+// for the responses seen by the page.
 import {corpusSkillBindings} from './corpus-skill-bindings.fixture.mjs';
 import {preparedInputs,fixtureSkillId} from './current-research.fixture.mjs';
 import {openBuildModeFixture} from './build-mode.fixture.mjs';

@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../components/KnowledgeProvenance.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/knowledgeProvenance.test.mjs.
 /** Defensive rendering of recorded source declarations, never a novelty score. */
 const object = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;

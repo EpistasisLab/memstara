@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ExplanationEvidence.tsx and
+// ResultEvidenceVisuals.tsx.
 import type { Result } from '../types';
 import { validationEvidence } from '../lib/metricEvidence';
 

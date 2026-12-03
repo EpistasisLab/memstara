@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/board.py and
+# ../src/memstara/mcp_servers/data.py.
+# Cases include "canonical question and hypothesis share target" and "interpretation caveat cannot
+# become terminal failure".
+# Some cases replace bb._pipeline_run and board.call_board_tool with test doubles; follow those
+# substitutions when interpreting the assertions.
 """The Q315 mismatch must fail before work is created, without a model or patient data."""
 import asyncio
 import json

@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/llm.py and
+# ../src/memstara/pricing_compat.py.
+# Cases include "worker leaves motoro calculator untouched" and "motoro usage callback keeps
+# ownership".
+# Some cases replace cost_accounting.estimate with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Memstara must never replace or independently calculate Motoro pricing."""
 from unittest.mock import Mock
 import pytest

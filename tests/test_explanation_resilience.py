@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/mcp_servers/ml.py.
+# Cases include "sparse predictors keep metrics and honest explanations" and "permutation
+# variability and final split scope are serializable".
+# Some cases replace evaluation._explain and Pipeline.fit with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Regression coverage for sparse predictors and supplementary explanation failures."""
 import json
 

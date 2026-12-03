@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in main.py and costs.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_motoro_records.py and
+# ../../tests/test_cost_accounting.py.
 """Read local cost evidence without rewriting historical run records."""
 import json
 import math

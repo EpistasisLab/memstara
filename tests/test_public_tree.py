@@ -1,3 +1,7 @@
+# Cases include "local config cannot be published without ignore rules" and "secret patterns fail
+# without printing values".
+# Some cases replace module.ROOT with test doubles; follow those substitutions when interpreting
+# the assertions.
 """Publication checks must reject local settings even if force-added to Git."""
 
 import importlib.util

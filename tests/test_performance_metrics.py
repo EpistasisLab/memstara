@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/mcp_servers/ml.py.
+# Cases include "metrics match independent sklearn calculations" and "real mcp worker persists and
+# passes metrics to both specialists".
+# Some cases replace Pipeline.fit and performance.bootstrap_intervals with test doubles; follow
+# those substitutions when interpreting the assertions.
 """Measured CV/Test metrics, leakage boundaries, durable predictions and worker handoff."""
 import copy
 import json

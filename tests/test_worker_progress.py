@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/scheduler.py and
+# ../src/memstara/pipeline/exploration.py.
+# Cases include "committed row does not advance past live agent" and "board fallback prefers
+# claimed work and normalizes interpretation".
 """Progress must follow outstanding invocations after a tool commits its row."""
 import asyncio
 import json

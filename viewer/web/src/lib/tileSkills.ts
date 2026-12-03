@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in outputTileFilters.ts and
+// ../components/OutputSkillFlow.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/tile-skills.test.mjs.
 import {scheduleIdentity} from './replicateIdentity.ts';
 import type {RunConfiguration, Result, Snapshot} from '../types.ts';
 

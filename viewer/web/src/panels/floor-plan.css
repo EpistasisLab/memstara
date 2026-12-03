@@ -1,3 +1,5 @@
+/* Loaded by ScenePanel.tsx and PipelineWorkspace.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .floor-canvas also occurs in PipelineWorkspace.tsx. */
 /* Scoped to the spatial view; the surrounding workspace retains its visual identity. */
 .floor-observatory { display:flex; flex-direction:column; height:100%; width:100%; color:#334155; background:#fcfdfd; }
 .floor-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:15px 19px; border-bottom:1px solid #e4ebe9; background:linear-gradient(110deg,#f3f7f4,#fcfdfd); }

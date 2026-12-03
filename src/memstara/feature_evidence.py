@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in report_inputs.py and
+# mcp_servers/blackboard.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_specialist_explanation.py.
 """Read-only evidence from the selected columns of a single completed result."""
 
 import json

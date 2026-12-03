@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/path_inventory.py and
+# ../src/memstara/mcp_servers/okf.py.
+# Cases include "conservative annotations" and "path inventory survives citation persistence".
+# Some cases replace okf._bundle_root with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Source declarations are never promoted into verified scientific novelty."""
 import json
 

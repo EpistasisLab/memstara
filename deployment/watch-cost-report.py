@@ -1,3 +1,5 @@
+# Costs are observed after loop completion. Use the run tag to relate each observation to its
+# execution.
 """Append a Motoro cost snapshot after completed loops; never control experiments.
 
 This one-shot observer reads local completion records and HTTP GET endpoints only.

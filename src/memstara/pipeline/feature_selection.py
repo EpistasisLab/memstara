@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in hybrid.py and snapshot.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_feature_selection.py and
+# ../../../tests/test_selection_search.py.
 """Frozen original-column selection policy for web All Combinations runs."""
 
 import hashlib
@@ -7,6 +10,9 @@ import random
 VERSION = "original_predictors_4_20_v1"
 
 
+# For a worked input to freeze(), see
+# test_no_silent_baseline_additions_or_changes_to_selected_pipeline in
+# ../../../tests/test_feature_selection.py.
 def freeze(plan, *, minimum=4):
     """Use the frozen eligible catalog; never inspect outcomes or model scores."""
     columns = [r["column"] for r in plan["feature_context"]["features"]]
@@ -37,6 +43,8 @@ def freeze(plan, *, minimum=4):
     }
 
 
+# For a worked input to context(), see test_data_handoff_blocks_changed_predictors_before_ml in
+# ../../../tests/test_feature_selection.py.
 def context(plan, wave):
     policy = (plan or {}).get("feature_selection_policy")
     if not policy:
@@ -114,6 +122,8 @@ def scoped(plan, wave):
     }
 
 
+# For a worked input to validate(), see test_guided_count_boundaries in
+# ../../../tests/test_feature_selection.py.
 def validate(columns, plan, trial):
     selected = context(plan, trial)
     if selected is None:
@@ -155,6 +165,9 @@ def validate(columns, plan, trial):
     return result
 
 
+# For a worked input to hypothesis_tools(), see
+# test_random_tool_boundary_does_not_disable_guided_mapping in
+# ../../../tests/test_feature_selection.py.
 def hypothesis_tools(tools, plan, wave):
     """Only the random condition removes knowledge retrieval and semantic remapping."""
     from memstara.pipeline.no_knowledge import selected as no_knowledge, tools_for_condition, scope

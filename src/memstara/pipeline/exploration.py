@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py and proposal.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_combinations.py and
+# ../../../tests/test_run_ownership.py.
 """Round scheduling with cooperative pause and cancellation."""
 
 import asyncio
@@ -37,6 +40,9 @@ async def wait_for_new_questions(run_dir: Path, dry_streak: int):
         marker.unlink(missing_ok=True)
 
 
+# For a worked input to write_progress(), see
+# test_sparse_retry_close_keeps_original_combination_number in
+# ../../../tests/test_continuous_exploration.py.
 def write_progress(run_dir, iteration, stage, tasks=None, *, completed=False):
     """Publish stage-based progress; elapsed time never implies completion."""
     import json
@@ -100,6 +106,9 @@ def report_block_reason(row, loop, trials=1):
     return None
 
 
+# For a worked input to record_round(), see
+# test_sparse_retry_close_keeps_original_combination_number in
+# ../../../tests/test_continuous_exploration.py.
 def record_round(run_dir, iteration, outcome, reason="", *, reason_code=None):
     """Keep attempted rounds separate from verified end-to-end completion.
 

@@ -1,3 +1,5 @@
+// This test imports local code from ../src/types.ts and ../src/store/viewer.ts.
+// This fixture is loaded by execution-tiles.fixture.html.
 import {createRoot} from 'react-dom/client';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import WindowWorkspace from '../src/components/WindowWorkspace';

@@ -1,3 +1,5 @@
+/* Loaded by ExplorationSummary.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .memstara-brand also occurs in WindowWorkspace.tsx. */
 /* A fixed identity row owns the toggle. Only the overview body expands. */
 .window-workspace-shell.window-workspace-shell { padding-left:4px; padding-right:8px; }
 .memstara-header { flex-shrink:0; min-width:0; margin-left:-4px; margin-right:-8px; color:rgb(var(--ink)); background:rgb(var(--panel)); border-bottom:1px solid rgb(var(--line)); }

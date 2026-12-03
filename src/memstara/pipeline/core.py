@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py and hybrid.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_agent_explorer.py and
+# ../../../tests/test_scene_identity.py.
 """Board agent provisioning, trial perspectives and tool selection."""
 
 from __future__ import annotations
@@ -77,6 +80,9 @@ def temperature_for(trial: int) -> float:
 # same name on the next run. So editing a prompt in this file does **not** reach an
 # already-created agent by itself — `_ensure_agent` finds what differs and updates it.
 
+# For a worked input to _ensure_agent(), see
+# test_same_model_refreshes_changed_endpoint_and_generation_settings in
+# ../../../tests/test_board_model_provisioning.py.
 async def _ensure_agent(name: str, **kwargs: Any) -> Any:
     """Idempotent by name, but refresh the definition when it has drifted.
 
@@ -167,6 +173,8 @@ def _sole(books: dict[str, list[str]], stage: str) -> str:
     return (books.get(stage) or [""])[0]
 
 
+# For a worked input to board_workers(), see test_agent_names_are_separate_across_independent_runs
+# in ../../../tests/test_pipeline_workspace.py.
 def board_workers(playbooks: dict[str, list[str]] | None = None, namespace: str = "") -> dict[str, tuple[str, str]]:
     """Worker key -> (agent name, the playbook that worker carries).
 
@@ -205,6 +213,9 @@ def board_workers(playbooks: dict[str, list[str]] | None = None, namespace: str 
     return {key: (f"{name}-{namespace}" if namespace else name, book) for key, (name, book) in out.items()}
 
 
+# For a worked input to provision_board_agents(), see
+# test_six_agent_profiles_reach_workers_and_question_run in
+# ../../../tests/test_board_model_provisioning.py.
 async def provision_board_agents(
     *,
     provider: str = "",
@@ -249,6 +260,10 @@ def stage_of(worker_key: str) -> str:
 # --------------------------------------------------------------------------- #
 
 
+# The caller supplies the servers and names allowed for a role. The returned definitions are the
+# tools the worker can actually request.
+# For a worked input to tools_for(), see test_mapping_stage_still_has_catalog in
+# ../../../tests/test_dataset_blind_questions.py.
 def tools_for(
     registry: Any,
     servers: set[str],

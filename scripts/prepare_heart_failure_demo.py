@@ -1,3 +1,4 @@
+# Local dependencies used here include ../src/memstara/heart_failure_demo.py.
 """Prepare the bundled HeartFailure demonstration without changing source data."""
 import argparse
 import json

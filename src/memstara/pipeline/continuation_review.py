@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in llm.py and board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_continuation_review.py and
+# ../../../tests/test_same_item_repair.py.
 """Durable operational decisions, separate from scientific evidence and success."""
 
 from datetime import UTC, datetime

@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/paired_ml.py and
+# ../src/memstara/evaluation.py.
+# Cases include "current skill freeze excludes old and checks method" and "specialist web
+# configuration freezes exact sources".
+# Some cases replace catalog.specialist_dir and bb._pipeline_run with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Four real method/model paths, saved-model replay and scoped specialist handoffs."""
 import asyncio
 import copy

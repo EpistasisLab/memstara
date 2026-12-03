@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/research_inputs.py.
+# Cases include "complete cases preserve source and record selection" and "bundled inputs are
+# complete and prepare without external folders".
 """Demo preparation is explicit, non-imputing and preserves original data."""
 import csv
 import importlib.util

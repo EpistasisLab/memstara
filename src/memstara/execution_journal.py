@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in pipeline/board.py and
+# pipeline/proposal.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_incremental_execution_journal.py
+# and ../../tests/integration/test_incremental_registry.py.
 """Durable per-agent records; legacy aggregate files remain readable snapshots."""
 
 import json

@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../components/InterfaceHelp.tsx.
 import { HELP } from './help';
 import { VIEWS } from './views';
 

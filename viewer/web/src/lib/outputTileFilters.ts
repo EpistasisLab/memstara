@@ -1,3 +1,7 @@
+// To trace how this module is used, follow its import in ../store/outputNavigation.ts and
+// ../panels/ExecutionOutputsPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/low-similarity.test.mjs and
+// ../../tests/output-tile-filters.test.mjs.
 import {hypothesisSummaryRows} from './hypothesisSummary.ts';
 import {similarityReview, type SimilarityFilter} from './lowSimilarity.ts';
 import type {Snapshot} from '../types.ts';

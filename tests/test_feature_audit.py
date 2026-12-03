@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/combinations.py and
+# ../src/memstara/path_reporting.py.
+# Cases include "saved input and provenance are independent" and "reports verified concept
+# category in both exports".
+# Some cases replace audit.fetch_results and audit.atomic_json with test doubles; follow those
+# substitutions when interpreting the assertions.
 import asyncio
 import csv
 import hashlib

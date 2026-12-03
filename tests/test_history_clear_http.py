@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/control/history.py and
+# ../src/memstara/control/service.py.
+# Cases include "reset http requires confirmation blocks mutations and preserves ownership".
+# Some cases replace service.HISTORY and service.WORKSPACE with test doubles; follow those
+# substitutions when interpreting the assertions.
 """The destructive HTTP surface is confirmed, asynchronous and idle by default."""
 import json
 import threading

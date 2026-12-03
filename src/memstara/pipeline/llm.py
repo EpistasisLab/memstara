@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py and hello.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_paired_ml.py and
+# ../../../tests/test_pricing_compat.py.
 """Experiment request policies on Motoro's public LLM methods.
 
 The temporary transport compatibility boundary lives in motoro_transport.py.
@@ -23,6 +26,9 @@ _options: ContextVar[dict[str, Any] | None] = ContextVar("memstara_request_optio
 _installed = False
 
 
+# For a worked input to record_response(), see
+# test_provider_termination_evidence_excludes_response_content in
+# ../../../tests/test_completion_repair.py.
 def record_response(context, response, max_tokens):
     """Persist termination evidence without response text or tool arguments."""
     if not context:
@@ -62,6 +68,9 @@ def interpretation_saved(messages):
     return False
 
 
+# For a worked input to defer_question_termination(), see
+# test_termination_guard_is_scoped_and_preserves_call_arguments in
+# ../../../tests/test_question_submission_execution.py.
 def defer_question_termination(result, tools, context):
     """Let Motoro execute requested tools before accepting a simultaneous finish.
 
@@ -128,6 +137,9 @@ def record_repair_recovery(context, files, attempt):
             )
 
 
+# For a worked input to request_options(), see
+# test_long_context_deadlines_and_request_scope_are_consistent in
+# ../../../tests/test_pipeline_compatibility.py.
 def request_options(kwargs):
     options = _options.get()
     if options is None:
@@ -170,6 +182,9 @@ def request_options(kwargs):
     return result
 
 
+# For a worked input to request_scope(), see
+# test_long_context_deadlines_and_request_scope_are_consistent in
+# ../../../tests/test_pipeline_compatibility.py.
 @contextmanager
 def request_scope(model):
     global _installed
@@ -210,6 +225,8 @@ def request_scope(model):
         _options.reset(token)
 
 
+# For a worked input to tool_contracts(), see test_tool_schema_retains_field_names_without_prose
+# in ../../../tests/test_tool_argument_repair.py.
 def tool_contracts(tools):
     """Keep executable JSON schemas, including fields literally named 'description'."""
     def schema(value):
@@ -285,6 +302,10 @@ def _receipt_for_model(receipt):
     return result
 
 
+# This projection controls which parts of a tool result the next model call sees. The stored
+# observation is the place to look for the original result.
+# For a worked input to tool_observations(), see test_server_assembles_parameters_before_fit in
+# ../../../tests/test_paired_ml.py.
 def tool_observations(messages):
     """Keep raw tool receipts in the audit log and project before context paging."""
     projected = []
@@ -308,6 +329,8 @@ def tool_observations(messages):
     return projected
 
 
+# For a worked input to provider_messages(), see test_content_blocks_and_images_remain_in_order in
+# ../../../tests/test_pipeline_compatibility.py.
 def provider_messages(messages, model):
     from motoro.engine.patterns.prompts.reason_act import REASON_ACT_SYSTEM_PROMPT
 
@@ -346,6 +369,9 @@ def provider_messages(messages, model):
     return [{"role": "system", "content": blocks}, *messages[end:]]
 
 
+# For a worked input to with_current_assignment(), see
+# test_live_assignment_survives_missing_history_and_duplicate_claim in
+# ../../../tests/integration/test_postgres.py.
 async def with_current_assignment(messages, worker, run_tag):
     """Pin live ownership outside the bounded tool history on every board-worker request."""
     if not run_tag or not re.fullmatch(r"(data|ml|interpret)#[1-9][0-9]*", worker):
@@ -364,7 +390,11 @@ async def with_current_assignment(messages, worker, run_tag):
         await conn.close()
     if task_id is None:
         return messages
-    assignment = {"worker": worker, "task_id": task_id}
+    from memstara.evaluation import active_plan
+
+    assignment = {"task_id": task_id}
+    if not (worker.startswith("data#") and (active_plan() or {}).get("data_worker_binding") == "controller_v1"):
+        assignment["worker"] = worker
     return [*messages, {"role": "user", "content": json.dumps({"current_assignment": assignment})}]
 
 

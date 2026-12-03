@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/FeedPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/neutral-skill-labels.fixture.tsx.
 import { displayText } from '../lib/displayText';
 import {lazy,Suspense,useState} from 'react';
 import {ChevronDown} from 'lucide-react';

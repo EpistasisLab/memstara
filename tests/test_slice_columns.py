@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/mcp_servers/data.py.
+# Cases include "comma name is not split" and "surrounding whitespace is stripped but the name is
+# not altered".
 # SOURCE: SANDBOX-ORIGINAL — not copied from afc-forge. afc-forge has no MCP
 #   data server, so there is no counterpart upstream.
 """`slice_columns` takes a LIST — the regression guard for the comma bug.

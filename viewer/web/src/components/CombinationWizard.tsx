@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/PipelineCreationDialog.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/responsive-scroll.fixture.tsx.
 import ExplanationLengthSettings, {explanationLengthError} from './ExplanationLengthSettings';
 import { displayText, skillLabel } from '../lib/displayText';
 import {overridesForSkills} from '../lib/mlOverrides';

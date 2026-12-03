@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/core.py and
+# ../src/memstara/pipeline/failures.py.
+# Cases include "recorded stage names resolve without renaming" and "reviewer json survives motoro
+# output unwrapping".
 import json
 from types import SimpleNamespace
 

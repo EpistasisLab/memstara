@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in lib/chain.ts and lib/icons.ts.
+// For concrete inputs and expected outcomes, see ../tests/ba-explorer.fixture.tsx and
+// ../tests/retained-views.fixture.tsx.
 import type {ReplicateIdentity} from './lib/replicateIdentity';
 /** Shapes returned by the API. Written by hand rather than generated: the surface is
  *  small, and a hand-written type is where a field's meaning can be recorded. */

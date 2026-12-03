@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../components/ValidationStatus.tsx and
+// ../components/ExplanationEvidence.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/metric-evidence.test.mjs.
 import type { Result } from '../types';
 
 type Point = NonNullable<NonNullable<NonNullable<Result['evaluation']>['explanation']>['operating_point']>;

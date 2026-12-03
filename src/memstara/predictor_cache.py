@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in pipeline/board.py and research_inputs.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_predictor_cache.py.
 """Prepare semantic predictor indexes before pipeline readiness checks, for any CSV."""
 
 from __future__ import annotations
@@ -11,6 +13,8 @@ import tempfile
 import time
 
 
+# For a worked input to ensure(), see test_cache_build_reuse_and_repair in
+# ../../tests/test_predictor_cache.py.
 def ensure(catalog: Path | None = None) -> dict:
     """Serialize builders and publish only a fully validated cache; never call an LLM."""
     import numpy as np

@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/core.py and
+# ../src/memstara/pipeline/board.py.
+# Cases include "fast path advances while other path is running" and "sparse work rotates across
+# all interpreter skills".
+# Some cases replace board.board_state and board.call_board_tool with test doubles; follow those
+# substitutions when interpreting the assertions.
 import asyncio
 from unittest.mock import AsyncMock
 

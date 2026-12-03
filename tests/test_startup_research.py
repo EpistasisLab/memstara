@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/corpus_skills.py and
+# ../src/memstara/research_inputs.py.
+# Cases include "bundled startup is repeatable and uses heart failure skills" and "invalid user
+# study does not hide bundled study".
 """Automatic research registration preserves sources and existing registrations."""
 import json
 from pathlib import Path

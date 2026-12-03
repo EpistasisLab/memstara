@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in workspace.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_selective_retry.py and
+# ../../../tests/test_failed_loop_retry.py.
 """Prepare a new attempt from the failed ordinal, never rewrite old evidence."""
 
 import copy
@@ -6,7 +9,11 @@ from pathlib import Path
 from typing import Any
 
 
-def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=False, updated_skills=False, updated_data_skills=False, updated_feature_review=False):
+# A retry needs the original run identity as well as the requested changes. Keep the link to the
+# earlier execution when tracing a recovered replicate.
+# For a worked input to configuration_for_retry(), see
+# test_retry_preserves_frozen_explanation_length in ../../../tests/test_failed_loop_retry.py.
+def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=False, updated_skills=False, updated_data_skills=False, updated_feature_review=False, graph_recovery=False, source_extraction=False):
     if updated_data_skills and (not incomplete or updated_skills):
         raise ValueError("Updated data skills require a selective data-only retry")
     root = Path(record["run_dir"])
@@ -110,6 +117,17 @@ def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=Fa
         for key in ("experiment_policy", "hypothesis_policy", "dataset_sha256", "y_column")
         if key in frozen
     }
+    if graph_recovery:
+        from memstara.pipeline.source_discovery import GRAPH_COMPARISON
+
+        policy = result["_retry_experiment_policy"].get("hypothesis_policy", {})
+        if not incomplete or policy.get("existing_graph_review") != GRAPH_COMPARISON:
+            raise ValueError("Graph recovery requires an incomplete schedule with existing graph comparison")
+        policy["recover_graph_alternative"] = True
+        if source_extraction:
+            from memstara.pipeline.source_extraction import VERSION
+
+            policy["source_candidate_extraction"] = VERSION
     if updated_feature_review:
         from memstara.pipeline.prompts import load_prompt
         review = result["_retry_experiment_policy"].get("hypothesis_policy", {}).get("final_feature_review")

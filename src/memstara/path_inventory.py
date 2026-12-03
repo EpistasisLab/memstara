@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in novelty.py and mcp_servers/okf.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_okf_bundle_surface.py and
+# ../../tests/test_knowledge_provenance.py.
 """Inventory explicit Markdown instance rows without inferring edge provenance."""
 
 from __future__ import annotations
@@ -14,6 +17,9 @@ def evidence_shard_header(fields: dict[str, Any], cells: list[str]) -> bool:
             and [c.casefold() for c in cells[:3]] == ["#", "origin (hiv)", "bridge"])
 
 
+# For a worked input to path_inventory(), see
+# test_path_inventory_unknown_formats_fences_duplicates_and_bounds in
+# ../../tests/test_knowledge_provenance.py.
 def path_inventory(body: str, fields: dict[str, Any] | None = None) -> dict[str, Any]:
     """Recognize Instances and explicitly typed evidence-shard tables.
 
@@ -88,6 +94,8 @@ def path_inventory(body: str, fields: dict[str, Any] | None = None) -> dict[str,
     }
 
 
+# For a worked input to visible_paths(), see test_metapath_source_semantics_and_document_local_ids
+# in ../../tests/test_okf_bundle_surface.py.
 def visible_paths(body, fields, start, end, *, include_offset=False):
     """Return addressable KG table rows fully contained in this browse window."""
     kind = str(fields.get("type", "")).casefold()

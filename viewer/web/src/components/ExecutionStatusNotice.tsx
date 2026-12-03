@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/ResultsPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/execution-status.fixture.tsx.
 import {useSnapshot} from '../store/viewer';
 import {useState} from 'react';
 import {resultsStatus} from '../lib/resultsStatus';

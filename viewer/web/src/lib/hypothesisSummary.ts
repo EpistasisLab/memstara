@@ -1,3 +1,7 @@
+// To trace how this module is used, follow its import in outputTileFilters.ts and
+// linkedOutputExport.ts.
+// For concrete inputs and expected outcomes, see ../../tests/model-label.test.mjs and
+// ../../tests/hypothesis-summary.test.mjs.
 import {publicEvidence} from './publicEvidence.ts';
 import {similarityExport} from './lowSimilarity.ts';
 import type {Result} from '../types.ts';

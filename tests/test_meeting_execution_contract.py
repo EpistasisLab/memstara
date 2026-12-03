@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/combinations.py.
+# Cases include "manual split uses user fraction and server seed for every replicate" and "empty
+# data selection builds manual split and disallows mixing".
 """Meeting 17/18/22: manual split fractions and immutable per-execution seeds."""
 import json
 from types import SimpleNamespace

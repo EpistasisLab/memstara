@@ -1,3 +1,5 @@
+# For concrete inputs and expected outcomes, see ../../tests/test_cost_accounting.py.
+# Local dependencies used here include env.py and cost_accounting.py.
 """Legacy offline public-meter inspection; direct account billing is disabled.
 
 Run `python -m memstara.azure_costs --help`. No model inference is performed.
@@ -13,6 +15,9 @@ from urllib.request import urlopen
 RETAIL = "https://prices.azure.com/api/retail/prices"
 
 
+# For a worked input to fetch_meters(), see
+# test_retail_pagination_is_complete_and_rejects_foreign_hosts in
+# ../../tests/test_cost_accounting.py.
 def fetch_meters(query, fetch=None):
     def get(url):
         with urlopen(url, timeout=30) as response:
@@ -35,6 +40,8 @@ def fetch_meters(query, fetch=None):
     return items
 
 
+# For a worked input to normalize_meter(), see test_meter_unit_conversion_and_rejection in
+# ../../tests/test_cost_accounting.py.
 def normalize_meter(items, meter_id, region, now=None):
     now = now or datetime.now(UTC)
     matches = [

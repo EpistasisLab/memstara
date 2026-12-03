@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../../developer.html.
 import {lazy, StrictMode, Suspense} from 'react';
 import {createRoot} from 'react-dom/client';
 const Atlas = lazy(() => import('./Atlas'));

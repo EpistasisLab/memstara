@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in ../env.py and catalog.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_combinations.py and
+# ../../../tests/test_ml_overrides.py.
 """What a start request may contain, and nothing else.
 
 This module turns one JSON object into the argument list for
@@ -152,6 +155,10 @@ def _text(body: Mapping[str, Any], key: str) -> str:
     return value.strip()
 
 
+# This is the boundary between a saved web configuration and the arguments understood by the
+# board command.
+# For a worked input to build_argv(), see test_zero_trials_is_refused in
+# ../../../tests/test_control_request.py.
 def build_argv(
     body: Mapping[str, Any],
     offered: Iterable[str],

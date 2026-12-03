@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/operational.py and
+# ../src/memstara/stage_models.py.
+# Cases include "catalog comes from installed motoro" and "provider errors are sanitized and
+# redirects refused".
+# Some cases replace mc.CATALOG and mc.get_capabilities with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Motoro metadata must control both the GUI choices and actual frozen requests."""
 import json
 from io import BytesIO

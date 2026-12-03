@@ -1,3 +1,7 @@
+// The browser opens history-clear.fixture.html; its entry script supplies the page used by these
+// checks.
+// The browser identifies cached-results and cached-snapshot by test ID; those identifiers link the
+// checks to the rendered components.
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({headless:true,executablePath:process.env.MEMSTARA_BROWSER_EXECUTABLE});

@@ -1,3 +1,5 @@
+# Local dependencies used here include ../src/memstara/corpus_skills.py and
+# ../src/memstara/mcp_servers/okf.py.
 """Validate combined HIV inputs in the runtime image, without model calls."""
 import json
 import os
@@ -22,7 +24,7 @@ def main():
     assert any(doc.address.startswith("addiction-kb/mechanisms/") for doc in docs)
     papers = [doc for doc in docs if doc.address.startswith("hiv-suppression/")
               and doc.path.name.split("_", 1)[0].isdigit()]
-    literature = root / "hiv-suppression"
+    literature = root / "HIV-Suppression-Literature"
     catalog = {json.loads(line)["file"] for line in (literature / "_catalog.jsonl").read_text().splitlines()}
     assert catalog and {doc.path.relative_to(literature).as_posix() for doc in papers} == catalog
     result = json.loads(okf.okf_search("housing food insecurity stigma", domain="hiv-suppression"))

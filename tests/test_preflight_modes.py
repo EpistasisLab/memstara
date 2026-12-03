@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/env.py and ../src/memstara/preflight.py.
+# Cases include "required sources depend on modes" and "isolated install can disable sibling
+# environment".
+# Some cases replace env._provenance and preflight.check_env_files with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Environment diagnostics follow selected inputs without starting services."""
 
 from itertools import product

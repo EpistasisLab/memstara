@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in HypothesisGenerationAudit.tsx and
+// ../developer/GenerationReviewPage.tsx.
 export type ConceptEvidenceReviewRecord = {
   version: string; status: string; question_id: number; reviewer_run_id?: string | null;
   writer_run_id?: string; reason?: string;

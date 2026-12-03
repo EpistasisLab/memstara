@@ -1,3 +1,5 @@
+/* Loaded by HistoryClearButton.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .history-clear-backup also occurs in HistoryClearButton.tsx. */
 .history-clear-trigger{display:inline-flex;align-items:center;gap:5px;align-self:center;min-height:34px;padding:6px 8px;border:1px solid rgb(var(--line));border-radius:7px;color:rgb(var(--ink-soft));font-size:11px;white-space:nowrap;background:rgb(var(--panel));}
 .history-clear-trigger:hover{color:rgb(var(--ink));border-color:rgb(var(--ink-soft));}
 .history-clear-dialog{width:min(570px,calc(100vw - 24px));max-height:calc(100dvh - 32px);margin:auto;padding:22px;overflow:auto;border:1px solid rgb(var(--line));border-radius:14px;background:rgb(var(--panel));color:rgb(var(--ink));box-sizing:border-box;}

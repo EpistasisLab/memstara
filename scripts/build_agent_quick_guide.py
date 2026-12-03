@@ -1,3 +1,4 @@
+# Follow question_isolation.py for the content used by this rendering step.
 """Build a six-page, Korean reading guide. Render PDF with its companion script."""
 from pathlib import Path
 from html import escape

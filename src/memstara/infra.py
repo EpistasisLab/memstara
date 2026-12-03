@@ -1,3 +1,4 @@
+# For concrete inputs and expected outcomes, see ../../tests/test_infra.py.
 """Inspect, or start only existing, explicitly pinned local backing services.
 
 No provisioning, container replacement, migration, volume mutation or .env output.

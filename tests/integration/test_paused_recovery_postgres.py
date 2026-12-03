@@ -1,3 +1,7 @@
+# This test imports local code from ../../src/memstara/blackboard.py and
+# ../../src/memstara/pipeline/checkpoint.py.
+# Cases include "reconcile preserves completed and foreign tasks" and "foreign owner blocks
+# without changing database".
 """Paused recovery against a disposable PostgreSQL schema."""
 import json
 

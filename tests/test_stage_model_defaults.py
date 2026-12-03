@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/combinations.py and
+# ../src/memstara/stage_models.py.
+# Cases include "new workspace and launch freeze deployment profiles" and "same assignment accepts
+# legacy saved design".
+# Some cases replace stage_models.deployment_profiles with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Deployment routing reaches new configurations and launch arguments."""
 import json
 

@@ -1,7 +1,10 @@
+// To trace how this module is used, follow its import in ../App.tsx.
 export const LIVE_REFRESH_MS = 500;
 export const IDLE_REFRESH_MS = 3000;
 
 /** Schedule from request start, while allowing only one request at a time. */
+// The caller supplies the interval so an active run and an idle workspace can refresh at
+// different rates.
 export function pollContinuously(poll: () => Promise<void>, interval: () => number) {
   let stopped = false;
   let running = false;

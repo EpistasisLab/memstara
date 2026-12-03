@@ -1,3 +1,5 @@
+# This test imports local code from ../src/memstara/ml_input_record.py.
+# Cases include "records fitted encoder order and missing metadata".
 from types import SimpleNamespace
 from memstara.ml_input_record import fitted_input_record
 

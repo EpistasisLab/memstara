@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/env.py and ../src/memstara/local_setup.py.
+# Cases include "project file replaces shell and ignores sibling" and "dataset execution requires
+# explicit ui target".
+# Some cases replace env._provenance and asyncpg.connect with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Project settings cannot silently inherit another installation's credentials."""
 import json
 

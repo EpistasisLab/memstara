@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/llm.py and
+# ../src/memstara/pipeline/failures.py.
+# Cases include "capped turn repaired before any tool dispatch" and "interpreter reserves
+# submission turns after claim leaves history".
+# Some cases replace service._complete_with_tools_once and service._request with test doubles;
+# follow those substitutions when interpreting the assertions.
 """Incomplete model turns must never be mistaken for a completed handoff."""
 import asyncio
 import copy

@@ -1,3 +1,6 @@
+// The browser locates "Experiments" and "All Combinations" while checking this interaction.
+// Requests matching **/control/** or **/api/** are intercepted here; inspect the route handlers
+// for the responses seen by the page.
 import {preparedInputs,fixtureSkillId} from './current-research.fixture.mjs';
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';

@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in dataset_upload.py and
+# startup_research.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_csv_only_check.py.
 """Create an explicit complete-case installation demo without modifying donor data."""
 
 import csv

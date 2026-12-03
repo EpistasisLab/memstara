@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in paired_ml.py and mcp_servers/ml.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_paired_ml.py and
+# ../../tests/test_ml_task_inputs.py.
 """Paired feature-group comparisons, derived from the persisted question mapping.
 
 Only the blackboard data handoff writes the context. The ML tool cannot choose
@@ -28,6 +31,8 @@ def validate_baseline(columns, target, dataset=None):
     return columns
 
 
+# For a worked input to write_context(), see test_two_way_handoff_fit_and_replay in
+# ../../tests/test_two_way_allocation.py.
 def write_context(subset_path, task, snapshot, *, data_allocation=None):
     from memstara.paths import DEFAULT_OUTPUT_DIR
 

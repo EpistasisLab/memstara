@@ -1,3 +1,7 @@
+// To trace how this module is used, follow its import in ../App.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/responsive-scroll.fixture.tsx and
+// ../../tests/neutral-skill-labels.fixture.tsx.
+// For the state shown in this view, trace the selectors passed to useControl and usePipelines.
 import ExplanationLengthSettings, {explanationLengthError} from '../components/ExplanationLengthSettings';
 import { displayText, skillLabel } from '../lib/displayText';
 import {mlOverridesError,overridesForSkills,type MlOverrides} from '../lib/mlOverrides';

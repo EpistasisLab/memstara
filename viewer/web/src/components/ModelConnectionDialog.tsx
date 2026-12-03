@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in WindowWorkspace.tsx.
 import { useEffect, useRef, useState } from "react";
 import { Cpu, RefreshCw, X } from "lucide-react";
 

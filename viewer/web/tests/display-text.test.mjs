@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/telemetry.ts and ../src/lib/displayText.ts.
+// Check the following behavior in the named test: "historical specialist IDs have role labels even
+// with missing or old catalog titles".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { displayText, displayJson, skillLabel } from '../src/lib/displayText.ts';

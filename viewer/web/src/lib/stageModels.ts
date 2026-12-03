@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../store/control.ts and
+// ../components/KnowledgeModelInfo.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/stage-models.test.mjs.
 export type ModelIdentity = {provider: string; model: string};
 // Historical/incomplete snapshots remain displayable; the backend validates launches.
 export type StageProfiles = Partial<Record<'question' | 'hypothesis' | 'data' | 'ml' | 'interpretation' | 'non_explanation_agents' | 'explanation_agent' | 'analysis' | 'explanation' | 'qwen' | 'sonnet', ModelIdentity>>;

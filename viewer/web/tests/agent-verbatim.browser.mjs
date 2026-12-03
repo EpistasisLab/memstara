@@ -1,3 +1,7 @@
+// The browser opens agent-verbatim.fixture.html; its entry script supplies the page used by these
+// checks.
+// The browser identifies report-page by test ID; those identifiers link the checks to the rendered
+// components.
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {expect} from '@playwright/test';

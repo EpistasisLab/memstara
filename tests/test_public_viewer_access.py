@@ -1,3 +1,5 @@
+# This test imports local code from ../src/memstara/control/access.py.
+# Cases include "network browser get and post" and "invalid configuration fails closed".
 """Exercise the real HTTP guard without loading model or database dependencies."""
 import ast
 import os

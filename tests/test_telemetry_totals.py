@@ -1,3 +1,6 @@
+# This test imports local code from ../viewer/api/telemetry.py and ../viewer/api/conversation.py.
+# Cases include "distinct calls and partial pricing" and "final stage conversation does not
+# truncate agent outputs".
 """Aggregation must never double count, invent durations, or hide missing prices."""
 import sys
 from pathlib import Path

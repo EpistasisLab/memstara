@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in main.tsx.
 import {isConceptEvidenceReview} from '../lib/conceptEvidenceReview';
 import {useEffect, useRef, useState} from 'react';
 import {ArrowDownToLine, ArrowUpFromLine, Activity, ChevronRight, CircleCheck, CircleAlert, Clock3, Play, Pause, Workflow, Search, Database, Brain, FlaskConical, ChartNoAxesCombined, FileText, MessageSquare} from 'lucide-react';

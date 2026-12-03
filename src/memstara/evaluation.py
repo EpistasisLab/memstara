@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in paired_ml.py and comparisons.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_paired_ml.py and
+# ../../tests/test_ml_overrides.py.
 """Deterministic binary-classification evaluation, shared by the MCP tool and controls."""
 
 from __future__ import annotations
@@ -45,6 +48,8 @@ def validate(plan: dict) -> dict:
     return out
 
 
+# For a worked input to active_plan(), see test_override_cannot_change_statistical_settings in
+# ../../tests/test_ml_resource_override.py.
 def active_plan() -> dict | None:
     source = os.environ.get("MEMSTARA_RUN_CONFIG", "")
     if not source:
@@ -77,6 +82,8 @@ def active_plan() -> dict | None:
     return plan
 
 
+# For a worked input to model_for(), see test_real_categorical_mapping_and_signed_attributions in
+# ../../tests/test_specialist_xai.py.
 def model_for(engine: str, seed: int, trial: int = 0):
     from sklearn.ensemble import RandomForestClassifier
     from sklearn.linear_model import LogisticRegression
@@ -104,6 +111,9 @@ def model_for(engine: str, seed: int, trial: int = 0):
     raise ValueError(f"Unsupported model: {engine}")
 
 
+# For a worked input to validate_clean_dataset(), see
+# test_whitespace_and_case_insensitive_missing_tokens in
+# ../../tests/test_dataset_upload_imputation.py.
 def validate_clean_dataset(
     path: Path, target: str, *, allow_missing: bool = False, missing_policy=None, require_numeric=None
 ):
@@ -176,6 +186,9 @@ def validate_clean_dataset(
     return df
 
 
+# For a worked input to discovery_partition(), see
+# test_all_engines_replay_saved_input_after_original_removed in
+# ../../tests/test_ml_reproducibility.py.
 def discovery_partition(y, seed, fraction=0.2):
     """Reserve a stratified cohort before adaptive exploration; never score the reserve here."""
     import numpy as np
@@ -198,6 +211,8 @@ def discovery_partition(y, seed, fraction=0.2):
     }
 
 
+# For a worked input to evaluation_splits(), see test_imputer_is_fitted_inside_each_cv_fold in
+# ../../tests/test_dataset_upload_imputation.py.
 def evaluation_splits(y, plan: dict, partition=None):
     """Check every requested hold-out before fitting or provisioning paid agents."""
     import numpy as np
@@ -245,6 +260,8 @@ def evaluation_splits(y, plan: dict, partition=None):
     return splits
 
 
+# For a worked input to preflight(), see test_native_policy_still_rejects_infinity in
+# ../../tests/test_input_preflight.py.
 def preflight(
     path: Path,
     target: str,
@@ -267,6 +284,10 @@ def preflight(
     evaluation_splits(frame[target], plan, partition=partition)
 
 
+# Start here to trace the predictions and metrics from one training request. Use
+# performance_metrics for the definitions of individual measures.
+# For a worked input to score(), see test_tampered_input_is_rejected in
+# ../../tests/test_ml_reproducibility.py.
 def score(
     path: Path,
     target: str,

@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/experiment_registry.py.
+# Cases include "proposal records use saved io and attempts" and "proposal io cannot read a
+# symlink outside execution".
 """Proposal provenance stays distinct from real Motoro agent-run evidence."""
 import json
 import uuid

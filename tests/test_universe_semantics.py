@@ -1,3 +1,5 @@
+# Cases include "neighbors use embeddings and new records keep coordinates" and "cleared universe
+# drops cached vectors and projection".
 import importlib.util
 from pathlib import Path
 import numpy as np

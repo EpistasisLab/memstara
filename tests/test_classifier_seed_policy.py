@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/reproducibility.py.
+# Cases include "each replicate classifier uses its split seed" and "frozen policy does not depend
+# on current defaults".
+# Some cases replace evaluation.active_plan with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Real fits verify split/model seed equality and preserve historical behavior."""
 import json
 from pathlib import Path

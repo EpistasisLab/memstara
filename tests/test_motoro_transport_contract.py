@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/llm.py and
+# ../src/memstara/pipeline/motoro_transport.py.
+# Cases include "changed transport fails before provider call" and "all transport paths reject non
+# markdown system content".
+# Some cases replace LLMService._complete with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Exercise the public Motoro entry point as well as compatibility failures."""
 import asyncio
 from types import SimpleNamespace

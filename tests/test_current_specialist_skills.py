@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/control/catalog.py and
+# ../src/memstara/pipeline/prompts.py.
+# Cases include "contributed skills load into intended prompts" and "source edit changes
+# provenance".
+# Some cases replace catalog.specialist_dir and catalog.user_dir with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Shared specialist skills are exact current files, never archived substitutes."""
 import pytest
 from memstara.control import catalog

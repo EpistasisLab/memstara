@@ -1,3 +1,5 @@
+// This test imports local code from ../src/App.tsx and ../src/store/pipelines.ts.
+// This fixture is loaded by legacy-creation.fixture.html.
 import {createRoot} from 'react-dom/client';
 import {useEffect,useState} from 'react';
 import App from '../src/App';

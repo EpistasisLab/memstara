@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in llm.py and board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_stage_payload_evidence.py and
+# ../../../tests/test_request_payload_evidence.py.
 """Private, durable application-service payload evidence; never raw HTTP headers."""
 
 import dataclasses
@@ -15,6 +18,9 @@ from uuid import UUID
 from memstara.pipeline.diagnostics import call_loop, request_id
 
 
+# For a worked input to normalize(), see
+# test_orm_export_preserves_columns_without_loading_relationships in
+# ../../../tests/test_stage_payload_evidence.py.
 def normalize(value):
     if isinstance(value, (datetime, date)):
         return value.isoformat()
@@ -49,6 +55,9 @@ def normalize(value):
     raise TypeError("Unsupported evidence value")
 
 
+# For a worked input to redact(), see
+# test_redaction_handles_nested_fields_echoed_json_and_known_values in
+# ../../../tests/test_request_payload_evidence.py.
 def redact(value):
     """Remove credential fields and configured secret values, including echoed JSON."""
     secrets = [
@@ -83,6 +92,10 @@ def redact(value):
     return walk(normalize(value))
 
 
+# Use the request ID to join the model input and output across files. The returned reference can
+# be recorded without copying the payload into the run log.
+# For a worked input to save(), see test_invalid_request_identity_does_not_write_outside_root in
+# ../../../tests/test_request_payload_evidence.py.
 def save(context, kind, payload):
     """Return an integrity reference, or visibly mark incomplete coverage without replay."""
     if context is None:
@@ -120,6 +133,8 @@ def write_private(path, value):
         stream.write(raw)
         stream.flush()
         os.fsync(stream.fileno())
+    # Publish only after the complete redacted payload has been flushed; a reader must never see a
+    # partially written JSON document.
     os.replace(temporary, path)
     fd = os.open(path.parent, os.O_RDONLY)
     try:

@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/matcher/catalog.py and
+# ../src/memstara/matcher/service.py.
+# Cases include "codes types medication and family do not override cosine" and "both tool surfaces
+# ignore legacy filters".
+# Some cases replace service.get_matcher with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Operational retrieval uses only cosine ranks, with no semantic floor."""
 import json
 

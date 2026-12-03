@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/control/catalog.py and
+# ../src/memstara/control/service.py.
+# Cases include "workspace http scans once and refreshes next request" and "aliases refresh after
+# response".
+# Some cases replace service.RUNS_DIR and service.WORKSPACE with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Workspace polling scans history once without making recovery stale."""
 import json
 from concurrent.futures import ThreadPoolExecutor

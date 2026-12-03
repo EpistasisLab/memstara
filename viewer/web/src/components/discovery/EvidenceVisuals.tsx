@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../../panels/DiscoveryPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../../tests/neutral-skill-labels.fixture.tsx.
 import { displayText, skillLabel } from '../../lib/displayText';
 import AucAssessment from '../AucAssessment';
 import { useState } from 'react';

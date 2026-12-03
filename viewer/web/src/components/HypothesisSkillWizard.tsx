@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in CombinationWizard.tsx and
+// CustomSkillUpload.tsx.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { useControl, type SkillInfo } from '../store/control';

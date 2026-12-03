@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_stage_contracts.py and
+# ../../../tests/test_shared_document_roles.py.
 """Prepare one call's effective input and tool boundary, without executing a model.
 
 Composition order is explicit here: scoped knowledge policy, frozen input contract,
@@ -21,6 +24,8 @@ class PreparedCall:
     instruction_layers: tuple[str, ...]
 
 
+# For a worked input to prepare_call(), see test_reference_is_additive_and_only_for_ml in
+# ../../../tests/test_shared_document_roles.py.
 def prepare_call(stage, prompt, tools, plan, loop):
     layers = ["stage_driver_input"]
     from memstara.pipeline.scientific_policy import check_primary_tools

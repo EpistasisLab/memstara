@@ -1,10 +1,14 @@
+# This test imports local code from ../src/memstara/control/catalog.py and
+# ../src/memstara/pipeline/prompts.py.
+# Cases include "demo skill can be selected and reaches hypothesis prompt" and "separate domains
+# and knowledge free control".
 """Offline catalog-to-agent wiring; no paid model execution."""
 import pytest
 
 from memstara.control.catalog import catalog, resolve, validate_selection
 from memstara.pipeline.prompts import load_prompt
 
-SKILLS = ['addiction-psychiatric-substance-use-v2-AI', 'addiction-sdoh-v2-AI', 'hiv-all-domains-v2-AI', 'hiv-immunology-medication-v2-AI']
+SKILLS = ['addiction-psychiatric-substance-use-v2-AI', 'sdoh-v2-AI', 'hiv-all-domains-v2-AI', 'hiv-immunology-medication-v2-AI']
 
 
 @pytest.mark.parametrize('name', SKILLS)

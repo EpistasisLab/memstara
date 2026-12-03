@@ -1,3 +1,9 @@
+# This test imports local code from ../../src/memstara/blackboard.py and
+# ../../src/memstara/pipeline/core.py.
+# Cases include "receipt is blind and handoff is idempotent" and "forced okf prediction reaches
+# selected column".
+# Some cases replace okf._bundle_root and core._ensure_agent with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Controller-to-data handoff with real PostgreSQL and scripted model turns."""
 
 import asyncio
@@ -301,54 +307,18 @@ async def test_source_to_matcher_and_interrupted_model_turn(database, tmp_path, 
     ]
 
 
-@pytest.mark.parametrize("review_outcome", ["rejected", "service_failure"])
-async def test_advisory_review_does_not_gate_handoff(database, tmp_path, scenario, monkeypatch, review_outcome):
-    from unittest.mock import AsyncMock
-    from memstara.pipeline import concept_evidence_review as reviews
-    from memstara.pipeline import core
-
+async def test_frozen_reviewer_is_skipped_at_handoff(database, tmp_path, scenario):
     plan, proposal = scenario
-    plan["concept_evidence_review_policy"] = reviews.VERSION
-    plan["prompts"]["board/concept_evidence_review:"] = {"system_prompt": "Review the evidence"}
-    reply = {
-        "concepts": [
-            {"concept": name, "reason": "Insufficient evidence", "status": "not_supported", "evidence": []}
-            for name in proposal["predictor_concepts"]
-        ]
-    }
-    board = SimpleNamespace(
-        _TRACE_DIR=tmp_path / "trace",
-        _CALLS=[],
-        call_agent=AsyncMock(return_value=(json.dumps(reply), {"run_id": "review"})),
-    )
-    monkeypatch.setattr("memstara.stage_models.deployment_profiles", lambda: {})
-    monkeypatch.setattr("memstara.stage_models.for_stage", lambda *args: {})
-    monkeypatch.setattr(core, "_ensure_agent", AsyncMock(return_value=SimpleNamespace(id="reviewer")))
-
-    if review_outcome == "service_failure":
-        from memstara.pipeline.failures import stop_execution
-
-        async def fail_review(*args, stage, **kwargs):
-            stop_execution(tmp_path, stage, 1, TimeoutError("review service unavailable"))
-
-        board.call_agent.side_effect = fail_review
-
-    async def review(conn, eid, config, wave):
-        await reviews.review_exploration(board, None, conn, eid, config, wave)
+    plan["concept_evidence_review_policy"] = "concept_evidence_review_v1"
 
     async def ask(config, messages):
         if len(messages) == 2:
             return call("propose_questions", {"questions": [proposal]})
         return {"role": "assistant", "content": "Finished."}
 
-    task = await explore(database, tmp_path, plan, 0, 0, ask=ask, review=review, score=lambda c, a: {"first": 0.75})
+    task = await explore(database, tmp_path, plan, 0, 0, ask=ask, score=lambda c, a: {"first": 0.75})
     assert task
-    qid = await database.fetchval("SELECT question_id FROM memstara_questions")
-    record = reviews.saved_review(tmp_path / "config.json", qid, "sample")
-    expected = "not_supported" if review_outcome == "rejected" else "unable_to_assess"
-    assert [r["status"] for r in record["concepts"]] == [expected, expected]
-    assert not (tmp_path / "pipeline_failure.json").exists()
-    assert record["source_receipt"]["exploration_id"] and "first" not in board.call_agent.call_args.args[1]
+    assert not (tmp_path / "concept_evidence_review").exists()
 
 
 @pytest.mark.parametrize("succeeds,expected_attempts", [(True, 2), (False, 1)])
@@ -386,6 +356,11 @@ async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypa
     from unittest.mock import AsyncMock
 
     plan, proposal = scenario
+    from memstara.pipeline.prompts import load_prompt
+
+    with monkeypatch.context() as fresh:
+        fresh.delenv("MEMSTARA_RUN_CONFIG")
+        plan["prompts"]["board/blind_exploration:"] = load_prompt("board/blind_exploration")
     if registration == "register_concepts":
         plan["hypothesis_policy"]["concept_registration_tool"] = registration
     profile = {"provider": "openai", "model": "gpt-4o-mini"}
@@ -720,6 +695,9 @@ async def test_final_review_controls_data_handoff(database, scenario, tmp_path, 
     if not selected_count:
         if count:
             assert details[0] == f"Selected 0 of {count} candidate features. Candidates measure a different outcome."
+            exported = json.loads((tmp_path / "empty_feature_selection_loop_1_trial_1.json").read_text())
+            assert exported["columns"] == [] and exported["without_individual_reason"] == names
+            assert len(exported["concepts"]) == 2
         assert task is None and reasons[0] == ("no_features_selected" if count else "no_features")
         return
     row = dict(await database.fetchrow("SELECT * FROM memstara_blackboard WHERE task_id=$1", task))

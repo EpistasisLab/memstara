@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/ControlPanel.tsx.
+// For the state shown in this view, trace the selectors passed to useResultNotices and useViewer.
 import { useId } from 'react';
 import { BarChart3 } from 'lucide-react';
 import { useViewer } from '../store/viewer';

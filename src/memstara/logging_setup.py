@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in pipeline/board.py and pipeline/hello.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_durable_checkpoint.py and
+# ../../tests/test_request_trace_isolation.py.
 """Configure log output for the sandbox scripts.
 
 Core deliberately does not do this. `CoreSettings` declares `log_level` and every core
@@ -390,6 +393,8 @@ class _Tee:
         return getattr(self._stream, name)
 
 
+# For a worked input to tee_console(), see test_resume_preserves_console_history in
+# ../../tests/test_durable_checkpoint.py.
 @contextmanager
 def tee_console(path: Path | str, *, append: bool = False) -> Iterator[Path]:
     """Mirror stdout and stderr into *path* for the duration of the block.

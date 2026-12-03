@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../panels/ScenePanel.tsx.
 import { useEffect } from "react";
 import { useReactFlow } from "@xyflow/react";
 

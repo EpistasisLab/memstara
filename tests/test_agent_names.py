@@ -1,3 +1,6 @@
+# This test imports local code from ../viewer/api/stores.py.
+# Cases include "a playbook suffixed name resolves to its stage" and "an unknown name is passed
+# through not guessed at".
 """`stores`'s agent-name resolution — the thing that broke when agent names stopped"""
 
 from __future__ import annotations

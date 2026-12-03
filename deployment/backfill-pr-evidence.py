@@ -1,3 +1,4 @@
+# Local dependencies used here include ../src/memstara/precision_recall_evidence.py.
 """Idempotent permanent PR evidence migration, with an optional completion watcher."""
 import argparse
 import json

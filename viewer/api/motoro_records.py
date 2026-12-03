@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in main.py and developer.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_motoro_records.py and
+# ../../tests/test_continuation_views.py.
 """Authoritative Motoro records, joined only through saved invocation IDs.
 
 Memstara owns execution/loop attribution; all runtime fields below come from Motoro.

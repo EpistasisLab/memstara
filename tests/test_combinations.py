@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/paths.py and ../src/memstara/combinations.py.
+# Cases include "twenty four combinations three rows repeat exactly" and "blind factors count
+# replicates and keep turns separate".
+# Some cases replace catalog.resolve and service.WORKSPACE with test doubles; follow those
+# substitutions when interpreting the assertions.
 import asyncio
 from collections import Counter
 import pytest

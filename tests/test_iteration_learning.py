@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/pipeline/board.py.
+# Cases include "feedback excludes foreign future and unfinished tasks" and "missing iteration
+# context is a clear contract error".
+# Some cases replace board.call_board_tool and board.call_agent with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Offline checks for adaptive lineage, information scope and untouched validation rows."""
 import asyncio
 import json

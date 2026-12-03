@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/board.py and
+# ../src/memstara/pipeline/checkpoint.py.
+# Cases include "empty batches do not complete or advance loop" and "mismatched saved state is
+# rejected".
+# Some cases replace regeneration.retry_delay and board.call_agent with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Question failures stay in the same Loop; only verified questions complete its phase."""
 
 import asyncio

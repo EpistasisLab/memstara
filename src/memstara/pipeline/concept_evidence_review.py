@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in llm.py and board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_concept_evidence_review.py
+# and ../../../tests/test_okf_concept_origin.py.
 """Advisory semantic review of question concepts using their own retrieval receipts."""
 import hashlib
 import json
@@ -56,6 +59,9 @@ def decode(value):
     return value
 
 
+# For a worked input to receipt_evidence(), see
+# test_only_verified_evidence_before_exact_question_submission in
+# ../../../tests/test_concept_evidence_review.py.
 def receipt_evidence(root, call, question_id):
     """Only tool results preceding this question's successful submission, hash verified."""
     ref = call.get("step_evidence") or {}
@@ -108,6 +114,10 @@ def unavailable(concepts, reason):
     return [{"concept": c, "status": "unable_to_assess", "reason": reason, "evidence": []} for c in concepts]
 
 
+# Each quoted source in the assessment must resolve to evidence supplied to this reviewer.
+# For a worked input to validate_response(), see
+# test_verdicts_require_exact_concepts_and_real_quotes in
+# ../../../tests/test_concept_evidence_review.py.
 def validate_response(text, concepts, evidence):
     value = json.loads(text)
     rows = value.get("concepts") if isinstance(value, dict) else None
@@ -165,6 +175,8 @@ async def review_exploration(board, registry, conn, exploration, plan, wave):
     await review_concepts(board, registry, plan, rows, wave, exploration=exploration)
 
 
+# For a worked input to review_concepts(), see test_interrupted_review_is_not_replayed in
+# ../../../tests/test_concept_evidence_review.py.
 async def review_concepts(board, registry, plan, rows, wave, *, exploration=None):
     layout = frozen_layout(plan)
     if layout is None:
@@ -245,6 +257,8 @@ async def review_concepts(board, registry, plan, rows, wave, *, exploration=None
         stage = f"{layout.stage_prefix}-{qid}"
         token = advisory_review_stage.set(stage if exploration is not None else None)
         try:
+            # Give the reviewer its own agent identity. Its task below contains the saved
+            # concepts and evidence excerpts from the exploration.
             agent = await _ensure_agent(
                 f"memstara-{layout.stage_prefix}-{plan['run_tag']}-{qid}", **definition,
                 model_config=ModelConfig(**for_stage(plan.get("stage_models") or deployment_profiles(), "question")),

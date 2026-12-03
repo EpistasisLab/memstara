@@ -1,3 +1,4 @@
+// This test imports local code from ../src/components/csvClassValues.ts.
 import {csvClassValues} from '../src/components/csvClassValues.ts';
 import assert from 'node:assert/strict';
 assert.deepEqual({...csvClassValues('\uFEFFa,b,c\r\n"a,b","say ""yes""",0\r\n"line\nbreak",no,1\r\n"a,b",NA,2\r\n')},{a:['a,b','line\nbreak'],b:['say "yes"','no'],c:[]});

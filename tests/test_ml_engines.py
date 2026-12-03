@@ -1,3 +1,5 @@
+# This test imports local code from ../src/memstara/mcp_servers/ml.py.
+# Cases include "xgboost takes the seed it is given" and "no seed is written into this module".
 # SOURCE: SANDBOX-ORIGINAL — not copied from afc-forge. afc-forge has no ML tool
 #   server, so there is no counterpart upstream.
 """`_make_model` — one engine, and one seed that reaches it."""

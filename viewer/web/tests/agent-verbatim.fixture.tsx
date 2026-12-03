@@ -1,3 +1,5 @@
+// This test imports local code from ../src/store/viewer.ts and ../src/store/pipelines.ts.
+// This fixture is loaded by agent-verbatim.fixture.html.
 import {createRoot} from 'react-dom/client';
 import {Provider} from '@radix-ui/react-tooltip';
 import ResultsPanel from '../src/panels/ResultsPanel';

@@ -1,3 +1,5 @@
+// The browser opens cost-evidence.fixture.html; its entry script supplies the page used by these
+// checks.
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({headless:true});

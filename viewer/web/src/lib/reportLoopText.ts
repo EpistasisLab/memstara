@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in reportTransparency.ts and
+// ../components/ReportBody.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/metric-evidence.test.mjs.
 /** Display-only migration of explicit legacy analysis references. Stored records,
  * code, citations, clinical trials and optimizer/retry terminology remain intact. */
 export function reportLoopText(text: string, analysesPerLoop?: number): string {

@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py and preparation.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_pause_runtime.py and
+# ../../../tests/test_paired_ml.py.
 """Pause time is not agent execution time; ML waits are observable across processes."""
 
 import asyncio
@@ -24,6 +27,8 @@ def pause_wrapper_settings(settings, policy):
     return settings.model_copy(update={key: ceiling for key in fields})
 
 
+# For a worked input to active_timeout(), see test_paused_time_does_not_expire_agent_budget in
+# ../../../tests/test_pause_runtime.py.
 @asynccontextmanager
 async def active_timeout(seconds, root):
     marker = Path(root) / "pause.request" if root else None
@@ -75,6 +80,8 @@ def ml_pause_count(root):
     return count
 
 
+# For a worked input to wait_for_ml_resume(), see
+# test_paused_fit_releases_global_lock_and_publishes_wait in ../../../tests/test_pause_runtime.py.
 def wait_for_ml_resume(marker, lock):
     """The worker is already dead. Release the global fit slot while paused."""
     import fcntl

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Local dependencies used here include ../src/memstara/matcher/rules.py and
+# ../src/memstara/matcher/config.py.
 # SOURCE: SANDBOX-ORIGINAL — not copied from afc-forge. This replaces upstream's
 #   `ade-forge build-catalog` / `ade-forge embed-catalog` CLI, which needs the
 #   descriptor system. It calls the ported code; it is not ported code.

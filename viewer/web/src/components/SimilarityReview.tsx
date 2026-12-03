@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in SimilarityModal.tsx.
 import {AlertTriangle, CheckCircle2, CircleHelp} from 'lucide-react';
 import type {Result} from '../types';
 import {similarityReview} from '../lib/lowSimilarity';

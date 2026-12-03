@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../panels/PipelineWorkspace.tsx.
 import { Handle, Position } from '@xyflow/react';
 import { Database } from 'lucide-react';
 

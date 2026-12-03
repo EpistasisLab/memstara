@@ -1,3 +1,4 @@
+// Follow prepend_methods_overview.py for the content used by this rendering step.
 // Rebuild: bash docs/build_pdf.sh --methods-flowcharts [EN KR]
 // Mermaid 11.12.0 and the existing Playwright browser are local dependencies.
 const fs=require('fs'),path=require('path');

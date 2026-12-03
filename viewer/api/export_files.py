@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in main.py and prepared_exports.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_export_files.py and
+# ../../tests/test_path_reporting.py.
 """Stream lossless linked evidence into private temporary downloads.
 
 The viewer database remains SELECT-only. Temporary files are unlinked immediately

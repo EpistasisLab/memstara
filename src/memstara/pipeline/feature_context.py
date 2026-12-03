@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in snapshot.py and ../control/service.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_feature_context.py and
+# ../../../tests/test_research_inputs.py.
 """Frozen predictor metadata, with safe eligibility for selected-model combinations."""
 
 import csv
@@ -10,6 +13,8 @@ def minimum_predictors(mode):
     return 1 if mode == "matcher_no_feedback" else 4
 
 
+# For a worked input to freeze_feature_context(), see
+# test_missing_target_and_empty_predictors_fail_closed in ../../../tests/test_feature_context.py.
 def freeze_feature_context(
     dataset: Path, target: str, *, require_complete: bool = False, missing_policy=None, require_numeric=None, minimum=4
 ) -> dict:

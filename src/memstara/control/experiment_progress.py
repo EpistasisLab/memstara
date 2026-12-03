@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in workspace.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_experiment_progress.py.
 """Count original schedule positions across explicit continuation attempts."""
 
 from collections import Counter
@@ -6,6 +8,9 @@ from pathlib import Path
 from memstara.logical_experiment import lineage, read, selected_loops
 
 
+# For a worked input to summarize(), see
+# test_broken_history_is_unknown_not_a_smaller_successful_total in
+# ../../../tests/test_experiment_progress.py.
 def summarize(record, *, source_indexes=None):
     if not record:
         return None

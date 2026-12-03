@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in Atlas.tsx.
 import {useEffect, useMemo, useReducer, useState, useSyncExternalStore} from 'react';
 import {ReactFlow, Background, Controls, BaseEdge, getBezierPath, MarkerType, Position, type EdgeProps, type Edge, type Node} from '@xyflow/react';
 import {BookOpen, Bot, Database, FileBox, Globe, Network, Pause, Play, RotateCcw, SkipBack, SkipForward, ArrowRight, Maximize2, Focus, Code2, Eye} from 'lucide-react';

@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/combinations.py and
+# ../src/memstara/control/retry.py.
+# Cases include "retry preserves source and starts at failed ordinal" and "exploration retry
+# resumes existing execution".
+# Some cases replace workspace.configuration and catalog.resolve with test doubles; follow those
+# substitutions when interpreting the assertions.
 """A retry preserves evidence and original ordinals instead of replaying completed loops."""
 import json
 

@@ -1,3 +1,5 @@
+# The Host and Origin used by the browser matter here because a direct container request takes a
+# different route.
 """Check the browser proxy using the configured public Host and Origin."""
 import json
 import base64

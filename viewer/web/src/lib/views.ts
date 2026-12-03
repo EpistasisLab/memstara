@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../App.tsx and interfaceHelp.ts.
+// For concrete inputs and expected outcomes, see ../../tests/results-notices.fixture.tsx.
 import {
   Stethoscope,
   BarChart3,

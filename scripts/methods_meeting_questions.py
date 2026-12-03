@@ -1,3 +1,4 @@
+# The Methods build uses these editorial inputs when assembling the meeting questions material.
 """Shared, bilingual meeting questions and evidence-based answers."""
 items=[]
 def add(time,quote,title,request,answer,open_,refs):items.append(dict(time=time,quote=quote,title=title,request=request,answer=answer,open=open_,refs=refs))

@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/control/catalog.py and
+# ../src/memstara/pipeline/prompts.py.
+# Cases include "two builtin ml choices and common contract" and "retired ml skills are
+# unavailable".
 """Only model choices are exposed; retired skill IDs are unavailable."""
 import pytest
 from memstara.control.catalog import catalog, resolve

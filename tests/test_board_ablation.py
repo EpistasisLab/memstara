@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/pipeline/board.py.
+# Cases include "no okf contract keeps target and mapping without fake sources" and "ablation
+# never hydrates persisted knowledge servers".
+# Some cases replace evaluation.active_plan and board.MCPServerRegistry with test doubles; follow
+# those substitutions when interpreting the assertions.
 import asyncio
 import uuid
 from types import SimpleNamespace

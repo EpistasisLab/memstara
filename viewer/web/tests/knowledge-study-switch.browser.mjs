@@ -1,3 +1,6 @@
+// The browser locates "Study switch fixture" and "Experiments" while checking this interaction.
+// Requests matching **/control/** or **/api/** are intercepted here; inspect the route handlers
+// for the responses seen by the page.
 import {retainedWorkspaceUrl} from './retained-views.mjs';
 import {corpusSkillBindings} from './corpus-skill-bindings.fixture.mjs';
 import {chromium} from '@playwright/test';

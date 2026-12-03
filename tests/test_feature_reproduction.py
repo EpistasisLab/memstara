@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/feature_reproduction.py.
+# Cases include "archive survives original removal and replays random selection" and "extraction
+# cannot write into another runs bundle".
+# Some cases replace reproduction.environment and reproduction.SOURCE with test doubles; follow
+# those substitutions when interpreting the assertions.
 """Offline portable input preservation and feature replay, using synthetic data only."""
 import json
 import subprocess

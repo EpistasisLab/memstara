@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/control/retry.py and
+# ../src/memstara/seed_schedule.py.
+# Cases include "real 80 condition failure pattern preserves source and seeds" and "retry empty
+# selections after report rebuild".
 """Selective retries retain completed outcomes and original schedule identities."""
 
 import asyncio

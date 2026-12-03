@@ -1,3 +1,5 @@
+/* Loaded by WindowWorkspace.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .is-evidence-fullscreen also occurs in WindowWorkspace.tsx. */
 /* Readable dock slots: insufficient height scrolls the workspace, not the diagram. */
 .window-workspace-shell:has(.docked-workspace) { height:100dvh; min-height:0; overflow:hidden; }
 .docked-workspace.window-workspace { display:block; overflow:auto; overscroll-behavior:contain; min-height:0; flex:1; }

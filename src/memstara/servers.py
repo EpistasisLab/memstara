@@ -1,3 +1,4 @@
+# To trace how this module is used, follow its import in env.py and preflight.py.
 """Shared MCP server names and launch configuration."""
 
 from __future__ import annotations

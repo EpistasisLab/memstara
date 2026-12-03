@@ -1,3 +1,6 @@
+# This test imports local code from ../viewer/api/scene.py.
+# Cases include "both matcher shapes flatten to the same thing" and "a broken candidate list still
+# reports the concept".
 """`scene._trace_groups` — the matcher record, flattened for one result.
 
 This is the whole of `/api/result/{id}`'s interpretation, and it is pure: a stored

@@ -1,3 +1,5 @@
+// Local dependencies used here include LoopUsage.tsx and ReportBody.tsx.
+// For the state shown in this view, trace the selectors passed to useViewer.
 import {savedReportText} from '../lib/savedReportText';
 import { displayText } from '../lib/displayText';
 import ExpertExplanationEvidence from "./ExpertExplanationEvidence";

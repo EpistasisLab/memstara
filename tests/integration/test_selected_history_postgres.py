@@ -1,3 +1,7 @@
+# This test imports local code from ../../src/memstara/blackboard.py and
+# ../../src/memstara/control/history.py.
+# Cases include "selected sql clears resumes costs outputs and preserves other experiment" and
+# "active database owner blocks selected deletion".
 """Exercise real public-schema deletion in two disposable PostgreSQL databases."""
 
 import json

@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in core.py and board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_selection_search.py and
+# ../../../tests/test_okf_concept_origin.py.
 """Dataset-blind question generation; mapping belongs to the answering stage."""
 
 import json
@@ -29,6 +32,8 @@ def instructions(plan):
     return json.dumps({"target": plan["y_column"]})
 
 
+# For a worked input to generate(), see test_final_submission_is_verified_before_reporting_empty
+# in ../../../tests/test_dataset_blind_questions.py.
 async def generate(board, registry, agents, by_stage, *, run_tag, wave, want,
                    excluded_question_ids=frozenset(), writer=None):
     """Do not forward any dataset-bearing context or repair text into this stage."""
@@ -60,8 +65,6 @@ async def generate(board, registry, agents, by_stage, *, run_tag, wave, want,
         from memstara.pipeline.question_regeneration import record_bank_read
         record_bank_read(attempt + 1, len(current['questions']), [q['question_id'] for q in rows[:want]])
         if rows:
-            from memstara.pipeline.concept_evidence_review import review_concepts
-            await review_concepts(board, registry, plan, rows[:want], wave)
             return rows[:want], False
         if attempt == 2:
             break

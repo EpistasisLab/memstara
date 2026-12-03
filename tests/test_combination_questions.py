@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/combinations.py and
+# ../src/memstara/pipeline/board.py.
+# Cases include "skipped middle loop preserves results and advances checkpoint" and "proposal
+# database error is preserved as failure feedback".
+# Some cases replace bb._pipeline_run and board.call_board_tool with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Regression: a small predictor pool must not terminate a combination schedule."""
 import asyncio
 import json

@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/PipelineCreationDialog.tsx.
+// For the state shown in this view, trace the selectors passed to useControl.
 import { displayText, skillLabel } from '../lib/displayText';
 import { useControl } from '../store/control';
 

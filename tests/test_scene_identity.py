@@ -1,3 +1,6 @@
+# This test imports local code from ../viewer/api/scene.py and ../src/memstara/pipeline/core.py.
+# Cases include "skill identity survives adding a second agent" and "rejected ml submission keeps
+# task in scene".
 """Several LLM calls must not become several configured hypothesis agents."""
 
 import sys

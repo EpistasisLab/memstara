@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in control/retry.py and data_allocation.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_seed_schedule.py and
+# ../../tests/test_selective_retry.py.
 """Immutable seeds keyed by scientific condition and replicate, not execution order."""
 
 import json
@@ -10,6 +13,9 @@ FIXED = "fixed_experiment_v1"
 INCREMENTING = "execution_sequence_v1"
 
 
+# For a worked input to sequential(), see
+# test_sequential_seeds_have_independent_bases_and_survive_round_trip in
+# ../../tests/test_meeting_execution_contract.py.
 def sequential(pipelines, replicates, base_seed=None):
     """Legacy schedule helper; new runs use independently drawn execution seeds."""
     if any(type(n) is not int or n < 1 for n in (pipelines, replicates)) or pipelines * replicates > 10000:
@@ -35,6 +41,8 @@ def sequential(pipelines, replicates, base_seed=None):
     }
 
 
+# For a worked input to create(), see test_policy_and_coordinates_are_explicit in
+# ../../tests/test_seed_schedule.py.
 def create(pipelines, replicates, policy):
     """Generate a complete schedule once; callers must persist it before execution."""
     if policy not in POLICIES:
@@ -57,6 +65,8 @@ def create(pipelines, replicates, policy):
     return {"version": VERSION, "policy": policy, "pipelines": pipelines, "replicates": replicates, "seeds": rows}
 
 
+# For a worked input to mode_schedule(), see test_sequence_bounds_and_rotated_extended_schedules
+# in ../../tests/test_seed_schedule.py.
 def mode_schedule(pipelines, replicates, base_seed, *, manual, plan=None):
     """Manual fixed seeds, plus the historical incrementing schedule for replay."""
     if any(type(n) is not int or n < 1 for n in (pipelines, replicates)) or pipelines * replicates > 10000:
@@ -95,6 +105,8 @@ def mode_schedule(pipelines, replicates, base_seed, *, manual, plan=None):
     }
 
 
+# For a worked input to seed_for(), see test_policy_and_coordinates_are_explicit in
+# ../../tests/test_seed_schedule.py.
 def seed_for(schedule, pipeline, replicate):
     """Never generate a replacement seed when metadata is missing or corrupted."""
     if schedule.get("version") != VERSION or schedule.get("policy") not in (*POLICIES, SEQUENTIAL, FIXED, INCREMENTING):
@@ -133,6 +145,7 @@ def seed_for(schedule, pipeline, replicate):
     return rows[pipeline - 1][replicate - 1]
 
 
+# A worker receiving a trial index uses this lookup to recover the seed from the run plan.
 def task_seed(snapshot, trial):
     """Resolve a task from its frozen schedule; retries retain the original ordinal."""
     if type(trial) is not int or trial < 0:
@@ -162,6 +175,8 @@ def dimensions(snapshot):
     return 1, snapshot["waves"] * snapshot["trials"]
 
 
+# For a worked input to freeze(), see test_retry_rejects_changed_input_and_corrupt_seeds in
+# ../../tests/test_seed_schedule.py.
 def freeze(snapshot, args, previous=None):
     """Attach the approved seed schedule before agents start, never redraw on resume."""
     if previous is not None:

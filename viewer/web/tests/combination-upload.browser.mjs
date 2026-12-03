@@ -1,3 +1,6 @@
+// The browser locates "Experiments" and "All Combinations" while checking this interaction.
+// Requests matching **/control/** are intercepted here; inspect the route handlers for the
+// responses seen by the page.
 import {preparedInputs,fixtureSkillId} from './current-research.fixture.mjs';
 // Browser regression: all writes are mocked; no pipeline or paid LLM call is started.
 import {chromium,expect} from '@playwright/test';

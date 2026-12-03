@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../App.tsx and ../panels/StartRun.tsx.
 import { executionLoopLabel } from './loopLabel';
 import type { PipelineDefinition } from "../store/pipelines";
 const stages=["hypothesis","data","ml","interpreter","report"];

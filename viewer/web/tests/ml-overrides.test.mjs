@@ -1,3 +1,4 @@
+// This test imports local code from ../src/lib/mlOverrides.ts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';

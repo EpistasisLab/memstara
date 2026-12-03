@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in matcher.py and service.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_matcher.py and
+# ../../../tests/test_predictor_cache.py.
 # PORT NOTE: Repository Ruff formatting was applied for CI; upstream logic and text are unchanged.
 # Byte-identical claims below describe the port before this whitespace-only normalization.
 # SOURCE: PORTED FROM afc-forge — NOT sandbox-authored code.
@@ -143,6 +146,8 @@ class _LoaderOptions(TypedDict):
     revision: NotRequired[str]
 
 
+# For a worked input to load_sentence_transformer(), see test_online_load_failure_is_not_retried
+# in ../../../tests/test_embedding_loader_options.py.
 def load_sentence_transformer(config: EmbeddingConfig | None = None):  # noqa: ANN201
     """Load the pinned SentenceTransformer. Imports the heavy stack HERE, not above."""
     cfg = config or EmbeddingConfig()
@@ -252,6 +257,8 @@ def match_text_digest(match_texts: Sequence[str]) -> str:
     return hashlib.sha1(payload.encode("utf-8")).hexdigest()
 
 
+# For a worked input to save_embeddings(), see
+# test_a_reworded_catalog_invalidates_its_cached_matrix in ../../../tests/test_matcher.py.
 def save_embeddings(
     matrix: np.ndarray,
     catalog_json: str | Path,
@@ -288,6 +295,8 @@ def save_embeddings(
     return path
 
 
+# For a worked input to embeddings_stale(), see
+# test_a_reworded_catalog_invalidates_its_cached_matrix in ../../../tests/test_matcher.py.
 def embeddings_stale(
     catalog_json: str | Path,
     *,

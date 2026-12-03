@@ -1,3 +1,5 @@
+/* Loaded by ExperimentModelSettings.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .experiment-configured-key also occurs in ExperimentModelSettings.tsx. */
 .experiment-model-settings{min-width:0;margin-bottom:1.5rem;border:1px solid rgb(var(--line));border-radius:16px;background:rgb(var(--panel));padding:1.25rem;color:rgb(var(--ink));overflow-wrap:anywhere}
 .experiment-model-heading{display:flex;align-items:center;gap:.75rem;margin-bottom:1.1rem}
 .experiment-model-heading h4{margin:0;font-size:1rem;font-weight:700}

@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/knowledgeProvenance.ts.
+// Check the following behavior in the named test: "legacy and malformed records do not invent
+// novelty".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {knowledgeProvenance} from '../src/lib/knowledgeProvenance.ts';

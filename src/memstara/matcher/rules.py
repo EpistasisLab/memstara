@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in catalog.py and service.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_leakage_rules.py.
 # SOURCE: SANDBOX-ORIGINAL — explicit resolved-column exclusion policy for issue #5.
 """Study-approved exact-column rules; no inferred clinical exclusions.
 

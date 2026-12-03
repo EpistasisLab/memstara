@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in LoopUsage.tsx and FinalReport.tsx.
+// For the state shown in this view, trace the selectors passed to usePipelines.
 import {validateTelemetryResponse} from '../lib/telemetryResponse';
 import {useLoopLabel} from '../lib/useLoopLabel';
 import type {ReplicateIdentity} from '../lib/replicateIdentity';

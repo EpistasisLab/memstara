@@ -1,3 +1,4 @@
+// The browser script runs in a child process; inspect its output alongside the Playwright result.
 import {test} from '@playwright/test';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';

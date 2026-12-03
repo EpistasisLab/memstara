@@ -1,3 +1,4 @@
+# To trace how this module is used, follow its import in dataset_upload.py and research_inputs.py.
 """CSV column shape metadata; never compute imputation statistics before splitting."""
 
 import math

@@ -1,3 +1,5 @@
+/* Loaded by WindowWorkspace.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .cs-compact-identity also occurs in CombinationDesign.tsx. */
 /* Dock the active combination controls into the window's existing title bar. */
 .workspace-header-slot:empty { display:none; }
 .workspace-header-slot { flex:1; min-width:0; cursor:default; touch-action:auto; user-select:text; container:combination-header / inline-size; }

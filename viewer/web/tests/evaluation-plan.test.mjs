@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/evaluationPlan.ts.
+// Check the following behavior in the named test: "accepts supported settings and automatic
+// training CV during search".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {evaluationPlanError} from '../src/lib/evaluationPlan.ts';

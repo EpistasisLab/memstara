@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/ChainPanel.tsx and
+// ../panels/ScenePanel.tsx.
 import { agentStageLabel } from "./stage";
 import type { PlaybookStage, RunRequest } from "../store/control";
 import type { SceneAgent } from "../types";

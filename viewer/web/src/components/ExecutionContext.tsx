@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../panels/LogPanel.tsx and
+// ../panels/FeedPanel.tsx.
+// For the state shown in this view, trace the selectors passed to usePipelines and useViewer.
 import { usePipelines } from '../store/pipelines';
 import { useViewer, useSnapshot } from '../store/viewer';
 

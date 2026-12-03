@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in NoveltyRanking.tsx and
+// KnowledgeProvenance.tsx.
 import {novelty} from '../lib/novelty';
 export default function NoveltyEvidence({value}: {value: unknown}) {
  const n = novelty(value);

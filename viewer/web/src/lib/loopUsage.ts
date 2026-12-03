@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in useWorkspaceCost.ts and
+// ../tabs/AgentsTab.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/cost-display.test.mjs.
 import {identityLabel} from './replicateIdentity.ts';
 import type { ExecutionUsage } from '../components/TelemetryTotals';
 export function usageDuration(seconds:number|null|undefined):string {

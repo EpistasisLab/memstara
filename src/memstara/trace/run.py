@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# To trace how this module is used, follow its import in board.py and ../pipeline/board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_trace_resolution.py.
 """Render what an agent actually did, from what core persisted.
 
 This is the richer half of observability. Live logs are transient and only exist if you
@@ -171,6 +173,8 @@ def _load_rows(rows_file: Path = ROWS_FILE) -> list[dict[str, Any]]:
     return json.loads(rows_file.read_text(encoding="utf-8"))
 
 
+# For a worked input to _resolve(), see test_existing_trial_preserves_stage_run_id in
+# ../../../tests/test_trace_resolution.py.
 def _resolve(trial: int, stage: str | None, rows_file: Path = ROWS_FILE) -> list[tuple[str, uuid.UUID]]:
     """Map a trial number to its stage run ids, via todo_rows.json.
 

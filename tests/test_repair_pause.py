@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/checkpoint.py and
+# ../src/memstara/pipeline/repair_pause.py.
+# Cases include "changing candidates pause restart and commit response loss" and "unacknowledged
+# pause cannot continue and old configs keep policy".
 """Changing failed candidates cannot bypass a durable same-item review pause."""
 import asyncio
 import json

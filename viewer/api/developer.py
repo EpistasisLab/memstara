@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in main.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_developer_trace.py and
+# ../../tests/test_developer_request_events.py.
 """Read-only, execution-scoped developer inspection; payloads load on demand."""
 
 import asyncio

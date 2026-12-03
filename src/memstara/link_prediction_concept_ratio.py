@@ -1,3 +1,6 @@
+# For concrete inputs and expected outcomes, see
+# ../../tests/test_link_prediction_concept_ratio.py.
+# Local dependencies used here include feature_evidence.py.
 """Developer-only measurement of recorded AddictionKB prediction use in a result."""
 
 import argparse

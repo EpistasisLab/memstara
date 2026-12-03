@@ -1,3 +1,9 @@
+# This test imports local code from ../viewer/api/export_files.py and
+# ../src/memstara/report_inputs.py.
+# Cases include "classification and explicit feature attribution" and "saved explanation exports
+# its disclosure without rewriting text".
+# Some cases replace xai.request and xai.verify_artifact with test doubles; follow those
+# substitutions when interpreting the assertions.
 """No model calls: deterministic provenance, immutable compatibility and handoffs."""
 import asyncio
 import copy

@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in main.py and costs.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_run_artifacts.py and
+# ../../tests/test_history_epoch.py.
 """Read-only run provenance. Never infer one run's state from another run's calls."""
 import json
 import os

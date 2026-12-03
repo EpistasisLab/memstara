@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in stage_models.py and model_defaults.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_model_catalog.py and
+# ../../tests/test_control_model_policy.py.
 """Expose Motoro's provider/schema/catalog metadata, without a second model registry."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# The Methods build uses these editorial inputs when assembling the flow summary qa material.
 """Bullet-format Q&A appendix shared by both flow summary editions."""
 from html import escape
 import re

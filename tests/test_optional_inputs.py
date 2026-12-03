@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/paths.py and ../src/memstara/stage_models.py.
+# Cases include "all four profiles prepare without unselected input access" and "unfounded
+# structured evidence is rejected".
+# Some cases replace stage_models.resolve_run_profiles and os.environ with test doubles; follow
+# those substitutions when interpreting the assertions.
 """All four availability modes, planning handoffs and fail-before-inference guards."""
 import asyncio
 import json

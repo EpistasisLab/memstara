@@ -1,3 +1,5 @@
+// This test imports local code from ../src/components/HypothesisGenerationAudit.tsx.
+// This fixture is loaded by generation-audit.fixture.html.
 import {useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import HypothesisGenerationAudit from '../src/components/HypothesisGenerationAudit';

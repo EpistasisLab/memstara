@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in pipeline/board.py and
+# experiment_registry.py.
+# For concrete inputs and expected outcomes, see
+# ../../tests/test_incremental_execution_journal.py.
 """Process-local hints for incremental indexing; full reconciliation verifies all files.
 
 Hints are never authoritative persistence. They remain pending until the mirror

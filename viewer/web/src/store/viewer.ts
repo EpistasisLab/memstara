@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../App.tsx and control.ts.
+// For concrete inputs and expected outcomes, see ../../tests/meeting-ui.fixture.tsx and
+// ../../tests/history-clear.fixture.tsx.
 import { retainEqual } from '../lib/retainEqual';
 import { useContext } from 'react';
 import { SnapshotScope } from '../lib/SnapshotScope';

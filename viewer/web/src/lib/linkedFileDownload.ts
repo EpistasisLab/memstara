@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in preparedExport.ts and
+// linkedExport.worker.ts.
+// For concrete inputs and expected outcomes, see ../../tests/linked-file-download.test.mjs.
 import type {PreparedExport,ExportProgress} from './linkedDownload';
 
 function downloadFailure(error:unknown):Error {

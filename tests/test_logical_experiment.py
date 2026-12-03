@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/rebuild_report.py and
+# ../src/memstara/pipeline/failures.py.
+# Cases include "64 reports are indexed under one experiment without moving originals" and
+# "partial or technical block remains missing".
+# Some cases replace recovery.atomic_json and asyncpg.connect with test doubles; follow those
+# substitutions when interpreting the assertions.
 """64 original combinations, three attempts, no models or production DB calls."""
 import copy
 import hashlib

@@ -1,3 +1,5 @@
+# This test imports local code from ../../viewer/api/discovery.py.
+# Cases include "real ranking sql".
 """Real PostgreSQL ordering, legacy exclusion and run-scoped pagination."""
 import json
 import sys

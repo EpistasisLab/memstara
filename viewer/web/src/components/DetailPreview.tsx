@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../tabs/AccessTab.tsx and
+// ../tabs/AgentsTab.tsx.
 import { displayText } from '../lib/displayText';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import type { ReactElement } from 'react';

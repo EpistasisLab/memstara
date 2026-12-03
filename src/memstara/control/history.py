@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in service.py and
+# ../../../deployment/reset-execution-history.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_history_clear.py and
+# ../../../tests/test_history_scope.py.
 """Explicit installation-wide or selected-experiment history reset jobs.
 
 Configuration lives outside the deletion allowlist. A verified backup is a
@@ -59,6 +63,8 @@ async def utility(args, *, env=None, timeout=600):
             await process.wait()
 
 
+# For a worked input to backup_history(), see test_failed_database_backup_has_no_complete_marker
+# in ../../../tests/test_history_clear.py.
 async def backup_history(root, job_id, paths, *, selection=None):
     folder = Path(root) / "history-backups" / job_id
     if folder.parent.is_symlink():

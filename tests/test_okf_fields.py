@@ -1,3 +1,5 @@
+# This test imports local code from ../src/memstara/mcp_servers/frontmatter.py.
+# Cases include "one constraint" and "values for a key nobody carries is empty".
 """The `fields=` filter that lets one branch of the OKF bundle be asked for."""
 
 from __future__ import annotations

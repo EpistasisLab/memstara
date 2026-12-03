@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/preparedExport.ts.
+// Check the following behavior in the named test: "table receives progress then a small server
+// CSV, never the full evidence JSON".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readPreparedExport} from '../src/lib/preparedExport.ts';

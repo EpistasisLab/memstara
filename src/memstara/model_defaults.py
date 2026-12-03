@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in control/service.py and
+# model_connections.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_model_defaults.py and
+# ../../tests/test_current_model.py.
 """Public model defaults and destination-bound reuse of server credentials."""
 
 from __future__ import annotations

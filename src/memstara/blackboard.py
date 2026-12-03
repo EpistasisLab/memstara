@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# To trace how this module is used, follow its import in preflight.py and trace/board.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_run_ownership.py and
+# ../../tests/integration/conftest.py.
 """The shared work board — table definitions and creation."""
 
 from __future__ import annotations
@@ -439,6 +442,8 @@ class BoardBusy(RuntimeError):
     """
 
 
+# For a worked input to run_lock(), see test_run_lock_is_exclusive_and_released in
+# ../../tests/integration/test_postgres.py.
 @contextlib.asynccontextmanager
 async def run_lock(run_tag: str, *, on_lost=None, on_health=None) -> AsyncIterator[None]:
     """Hold an exclusive claim on *run_tag* for as long as this block runs."""

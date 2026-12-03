@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/novelty.ts.
+// Check the following behavior in the named test: "only versioned full coverage scores are
+// rankable".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {novelty} from '../src/lib/novelty.ts';

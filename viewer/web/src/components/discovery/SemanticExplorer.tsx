@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../../panels/DiscoveryPanel.tsx.
 import { displayJson } from '../../lib/displayText';
 import {useEffect, useRef, useState} from 'react';
 import {Search, ArrowUpRight, Network, LoaderCircle} from 'lucide-react';

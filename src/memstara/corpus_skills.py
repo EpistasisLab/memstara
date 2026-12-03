@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in pipeline/board.py and control/request.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_corpus_skills.py and
+# ../../tests/test_research_inputs.py.
 """Explicit source-to-skill bindings, independent of disease or folder names.
 
 The index digests identify the supplied corpora, not clinical validation. Registered
@@ -14,7 +17,7 @@ PROFILES = {
         "label": "HIV / Addiction knowledge corpus",
         "hypothesis": [
             "addiction-psychiatric-substance-use-v2-AI",
-            "addiction-sdoh-v2-AI",
+            "sdoh-v2-AI",
             "hiv-all-domains-v2-AI",
             "hiv-immunology-medication-v2-AI",
             # Preserve identifiers from previously saved designs.
@@ -58,8 +61,24 @@ EXPLANATION_SKILLS = (
     "shared-addiction",
 )
 
+# Human-readable directory names retain the original OKF domain and citation IDs.
+HIV_SOURCE_DOMAINS = {
+    "Addiction-KB-MetaPath": "addiction-kb",
+    "Addiction KB MetaPath": "addiction-kb",
+    "HIV-Suppression-Literature": "hiv-suppression",
+    "HIV Suppression Literature": "hiv-suppression",
+}
+
+
+def okf_source_path(relative: str) -> str:
+    folder, slash, rest = relative.partition("/")
+    return HIV_SOURCE_DOMAINS.get(folder, folder) + slash + rest
+
+
 INDEX_PROFILES = {
     # Integrated AddictionKB graph and the 199-paper HIV suppression library.
+    "897e27251867f83e7bdf128572e2a5f7f3b07048285836e737c65f88fd8201d4": "hiv",
+    "e0aa5d5d48c9bad1c6ab7ababff962c7c6cc872b482ed7e48369b68ea1caf43d": "hiv",
     "03870e18517df87d0d38f32f0484bc9dbefa1b83f7c5a7d096ed73b9904a0c1e": "hiv",
     # Standalone, unmodified phil_shared/hiv-suppression/okf literature corpus.
     "2590857923b94a55e36fca41fdadc044bf76a86dc77b2048a3d08f0ea7f7b64f": "hiv",
@@ -69,6 +88,8 @@ INDEX_PROFILES = {
 }
 
 
+# For a worked input to corpus_profile(), see
+# test_corpus_profiles_have_distinct_specialties_and_random in ../../tests/test_corpus_skills.py.
 def corpus_profile(profile=None, *, knowledge_mode="okf"):
     if knowledge_mode == "llm_only":
         return "general"
@@ -93,6 +114,9 @@ def corpus_profile(profile=None, *, knowledge_mode="okf"):
     return INDEX_PROFILES.get(index, "general")
 
 
+# For a worked input to menu_bindings(), see
+# test_hiv_explanations_are_selectable_and_heart_failure_is_rejected in
+# ../../tests/test_corpus_skills.py.
 def menu_bindings():
     from memstara.research_inputs import visible_inputs as list_inputs
     from memstara.pipeline.prompts import HIDDEN_PLAYBOOKS
@@ -114,20 +138,23 @@ def menu_bindings():
     }
 
 
+# For a worked input to validate_hypotheses(), see test_custom_final_skill_execution_contract in
+# ../../tests/test_custom_final_skills.py.
 def validate_hypotheses(books, profile=None, *, knowledge_mode="okf"):
+    from memstara.control.catalog import canonical_name, registered_user_skill
+
     scope = corpus_profile(profile, knowledge_mode=knowledge_mode)
     # General/custom choices remain executable for existing saved runs. The UI
     # offers the explicitly registered corpus-specific choices for new selections.
     permitted = set(PROFILES[scope]["hypothesis"]) | {"hypothesis_general"}
     for name in books.get("hypothesis", []):
-        if name not in permitted and not (scope != "hiv" and name.startswith("user-hypothesis-")):
+        if canonical_name(name) not in permitted and not (scope != "hiv" and name.startswith("user-hypothesis-")):
             raise ValueError(
                 f"{name}: Hypothesis skill does not match the selected corpus ({scope}). "
                 "Review Knowledge sources and select a matching skill."
             )
     # Retain historical input validation; the new-execution catalog gate rejects retired choices.
     reports = set(EXPLANATION_SKILLS) | {"shared-addiction", "shared-hiv"}
-    from memstara.control.catalog import canonical_name, registered_user_skill
 
     for name in books.get("report", []):
         if canonical_name(name) not in reports and not registered_user_skill(name, "report"):

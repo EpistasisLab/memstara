@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../panels/PipelineWorkspace.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/neutral-skill-labels.fixture.tsx.
+// For the state shown in this view, trace the selectors passed to useControl and usePipelines.
 import {pipelineLoopLabel} from '../lib/pipelineProgress';
 import {identityLabel,scheduledLabel} from '../lib/replicateIdentity';
 import { displayText, skillLabel } from '../lib/displayText';

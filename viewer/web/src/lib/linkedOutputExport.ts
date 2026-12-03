@@ -1,3 +1,5 @@
+// For concrete inputs and expected outcomes, see ../../tests/linked-output-export.test.mjs.
+// Local dependencies used here include mlInputCsv.ts and evidenceCsv.ts.
 import {mlInputCsv} from './mlInputCsv.ts';
 import {publicEvidence} from './publicEvidence.ts';
 import {hypothesisSummaryRows,hypothesisSummaryCsv} from './hypothesisSummary.ts';

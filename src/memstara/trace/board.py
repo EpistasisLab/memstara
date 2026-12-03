@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Local dependencies used here include run.py and ../config.py.
 """Retrace a board run that already happened — what the agent asked the tools, and got back.
 
 Why this is separate

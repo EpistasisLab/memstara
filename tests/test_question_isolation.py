@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/pipeline/board.py.
+# Cases include "question generation never reuses saved questions" and "question writers share
+# budget and overlap".
+# Some cases replace board.call_board_tool and board.call_agent with test doubles; follow those
+# substitutions when interpreting the assertions.
 """New executions must not consume questions saved by previous executions."""
 import asyncio
 import json

@@ -1,3 +1,5 @@
+/* Loaded by PipelineWorkspace.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .floor-agent-busy also occurs in ../components/nodes.tsx. */
 /* One surface and emphasis hierarchy for the floor, without changing status/role hues. */
 .floor-observatory,
 .pipeline-unified-header {

@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/historyReset.ts.
+// Check the following behavior in the named test: "clears execution receipts but preserves every
+// configuration key".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {clearExecutionStorage,resetActive,resetPhaseLabels,resetRequestId} from '../src/lib/historyReset.ts';

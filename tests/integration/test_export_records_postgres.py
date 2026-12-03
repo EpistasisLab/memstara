@@ -1,3 +1,6 @@
+# This test imports local code from ../../viewer/api/export_records.py and
+# ../../viewer/api/linked_outputs.py.
+# Cases include "large result batches preserve rows and local deadline".
 """Use genuine asyncpg cursors and verify export deadlines never leak to UI reads."""
 import json
 import sys

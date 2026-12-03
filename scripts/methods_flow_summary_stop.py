@@ -1,3 +1,4 @@
+# The Methods build uses these editorial inputs when assembling the flow summary stop material.
 """Bilingual stop-decision diagram, grounded in the existing ReAct review."""
 def build(Diagram, lang):
  t=lambda k,e:k if lang=='KR' else e

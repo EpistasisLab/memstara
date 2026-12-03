@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in llm.py and board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_context_payloads.py and
+# ../../../tests/test_completion_repair.py.
 """Provider-response diagnostics without prompts, patient values or generated text."""
 
 import json
@@ -12,6 +15,9 @@ request_id: ContextVar[str | None] = ContextVar("memstara_request_id", default=N
 _installed = False
 
 
+# For a worked input to record_event(), see
+# test_metadata_serialization_error_is_visible_and_nonfatal in
+# ../../../tests/test_request_diagnosis.py.
 def record_event(context, state, **fields):
     """Append metadata before awaiting a provider; never accept payloads or errors as text.
 
@@ -39,6 +45,9 @@ def record_event(context, state, **fields):
         return False
 
 
+# For a worked input to summarize(), see
+# test_provider_diagnostics_identify_truncation_without_recording_content in
+# ../../../tests/test_report_completion.py.
 def summarize(response, kwargs):
     choices = getattr(response, "choices", []) or []
     calls = []

@@ -1,0 +1,123 @@
+# To trace how this module is used, follow its import in ../control/retry.py and
+# blind_exploration.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_source_extraction.py.
+"""A source-by-source extraction pass over verified receipts, before feature matching."""
+import json
+
+from memstara.pipeline import source_discovery
+from memstara.pipeline.failures import provider_error_details
+from memstara.pipeline.hypothesis_storage import register_proposals
+
+VERSION = "all_source_candidates_v1"
+TOOL = "submit_all_predictor_concepts"
+
+
+def evidence_by_source(messages):
+    """Only expose text from successful reads. Source IDs and citations are server-owned."""
+    groups = {name: {} for name in source_discovery.SEARCH}
+    readers = {"okf_read_random", *source_discovery.READ.values()}
+    calls = {c["id"] for m in messages for c in m.get("tool_calls", []) if c["function"]["name"] in readers}
+    for msg in messages:
+        if not ((msg["role"] == "tool" and msg.get("tool_call_id") in calls)
+                or (msg["role"] == "user" and msg.get("name") in ("controller_graph_read", "controller_source_read"))):
+            continue
+        result = json.loads(msg["content"])
+        if "error" in result or not result.get("packet_id"):
+            continue
+        for doc in result.get("documents", []):
+            group = source_discovery.classify(doc["id"], doc.get("document_type", ""))
+            paths = doc.get("visible_paths", [])
+            if group not in groups or len(paths) > 1 or not doc.get("text", "").strip():
+                continue
+            path_ids = [p["path_id"] for p in paths]
+            text = doc["text"]
+            for start in range(0, len(text), 2000):
+                quote = text[start:start + 2000]
+                if quote.strip():
+                    key = (doc["id"], tuple(path_ids), doc.get("text_offset", 0) + start, quote)
+                    groups[group].setdefault(key, dict(packet_id=result["packet_id"], source_id=doc["id"],
+                                                       path_ids=path_ids, evidence_quote=quote))
+    return {group: list(items.values()) for group, items in groups.items()}
+
+
+# The model selects an evidence index. Resolve it against the supplied receipts so the saved
+# quotation and source identity come from the recorded read.
+def extract_arguments(response, receipts):
+    calls = response.get("tool_calls", [])
+    if len(calls) != 1 or calls[0]["function"]["name"] != TOOL:
+        raise ValueError("missing_source_submission")
+    args = json.loads(calls[0]["function"]["arguments"])
+    candidates = args["all_candidates"]
+    reason = args.get("no_candidate_reason", "")
+    if not isinstance(candidates, list) or not isinstance(reason, str) or (not candidates and not reason.strip()):
+        raise ValueError("invalid_source_submission")
+    proposals = []
+    for c in candidates:
+        index = c["evidence_index"]
+        if type(index) is not int or not 0 <= index < len(receipts):
+            raise ValueError("invalid_evidence_index")
+        if not all(isinstance(c[k], str) and c[k].strip() for k in ("concept", "rationale")):
+            raise ValueError("invalid_candidate")
+        proposals.append(source_discovery.proposal({**receipts[index], "concept": c["concept"],
+                                                    "rationale": c["rationale"]}, "all"))
+    return proposals, reason
+
+
+# For a worked input to collect(), see test_collect_every_source_and_replay_without_reregistering
+# in ../../../tests/test_source_extraction.py.
+async def collect(conn, run, state, plan, wave, ask, save, make_tool, wait):
+    groups = evidence_by_source(state["messages"][state["source_start"]:])
+    reviews = state.setdefault("source_candidate_extraction", {})
+    for source, receipts in groups.items():
+        record = reviews.setdefault(source, {})
+        if record.get("status") in ("completed", "no_readable_evidence", "invalid_submission"):
+            continue
+        if not receipts:
+            record.update(status="no_readable_evidence", registered=[], rejected=[])
+            await save(conn, run["exploration_id"], state)
+            continue
+        data = {"collection": source, "objective": plan.get("question"), "target": plan["y_column"],
+                "evidence": [dict(evidence_index=i, **row) for i, row in enumerate(receipts)]}
+        system = state["messages"][state["source_start"]]
+        item = {"type": "object", "properties": {"concept": {"type": "string"}, "rationale": {"type": "string"},
+                "evidence_index": {"type": "integer", "minimum": 0, "maximum": len(receipts)-1}},
+                "required": ["concept", "rationale", "evidence_index"]}
+        tool = make_tool(TOOL, {"all_candidates": {"type": "array", "items": item},
+                                "no_candidate_reason": {"type": "string"}}, ["all_candidates"])
+        while len(record.get("errors", [])) < 3:
+            # A response may already exist after a restart. Validate that saved response before
+            # spending another model call on this source.
+            if "response" not in record:
+                if wait:
+                    await wait()
+                payload = dict(data)
+                if record.get("errors"):
+                    payload["validation_error"] = record["errors"][-1]
+                request = [system, {"role": "user", "content": json.dumps(payload)}]
+                try:
+                    record["response"] = await ask(plan, request, tools=[tool])
+                except Exception as exc:
+                    details = provider_error_details(exc)
+                    if details.get("http_status") != 400:
+                        raise
+                    record.setdefault("errors", []).append({"stage": "source_submission", **details})
+                    await save(conn, run["exploration_id"], state)
+                    continue
+                await save(conn, run["exploration_id"], state)
+            try:
+                proposals, reason = extract_arguments(record["response"], receipts)
+                break
+            except (ValueError, KeyError, TypeError) as exc:
+                record.setdefault("errors", []).append(str(exc))
+                record.setdefault("invalid_responses", []).append(record.pop("response"))
+                await save(conn, run["exploration_id"], state)
+        else:
+            record.update(status="invalid_submission", registered=[], rejected=[])
+            await save(conn, run["exploration_id"], state)
+            continue
+        async with conn.transaction():
+            scoped = {**plan, "_source_extraction": True}
+            result = await register_proposals(conn, scoped, wave, str(run["registration_writer"]), proposals)
+            record.update(result, status="completed", no_candidate_reason=reason, proposed=len(proposals))
+            await save(conn, run["exploration_id"], state)
+    return [cid for r in reviews.values() for accepted in r["registered"] for cid in accepted["concept_ids"]]

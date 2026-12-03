@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/ReportPanel.tsx and
+// ../panels/ClinicianPanel.tsx.
 import { lazy, Suspense } from "react";
 import { precisionExplanation, splitEvidence } from '../lib/metricEvidence';
 import ValidationStatus from './ValidationStatus';

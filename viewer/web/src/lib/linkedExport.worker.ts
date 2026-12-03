@@ -1,3 +1,4 @@
+// Local dependencies used here include linkedDownload.ts and preparedExport.ts.
 import {readLinkedFile} from './linkedFileDownload';
 import {readPreparedExport} from './preparedExport';
 import type {ExportRequest,ExportMessage} from './linkedDownload';

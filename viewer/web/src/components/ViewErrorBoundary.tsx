@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in WindowWorkspace.tsx.
 import {Component, Fragment, type ReactNode} from 'react';
 
 /** Keep an individual view failure from removing execution controls and other views. */

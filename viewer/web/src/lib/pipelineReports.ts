@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/ReportPanel.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/pipeline-reports.test.mjs.
 import {scheduleIdentity, type Schedule, type ReplicateIdentity} from './replicateIdentity.ts';
 import {findingHeading} from './findingHeading.ts';
 

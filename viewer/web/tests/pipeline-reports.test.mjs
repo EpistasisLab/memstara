@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/telemetry.ts and ../src/lib/pipelineReports.ts.
+// Check the following behavior in the named test: "partial reports disclose coverage, unknown logs
+// do not invent identity".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {pipelineReports,pipelineReportMarkdown} from '../src/lib/pipelineReports.ts';

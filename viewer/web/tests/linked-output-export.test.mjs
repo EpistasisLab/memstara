@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/linkedOutputExport.ts.
+// Check the following behavior in the named test: "stable foreign keys survive CSV quoting,
+// multiple fits and exact narrative JSON".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';

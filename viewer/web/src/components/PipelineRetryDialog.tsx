@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in PipelineRowActions.tsx.
+// For the state shown in this view, trace the selectors passed to usePipelines.
 import {useState} from 'react';
 import FloorDetailDialog from './FloorDetailDialog';
 import {usePipelines, type PipelineDefinition} from '../store/pipelines';

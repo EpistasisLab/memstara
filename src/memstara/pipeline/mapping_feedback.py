@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in executable_question.py and
+# ../mcp_servers/blackboard.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_mapping_feedback.py.
 """Latest structural rejection for the same mapping task, never question generation."""
 
 import json

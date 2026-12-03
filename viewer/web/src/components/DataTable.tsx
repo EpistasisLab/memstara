@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../tabs/AccessTab.tsx and
+// ../tabs/AgentsTab.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/responsive-reading.fixture.tsx.
 import {
   flexRender,
   getCoreRowModel,

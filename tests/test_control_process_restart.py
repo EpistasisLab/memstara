@@ -1,3 +1,5 @@
+# This test imports local code from ../src/memstara/control/recovery.py.
+# Cases include "controller restart reattaches pauses resumes and ends same worker".
 """Real HTTP/controller restart around an isolated synthetic execution gate."""
 
 import json

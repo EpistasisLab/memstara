@@ -1,3 +1,4 @@
+# Change the collected paper metadata at its source before rebuilding the human-readable index.
 from pathlib import Path
 import json, html
 from collections import Counter

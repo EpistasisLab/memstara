@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in okf_expert.py and
+# specialist_explanation.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_specialist_explanation.py.
 """Bounded, read-only retrieval from explicitly configured expert databases.
 
 Bindings use id/text columns and optional enforced domain scopes. No model-supplied

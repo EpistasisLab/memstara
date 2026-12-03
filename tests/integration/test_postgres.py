@@ -1,3 +1,9 @@
+# This test imports local code from ../../src/memstara/blackboard.py and
+# ../../src/memstara/pipeline/llm.py.
+# Cases include "schema reapplication preserves data" and "live assignment survives missing
+# history and duplicate claim".
+# Some cases replace runner.get_run and runner.get_run_steps with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Database schema, claim concurrency and measured-result persistence contracts."""
 
 import asyncio
@@ -231,3 +237,78 @@ async def test_live_assignment_survives_missing_history_and_duplicate_claim(data
     assert await database.fetchval("SELECT status FROM memstara_blackboard WHERE task_id=$1", other) == "ready"
     await database.execute("UPDATE memstara_blackboard SET status='done',claimed_by='' WHERE task_id=$1", task)
     assert await with_current_assignment(messages, worker, "test-run") == messages
+
+
+async def test_data_tool_identity_bound_outside_the_model(database, tmp_path, monkeypatch):
+    """Exercise the same Motoro tool executor, stdio MCP server and DB as a data turn."""
+    import hashlib
+    import os
+    import sys
+    from motoro.engine.context import RunContext
+    from motoro.mcp.adapters import MCPToolExecutor, ToolExecutionError
+    from motoro.mcp.registry import MCPServerRegistry
+    from motoro.schemas.llm import PlanStep
+    from memstara import evaluation
+    from memstara.pipeline.data_tool_binding import DataToolRegistry, SERVER, TOOLS
+    from memstara.pipeline.llm import with_current_assignment
+    from memstara.seed_schedule import mode_schedule
+
+    task = await create()
+    source = tmp_path / 'source.csv'
+    source.write_text('signal,outcome\n' + ''.join(f'{i},{i % 2}\n' for i in range(101)))
+    config = tmp_path / 'config.json'
+    config.write_text(json.dumps({
+        'data_worker_binding': 'controller_v1', 'y_column': 'outcome',
+        'run_tag': 'test-run', 'config_hash': 'fixture',
+        'dataset_sha256': hashlib.sha256(source.read_bytes()).hexdigest(),
+        'data_allocation_policy': {'version': 'two_way_stratified_v1'},
+        'comparison_policy': {'baseline_columns': []}, 'books': {'data': ['data_manual_split']},
+        'prompts': {}, 'evaluation': evaluation.validate({'test_size': .3, 'seed': 123}),
+        'seed_schedule': mode_schedule(1, 1, 123, manual=True),
+    }))
+    monkeypatch.setenv('MEMSTARA_RUN_CONFIG', str(config))
+    monkeypatch.setenv('MEMSTARA_DATASET_PATH', str(source))
+    monkeypatch.setenv('MEMSTARA_OUTCOME_COLUMN', 'outcome')
+    registry = MCPServerRegistry()
+    key = uuid.uuid4()
+    try:
+        await registry.register(key, SERVER, is_system=True,
+                                command=f'{sys.executable} -m memstara.mcp_servers.blackboard',
+                                server_env={k: os.environ[k] for k in (
+                                    "MEMSTARA_DATABASE_URL", "MEMSTARA_RUN_CONFIG", "MEMSTARA_DATASET_PATH",
+                                    "MEMSTARA_OUTPUT_DIR", "MEMSTARA_OUTCOME_COLUMN",
+                                )})
+        original = [t for t in registry.get_all_tools(server_ids=[key]) if t['tool_name'] in TOOLS]
+        assert len(original) == 2
+        async def call(owner, tool, args):
+            bound = DataToolRegistry(registry, owner, 'test-run')
+            catalogue = bound.catalogue(original)
+            assert all('worker' not in t['input_schema']['properties'] for t in catalogue)
+            context = RunContext(agent_goal='', system_prompt='', model_config=None, user_input='',
+                                 available_tools=catalogue)
+            step = PlanStep(action="tool_call", description=tool, tool_name=tool, tool_args=args)
+            text, _, _ = await MCPToolExecutor(bound).execute_step(step, context)
+            return json.loads(text)
+
+        claim = await call('data#1', 'claim_task', {'task_type': 'data', 'run_tag': 'test-run', 'saved_columns': True})
+        assert claim['task_id'] == task and 'claimed_by' not in claim
+        plan = claim['data_allocation_request']['required_data_plan']
+        assert plan == {'seed': 123, 'test_size': .3, 'stratify': True}
+        assignment = await with_current_assignment([], 'data#1', 'test-run')
+        assert json.loads(assignment[0]['content']) == {'current_assignment': {'task_id': task}}
+        args = {'task_id': task, 'data_plan': plan, 'extract_saved_columns': True}
+        with pytest.raises(ToolExecutionError, match='Unexpected field'):
+            await call('data#2', 'submit_result', {**args, 'worker': 'data#1'})
+        wrong = await call('data#2', 'submit_result', args)
+        assert 'error' in wrong
+        assert (await call('data#1', 'submit_result', args))['ok']
+        assert (await call('data#1', 'submit_result', args))['data_already_submitted']
+        row = await database.fetchrow('SELECT task_type, evaluation FROM memstara_blackboard WHERE task_id=$1', task)
+        assert row['task_type'] == 'ml'
+        saved = json.loads(row['evaluation'])
+        assert saved['data_extraction'] == {'worker': 'data#1'}
+        split = saved['data_allocation']['replicates'][0]
+        assert (split['n_train'], split['n_test'], split['seed']) == (70, 31, 123)
+        assert all('worker' in t['input_schema']['properties'] for t in original)
+    finally:
+        await registry.disconnect_all()

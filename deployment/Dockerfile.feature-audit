@@ -1,3 +1,5 @@
+# The base image supplies the installed runtime; the files copied below are the audit worker
+# overlay.
 # Build against the exact deployed runtime, not an unrelated dirty checkout.
 ARG BASE_IMAGE=memstara-feature-audit:baseline
 FROM ${BASE_IMAGE}

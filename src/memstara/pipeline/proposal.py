@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_optional_inputs.py and
+# ../../../tests/test_execution_preparation.py.
 """Capability-aware research planning when no dataset is attached.
 
 Each role produces a proposal, never simulated empirical evidence. Uses the same
@@ -18,6 +21,8 @@ from memstara.combinations import execution_label
 from memstara.proposal_contract import STAGES
 
 
+# For a worked input to validate_output(), see test_unfounded_structured_evidence_is_rejected in
+# ../../../tests/test_optional_inputs.py.
 def validate_output(text, stage, sources):
     if text.strip().startswith("```"):
         text = "\n".join(text.strip().splitlines()[1:-1])
@@ -161,7 +166,7 @@ def freeze(args, root, books):
     if prior is None:
         from memstara.pipeline.prompts import load_prompt
         state["role_instructions"] = {
-            role: load_prompt("board/blind_exploration_no_knowledge" if role == "hypothesis" and args.ablate_okf
+            role: load_prompt("board/exploration_instruction_no_knowledge" if role == "hypothesis" and args.ablate_okf
                               else "board/" + role)["system_prompt"]
             for role in STAGES if role != "question"
         }
@@ -185,6 +190,9 @@ def freeze(args, root, books):
     return state
 
 
+# For a worked input to run(), see
+# test_no_csv_full_workflow_records_six_handoffs_and_no_empirical_metrics in
+# ../../../tests/test_optional_inputs.py.
 async def run(args, root, *, invoke=invoke_model, persist=None):
     from memstara.pipeline.board import chosen_playbooks
 

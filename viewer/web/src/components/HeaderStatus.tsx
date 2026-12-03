@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in WindowWorkspace.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/saved-output-counts.fixture.tsx.
+// For the state shown in this view, trace the selectors passed to usePipelines.
 import { useEffect, useState } from 'react';
 import { Activity } from 'lucide-react';
 import { usePipelines } from '../store/pipelines';

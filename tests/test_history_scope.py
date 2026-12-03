@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/control/history.py and
+# ../src/memstara/control/history_gate.py.
+# Cases include "selected clear removes all attempts without stopping other runs" and "selected
+# memory plan never deletes shared agent memory".
+# Some cases replace history.cleanup_module and history_scope.plan with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Selected clears must not stop, delete or forget another experiment."""
 import json
 from pathlib import Path

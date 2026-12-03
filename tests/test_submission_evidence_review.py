@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/knowledge_provenance.py and
+# ../src/memstara/pipeline/no_knowledge.py.
+# Cases include "evidence shard returns existing row ids without changing source" and "mcp schema
+# exposes preview and optional mapping evidence".
+# Some cases replace review.source_path and review.evaluate with test doubles; follow those
+# substitutions when interpreting the assertions.
 import json
 from copy import deepcopy
 

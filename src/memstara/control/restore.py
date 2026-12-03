@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in workspace.py and
+# ../../../deployment/restore-deleted-experiments.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_pipeline_restore.py and
+# ../../../tests/test_restore_without_rebuild.py.
 """Recover a deleted workspace definition from its immutable execution settings."""
 
 import copy
@@ -7,6 +11,8 @@ from memstara.agent_labels import AGENT_LABELS
 from memstara.control.request import DEFAULTS, normalize_agent_configuration
 
 
+# For a worked input to definition(), see test_restore_does_not_accept_arbitrary_paths in
+# ../../../tests/test_pipeline_restore.py.
 def definition(runs_root, run_tag, number):
     """Resolve an existing tag, never a caller-supplied path or replacement ID."""
     if not isinstance(run_tag, str) or not run_tag or type(number) is not int or number < 1:

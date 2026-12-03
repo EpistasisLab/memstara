@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in mcp_servers/ml.py and
+# pipeline/snapshot.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_data_allocation.py and
+# ../../tests/test_paired_ml.py.
 """Task-scoped, server-validated Data Agent split plans for the web pipeline."""
 
 import hashlib
@@ -12,6 +16,10 @@ TWO_WAY_VERSION = "two_way_stratified_v1"
 SKILLS = {"data_training_heavy": (0.1, 0.3), "data_balanced_stratified": (0.5, 0.5)}
 
 
+# A data worker learns the split constraints for this trial from its claim response. The submit
+# path validates its plan against the same settings.
+# For a worked input to request(), see test_snapshot_freezes_prompt_and_forces_model_and_seed in
+# ../../tests/test_v1_configuration.py.
 def request(snapshot, trial):
     version = (snapshot or {}).get("data_allocation_policy", {}).get("version")
     if version not in (VERSION, PREVIOUS_VERSION, TWO_WAY_VERSION):
@@ -100,6 +108,8 @@ def validate(value, specification, shared):
         fields |= {"validation_size", "validation_seed", "replicates"}
     if not isinstance(value, dict) or set(value) != fields:
         raise ValueError("Data skill requires data_plan matching the complete schema from claim_task")
+    # For a fixed split, compare the submitted plan with the exact plan returned by claim_task.
+    # The selected ratio and seed must survive the round trip.
     if specification.get("required_data_plan") and value != specification["required_data_plan"]:
         raise ValueError("Data plan must equal the frozen split for this execution")
     fraction = value["test_size"]
@@ -159,6 +169,8 @@ def partition_records(frame, target, effective, snapshot):
     if two_way and partition:
         raise ValueError("Two-way allocation cannot contain an independent reserve")
     rows = set(range(len(frame))) if two_way else set(partition["exploration_rows"])
+    # Keep the reserved row indices separate so every training and test index can be checked
+    # against the eligible population.
     reserved = sorted(set(range(len(frame))) - rows)
 
     def counts(indices):
@@ -197,6 +209,8 @@ def partition_records(frame, target, effective, snapshot):
     }
 
 
+# For a worked input to prepare(), see test_snapshot_freezes_prompt_and_forces_model_and_seed in
+# ../../tests/test_v1_configuration.py.
 def prepare(value, task, snapshot, subset):
     specification = request(snapshot, task["trial"])
     if not specification:

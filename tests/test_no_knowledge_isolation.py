@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/paths.py and
+# ../src/memstara/pipeline/board.py.
+# Cases include "scope is per scheduled condition and does not mutate frozen plan" and "blind no
+# knowledge rejects okf reads before dispatch".
+# Some cases replace bb._pipeline_run and board.require_ownership with test doubles; follow those
+# substitutions when interpreting the assertions.
 """No model or DB calls: verify the scheduled control's actual execution boundary."""
 
 import asyncio

@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/control/recovery.py and
+# ../src/memstara/control/workspace.py.
+# Cases include "control save reports storage failure and retains complete record".
 """Control restart evidence must use the same durable publication boundary."""
 
 import json

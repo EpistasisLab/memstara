@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Local dependencies used here include ../paths.py.
 """Generate a synthetic dataset and a sample OKF bundle. Run once."""
 
 from __future__ import annotations

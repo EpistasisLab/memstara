@@ -1,3 +1,5 @@
+// This test imports local code from ../src/types.ts and ../src/store/viewer.ts.
+// This fixture is loaded by skill-result-navigation.fixture.html.
 import {createRoot} from 'react-dom/client';
 import ResultsPanel from '../src/panels/ResultsPanel';
 import ExecutionOutputsPanel from '../src/panels/ExecutionOutputsPanel';

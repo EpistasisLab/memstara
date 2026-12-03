@@ -1,3 +1,4 @@
+// The browser locates "Transition diagnosis" and "Experiments" while checking this interaction.
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 const b=await chromium.launch();

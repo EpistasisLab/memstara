@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/comparisons.py.
+# Cases include "two way handoff fit and replay" and "recorded seed cannot be replaced by agent or
+# retry".
+# Some cases replace evaluation.active_plan and final_validation.eligible_tasks with test doubles;
+# follow those substitutions when interpreting the assertions.
 """Actual row membership, fitted classifiers and replay for the MVP two-way contract."""
 import hashlib
 import json

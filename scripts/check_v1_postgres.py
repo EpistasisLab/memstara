@@ -1,3 +1,5 @@
+# Local dependencies used here include ../src/memstara/blackboard.py and
+# ../src/memstara/mcp_servers/ml.py.
 """Exercise V1 tools in an isolated PostgreSQL schema, rolled back on every exit.
 
 Run from the repo root with the project interpreter. No cohort rows or LLM calls.

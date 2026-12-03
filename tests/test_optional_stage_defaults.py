@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/combinations.py and
+# ../src/memstara/control/workspace.py.
+# Cases include "all unselected stages are executable and frozen" and "console identity follows
+# both execution orders".
 from memstara.combinations import STAGES, build_plan, validate_plan, execution_label
 from memstara.control.workspace import PipelineWorkspace
 

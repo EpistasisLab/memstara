@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in service.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_combinations.py and
+# ../../../tests/test_ml_overrides.py.
 """Persist independently configured pipeline definitions without a fixed count cap."""
 
 import copy
@@ -12,6 +15,9 @@ from memstara.agent_labels import AGENT_LABELS
 from memstara.pipeline.checkpoint import atomic_json
 
 
+# For a worked input to execution_progress(), see
+# test_old_misnumbered_retry_progress_is_derived_without_rewriting_history in
+# ../../../tests/test_continuous_exploration.py.
 def execution_progress(record):
     """Read status, deriving original retry identity when an old writer used a count.
 
@@ -73,6 +79,11 @@ def execution_progress(record):
     return progress
 
 
+# These totals are for the workspace view. For a single attempt, inspect its execution progress
+# before combining records.
+# For a worked input to loop_totals(), see
+# test_totals_count_attempts_not_budgets_and_flag_missing_records in
+# ../../../tests/test_additional_analysis.py.
 def loop_totals(records):
     """Count recorded Loop attempts across executions, never configured budgets."""
     totals = dict(attempted=0, completed=0, blocked=0, unknown_executions=0)
@@ -439,7 +450,7 @@ class PipelineWorkspace:
             history = manager.finished()
             latest = history[0] if history else None
             retry_modes = ("retry", "retry_incomplete", "retry_updated_skills", "retry_updated_data_skills",
-                           "retry_empty_feature_selections")
+                           "retry_empty_feature_selections", "retry_graph_recovery", "retry_source_extraction")
             if mode not in ("initial", "additional", "fresh", *retry_modes):
                 raise ValueError("Invalid execution mode")
             if latest and mode == "initial":
@@ -482,7 +493,10 @@ class PipelineWorkspace:
                     latest,
                     configuration,
                     key,
-                    incomplete=mode in ("retry_incomplete", "retry_updated_data_skills", "retry_empty_feature_selections"),
+                    incomplete=mode in ("retry_incomplete", "retry_updated_data_skills", "retry_empty_feature_selections",
+                                        "retry_graph_recovery", "retry_source_extraction"),
+                    graph_recovery=mode in ("retry_graph_recovery", "retry_source_extraction"),
+                    source_extraction=mode == "retry_source_extraction",
                     updated_feature_review=mode == "retry_empty_feature_selections",
                     updated_data_skills=mode == "retry_updated_data_skills",
                     updated_skills=mode == "retry_updated_skills",

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# To trace how this module is used, follow its import in proposal.py and ../control/service.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_combinations.py and
+# ../../../tests/test_board_ablation.py.
 """Run experiments through the shared Board task queue."""
 
 # How to read this file
@@ -13,7 +16,7 @@
 # (4) Start hypothesis exploration in explore_matcher_wave(). Follow explore_wave()
 #     in blind_exploration.py for the steps within a trial. The hypothesis agent
 #     registers concepts, using OKF sources when enabled. The controller matches
-#     concepts to candidate columns and runs the configured reviews. The agent's
+#     concepts to candidate columns. The agent's
 #     final feature selection becomes the input to a new data task on the board.
 # (5) Process that task. Data prepares the selected columns and dataset splits.
 #     ML trains and scores the model. The interpreter explains the saved results.
@@ -175,6 +178,8 @@ def _redacted_dsn() -> str:
     return re.sub(r"://([^:/@]+):[^@]*@", r"://\1:***@", dsn())
 
 
+# For a worked input to check_environment(), see
+# test_preparation_failure_is_recorded_before_agents in ../../../tests/test_predictor_cache.py.
 async def check_environment(
     provider: str = "",
     y_column: str = "",
@@ -332,6 +337,9 @@ async def check_environment(
     return problems
 
 
+# For a worked input to setup_tools(), see
+# test_ablation_never_hydrates_persisted_knowledge_servers in
+# ../../../tests/test_board_ablation.py.
 async def setup_tools() -> MCPServerRegistry:
     """Connect the five tool servers, including the board.
 
@@ -457,6 +465,8 @@ async def call_agent(*args, **kwargs):
         stop_execution(_TRACE_DIR.parent if _TRACE_DIR else None, kwargs.get("stage", ""), _CURRENT_LOOP.get(), exc)
 
 
+# For a worked input to _call_agent_uncontrolled(), see
+# test_frozen_ml_prompt_gets_task_binding_on_resume in ../../../tests/test_ml_task_inputs.py.
 async def _call_agent_uncontrolled(
     agent_id,
     prompt: str,
@@ -577,6 +587,8 @@ async def _call_agent_uncontrolled(
         ):
             from memstara.pipeline.llm import PipelineLLMService
 
+            # This is the Motoro runner path for a board worker. For individual model turns
+            # during blind discovery, follow blind_exploration.model_turn instead.
             result = await execute_run(
                 run_id=run.id,
                 registry=registry,
@@ -702,6 +714,9 @@ def write_execution_manifest(call=None) -> None:
         save_call(root, call)
 
 
+# For a worked input to settle_finished_workers(), see
+# test_finished_data_worker_without_submission_requeues_not_fabricates in
+# ../../../tests/test_board_read_recovery.py.
 async def settle_finished_workers(
     registry: MCPServerRegistry,
     run_tag: str,
@@ -809,6 +824,8 @@ async def settle_finished_workers(
                 raise RuntimeError("Could not reconcile a finished worker with its task state")
 
 
+# For a worked input to call_report(), see test_report_dispatch_and_saved_status in
+# ../../../tests/test_specialist_explanation.py.
 async def call_report(*args, **kwargs) -> tuple[str, dict[str, Any]]:
     """Run a scoped specialist when frozen; preserve historical report behavior."""
     from memstara.evaluation import active_plan
@@ -849,6 +866,9 @@ async def call_report(*args, **kwargs) -> tuple[str, dict[str, Any]]:
     return text, entry
 
 
+# For a worked input to _call_report_default(), see
+# test_report_revision_uses_frozen_target_without_replaying_tools in
+# ../../../tests/test_report_completion.py.
 async def _call_report_default(*args, **kwargs) -> tuple[str, dict[str, Any]]:
     """Retry the read-only reporting stage once; never replay data/ML writes."""
     from memstara.evaluation import active_plan
@@ -1019,6 +1039,9 @@ def _flatten_calls(tool_call: Any) -> list[dict[str, Any]]:
     return [tool_call] if tool_call.get("tool") else []
 
 
+# For a worked input to _trace_one(), see
+# test_missing_steps_are_visible_without_blocking_saved_results in
+# ../../../tests/test_stage_payload_evidence.py.
 async def _trace_one(call: dict[str, Any]) -> None:
     """Write the trace file for one run. A failure here does not stop the pipeline.
 
@@ -1109,6 +1132,9 @@ async def _trace_one(call: dict[str, Any]) -> None:
             print("Trace manifest write failed; audit evidence is incomplete", file=sys.stderr)
 
 
+# For a worked input to write_traces(), see
+# test_execution_factors_use_provisioned_combination_agents in
+# ../../../tests/test_combinations.py.
 async def write_traces(run_dir: Path) -> int:
     """The net that sweeps once more at the end. Returns how many were written.
 
@@ -1227,6 +1253,8 @@ def board_tool_text(raw) -> str:
     return raw
 
 
+# For a worked input to board_state(), see test_driver_compact_poll_requests_only_scheduling_state
+# in ../../../tests/test_board_read_recovery.py.
 async def board_state(registry: MCPServerRegistry, run_tag: str, *, state_only=False) -> dict:
     """What is on the board right now, straight from the tool the agents use.
 
@@ -1417,6 +1445,9 @@ async def harvest_match_trace(registry: MCPServerRegistry, call: dict[str, Any])
     return written, refused
 
 
+# For a worked input to call_board_tool(), see
+# test_driver_response_decode_failure_is_failed_not_completed in
+# ../../../tests/test_board_read_recovery.py.
 async def call_board_tool(registry: MCPServerRegistry, tool: str, args: dict[str, Any]) -> Any:
     """Call one board tool from the driver rather than through an agent.
 
@@ -1516,6 +1547,8 @@ async def call_board_tool(registry: MCPServerRegistry, tool: str, args: dict[str
     return response
 
 
+# For a worked input to questions_for_wave(), see test_question_failure_cancels_other_writer in
+# ../../../tests/test_pipeline_compatibility.py.
 async def questions_for_wave(
     registry: MCPServerRegistry,
     agents: dict[str, Any],
@@ -1682,6 +1715,8 @@ async def questions_for_wave(
         raise RuntimeError("Question generation could not be verified") from exc
 
 
+# For a worked input to summarise(), see test_failed_tasks_do_not_keep_retry_loop_alive in
+# ../../../tests/test_v1_configuration.py.
 def summarise(tasks: list[dict]) -> tuple[dict[str, int], list[tuple[int, int]]]:
     """Counts per (type, status), and which tasks have actually been retried.
 
@@ -1754,7 +1789,6 @@ def chosen_playbooks(args: argparse.Namespace) -> dict[str, list[str]]:
 async def explore_matcher_wave(registry, root, plan, wave, trials, previous_failures):
     from motoro.services.mcp_service import call_server_tool
     from memstara.pipeline.blind_exploration import explore_wave
-    from memstara.pipeline.concept_evidence_review import review_exploration
 
     async def read_okf(name, arguments):
         okf_server = await get_server_by_name("okf")
@@ -1763,16 +1797,15 @@ async def explore_matcher_wave(registry, root, plan, wave, trials, previous_fail
         raw = await call_server_tool(okf_server.id, name, arguments, registry=registry)
         return json.loads(board_tool_text(raw))
 
-    async def review(conn, eid, plan, current_wave):
-        await review_exploration(sys.modules[__name__], registry, conn, eid, plan, current_wave)
-
     return await explore_wave(
         lambda: asyncpg.connect(dsn()), root, plan, wave, trials,
-        read_okf=read_okf, review=review, wait=_EXECUTION_GATE.wait if _EXECUTION_GATE else None,
+        read_okf=read_okf, wait=_EXECUTION_GATE.wait if _EXECUTION_GATE else None,
         previous_failures=previous_failures,
     )
 
 
+# For a worked input to run(), see test_disabled_hypothesis_cannot_reach_execution in
+# ../../../tests/test_hypothesis_skill_visibility.py.
 async def run(args: argparse.Namespace, run_dir: Path) -> int:
     """The body of the run. (1) through (6) of "How to read this file" at the top are
     here, in that order."""
@@ -1920,7 +1953,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
     def worker_prompt_file(worker, book):
         stage = stage_of(worker)
         if stage == "hypothesis" and llm_only:
-            return prompt_file("board/blind_exploration_no_knowledge")
+            return prompt_file("board/exploration_instruction_no_knowledge")
         return prompt_file(f"board/{stage}", book)
 
     (run_dir / "prompts.json").write_text(
@@ -2108,8 +2141,11 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
 
             trials = range(base, base + args.trials)
             # blind_exploration.explore_wave owns the sequence within each trial:
-            # explore concepts, match columns, apply configured reviews, then hand
+            # explore concepts, match columns, select final predictors, then hand
             # selected features to the data stage. The result identifies tasks and failures.
+            # Wait for discovery and its data-task handoffs before scheduling the downstream
+            # workers for these trials.
+            # Hypothesis agent: start discovery for these trials and collect the resulting data task IDs.
             matcher_wave = await explore_matcher_wave(
                 registry, run_dir, wave_plan, wave, trials,
                 checkpoint.state.get("exploration_failures", {}).get(str(wave)),
@@ -2262,33 +2298,27 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
 
                     eligible = pending_slots(state["tasks"]) if stage == "interpreter" else None
                     for k in live_workers.available(stage, getattr(args, f"{ttype}_agents"), waiting, eligible):
-                        # The worker's name. It goes in the prompt because the guard on the
-                        # board compares names, and a name the agent was never given is a
-                        # comparison that cannot fire — submit_result treats an empty
-                        # worker as "no opinion", not as a failure.
                         wid = f"{ttype}#{k}"
+                        task_input = {"run_tag": args.run_tag, "task_type": ttype}
+                        call_registry, call_tools = registry, by_stage[stage]
+                        if stage == "data" and (wave_plan or {}).get("data_worker_binding") == "controller_v1":
+                            from memstara.pipeline.data_tool_binding import DataToolRegistry
 
-                        # No outcome column in this message on purpose. It is on the task,
-                        # put there by the hypothesis stage, and a task has to carry
-                        # everything its stage needs. Saying it here as well would leave two
-                        # sources for one fact — and the one in the prompt is the one that
-                        # goes unrecorded, so if the two ever disagree there is no way to
-                        # check.
-                        #
-                        # The run_tag is the exception, and not a contradiction of the rule
-                        # above: it does not describe the task, it decides *which* task to
-                        # pick. That has to come from the prompt because the agent is
-                        # choosing before it holds a task to read it from. The worker name
-                        # is here for the same reason — it is not a property of the task,
-                        # it is who is asking.
+                            call_registry = DataToolRegistry(registry, wid, args.run_tag)
+                            call_tools = call_registry.catalogue(call_tools)
+                        else:
+                            task_input["worker"] = wid
+
+                        # Shared launch site: stage selects the Data, ML or Interpretation agent;
+                        # ttype selects the matching board queue (data, ml or interpret).
                         live_workers.launch(
                             stage,
                             k,
                             call_agent(
                                 agents.get(stage if k == 1 else f"{stage}#{k}", agents[stage]),
-                                json.dumps({"run_tag": args.run_tag, "worker": wid, "task_type": ttype}),
-                                tools=by_stage[stage],
-                                registry=registry,
+                                json.dumps(task_input),
+                                tools=call_tools,
+                                registry=call_registry,
                                 # Each worker gets its own trace file. Left as `stage`, two
                                 # workers of one type would write trace/NN_data.txt over each
                                 # other and the losing one's record would simply be absent.
@@ -2356,6 +2386,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             elif combination_plan or args.continuous or args.waves > 1 or scoped_report:
                 write_progress(run_dir, wave + 1, "report")
                 # Save the explanation for this wave before final aggregation.
+                # Explanation agent: call the report worker with this wave's completed analysis.
                 text, report_entry = await checkpoint.phase(
                     f"{wave}:report",
                     lambda agents=agents, seeded_total=seeded_total, waves_run=waves_run: call_report(
@@ -2689,6 +2720,8 @@ async def give_up_on(task_ids: list[int]) -> list[int]:
     # the caretaker's job, not a button to hand to an agent.
     conn = await asyncpg.connect(dsn())
     try:
+        # Changes to memstara_blackboard within this block commit together. An exception leaving
+        # the block rolls them back.
         async with conn.transaction():
             from memstara.interpretation_fanout import aggregate
 

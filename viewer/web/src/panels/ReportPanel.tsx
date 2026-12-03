@@ -1,3 +1,7 @@
+// For concrete inputs and expected outcomes, see ../../tests/meeting-ui.fixture.tsx and
+// ../../tests/agent-verbatim.fixture.tsx.
+// Local dependencies used here include ../store/viewer.ts and ../lib/displayText.ts.
+// For the state shown in this view, trace the selectors passed to usePipelines and useViewer.
 import {publicEvidence} from '../lib/publicEvidence';
 import { lazy, Suspense, useState } from 'react';
 import { Download } from 'lucide-react';

@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in pipeline/board.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_report_inputs.py and
+# ../../tests/test_path_reporting.py.
 """Bound report inputs to one loop; retain full evidence outside model context."""
 
 import hashlib
@@ -7,6 +10,9 @@ from pathlib import Path
 from memstara.pipeline.checkpoint import atomic_json
 
 
+# For a worked input to project(), see
+# test_projection_preserves_complete_interpretation_and_excludes_raw_arrays in
+# ../../tests/test_report_inputs.py.
 def project(row):
     """Explicit narrative projection, never raw evaluation arrays or nested artifacts."""
     keys = (
@@ -57,6 +63,8 @@ def project(row):
     return result
 
 
+# For a worked input to execute(), see test_final_comparison_does_not_call_model in
+# ../../tests/test_report_inputs.py.
 async def execute(plan, loop, run_dir, args, kwargs, invoke, read):
     directory = Path(run_dir) / "report_io"
     directory.mkdir(parents=True, exist_ok=True)

@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py.
+# For concrete inputs and expected outcomes, see
+# ../../../tests/test_hypothesis_generation_audit.py.
 """Index question/hypothesis evidence per call, without re-reading run history."""
 
 import logging
@@ -7,6 +10,8 @@ from uuid import UUID
 from memstara.pipeline.request_evidence import write_private
 
 
+# For a worked input to record(), see test_writer_is_per_call_and_does_not_read_prior_history in
+# ../../../tests/test_hypothesis_generation_audit.py.
 def record(root, call, run_tag):
     """Best-effort observability only: never replay or change a scientific action.
 

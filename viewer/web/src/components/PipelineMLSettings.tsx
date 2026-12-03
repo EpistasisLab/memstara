@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in PipelineManagementDialog.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/retained-views.fixture.tsx.
+// For the state shown in this view, trace the selectors passed to useControl and usePipelines.
 import {useEffect,useState} from 'react';
 import {usePipelines,type PipelineDefinition} from '../store/pipelines';
 import {useControl} from '../store/control';

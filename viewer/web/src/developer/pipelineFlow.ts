@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in PipelineExplorer.tsx.
 /** Source-reviewed board execution guide; edges are semantic handoffs, not imports. */
 export const pipelineSteps = [
   {

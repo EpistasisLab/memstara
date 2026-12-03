@@ -1,3 +1,7 @@
+# This test imports local code from ../../src/memstara/mcp_servers/blackboard.py and
+# ../../src/memstara/pipeline/iteration_learning.py.
+# Cases include "loop reads do not grow with prior history and archive retains every row" and
+# "current question is not hidden by newer questions from other waves".
 """Exercise SQL filtering against real PostgreSQL with accumulated synthetic history."""
 
 import json

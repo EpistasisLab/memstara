@@ -1,3 +1,6 @@
+// The browser locates "Clinician view" and "clinician-view" while checking this interaction.
+// Requests matching **/api/snapshot* are intercepted here; inspect the route handlers for the
+// responses seen by the page.
 import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const browser = await chromium.launch({headless:true, executablePath:process.env.CHROME_PATH});

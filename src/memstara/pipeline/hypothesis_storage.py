@@ -1,3 +1,8 @@
+# To trace how this module is used, follow its import in blind_matching.py and
+# blind_exploration.py.
+# For concrete inputs and expected outcomes, see
+# ../../../tests/integration/test_blind_exploration_postgres.py and
+# ../../../tests/integration/test_hypothesis_storage_postgres.py.
 """Durable replicate, concept and accepted feature identities for OKF exploration."""
 
 import hashlib
@@ -34,13 +39,23 @@ async def register_concept(conn, exploration_id, question_id, position, name, ra
            RETURNING concept_id""",
         exploration_id, question_id, position, name, rationale, json.dumps(evidence, allow_nan=False),
     )
+    # A conflicting replay may share the registration key but disagree on the underlying evidence.
+    # Do not treat that as an accepted repeat.
     if concept_id is None:
         raise ValueError("Concept replay conflicts with the registered evidence")
     return concept_id
 
 
+# Store each association against its concept ID. Two concepts may therefore point to the same
+# predictor even though final selection lists that predictor once.
+# When tracing stored results from complete_matches(), check memstara_hypothesis_feature_matches,
+# memstara_hypothesis_concepts.
+# For a worked input to complete_matches(), see test_resume_and_replicate_isolation in
+# ../../../tests/integration/test_hypothesis_storage_postgres.py.
 async def complete_matches(conn, exploration_id, concept_id, scores):
     """Atomically record the first completed result, including an empty result."""
+    # Changes to memstara_hypothesis_feature_matches and memstara_hypothesis_concepts within this
+    # block commit together. An exception leaving the block rolls them back.
     async with conn.transaction():
         status = await conn.fetchval(
             """SELECT status FROM memstara_hypothesis_concepts
@@ -70,6 +85,8 @@ async def register_proposals(conn, plan, wave, writer, proposals):
 
     accepted = []
     rejected = []
+    # Changes to memstara_questions within this block commit together. An exception leaving the
+    # block rolls them back.
     async with conn.transaction():
         run = await conn.fetchrow(
             """SELECT exploration_id, pipeline_number, replicate, resume_state FROM memstara_hypothesis_explorations
@@ -99,6 +116,9 @@ async def register_proposals(conn, plan, wave, writer, proposals):
                 if state.get("source_group") not in groups:
                     raise ValueError("No active source discovery session")
                 plan = {**plan, "_discovery_group": state["source_group"]}
+            if plan.get("_source_extraction"):
+                # This separate model decision follows every read in the exploration transcript.
+                messages = [*messages, {"role": "assistant"}]
             plan = {**plan, "offered_review_paths": offered_paths(messages)}
         for index, item in enumerate(proposals):
             try:

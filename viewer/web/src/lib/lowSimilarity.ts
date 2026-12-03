@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in hypothesisSummary.ts and
+// outputTileFilters.ts.
+// For concrete inputs and expected outcomes, see ../../tests/low-similarity.test.mjs.
 import type {Result, SelectedMapping} from '../types.ts';
 export type SimilarityStatus = 'low' | 'clear' | 'unknown';
 export type SimilarityFilter = 'all' | SimilarityStatus;

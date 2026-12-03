@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in GenerationReviewPage.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/developer-mappings.fixture.tsx.
 import type {SelectedMapping} from '../types';
 import type {Audit} from '../components/HypothesisGenerationAudit';
 export default function ConceptFeatureMappings({audit}:{audit:Audit}) {

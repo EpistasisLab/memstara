@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/combinations.py.
+# Cases include "persisted seeds are independent of execution order" and "sequence bounds and
+# rotated extended schedules".
+# Some cases replace evaluation.active_plan with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Seed identity must survive serialization, order changes and missing records."""
 import json
 from types import SimpleNamespace

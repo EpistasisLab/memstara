@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/ResultsPanel.tsx and
+// ../panels/ClinicianPanel.tsx.
 import {publicEvidence} from '../lib/publicEvidence';
 import type {Result} from '../types';
 import {interpretationOutputs} from '../lib/interpretationOutputs';

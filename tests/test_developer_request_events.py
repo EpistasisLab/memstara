@@ -1,3 +1,8 @@
+# This test imports local code from ../viewer/api/developer.py.
+# Cases include "request pagination receipts and boundaries" and "continuation reviews are scoped
+# paginated and redacted".
+# Some cases replace developer.execution with test doubles; follow those substitutions when
+# interpreting the assertions.
 import asyncio
 import hashlib
 import json

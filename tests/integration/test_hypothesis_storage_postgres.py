@@ -1,3 +1,7 @@
+# This test imports local code from ../../src/memstara/blackboard.py and
+# ../../src/memstara/combinations.py.
+# Cases include "resume and replicate isolation" and "propose questions registers only within
+# assigned exploration".
 import asyncpg
 import pytest
 

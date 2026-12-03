@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in service.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_matcher.py and
+# ../../../tests/test_ecoxai_catalog.py.
 # PORT NOTE: Repository Ruff formatting was applied for CI; upstream logic and text are unchanged.
 # Byte-identical claims below describe the port before this whitespace-only normalization.
 # SOURCE: PORTED FROM afc-forge — NOT sandbox-authored code.

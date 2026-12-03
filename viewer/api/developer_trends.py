@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in main.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_developer_trends.py.
 """On-demand developer measurements. No prompts, model calls or runtime writes."""
 import asyncio
 import math

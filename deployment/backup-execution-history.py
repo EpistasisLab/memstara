@@ -1,3 +1,5 @@
+# Treat the manifest as the completion record. The mere presence of a backup directory can also
+# indicate an interrupted backup.
 """Back up the stopped application's databases and files before history reset.
 
 Run from the repository root. A COMPLETE.json manifest is written only after

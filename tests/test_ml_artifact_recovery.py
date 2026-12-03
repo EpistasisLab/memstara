@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/ml_artifact_recovery.py.
+# Cases include "intact saved fit is read only" and "failed or unverifiable results do not
+# authorize retraining".
 """Recovery accepts intact receipts, never missing or partially written model files."""
 import hashlib
 import json

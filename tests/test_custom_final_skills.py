@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/corpus_skills.py and
+# ../src/memstara/control/catalog.py.
+# Cases include "custom final skill execution contract".
 """Custom final-stage skills are persisted, role-checked and loaded verbatim."""
 import pytest
 from memstara.control import catalog

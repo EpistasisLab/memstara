@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/config.py and
+# ../src/memstara/control/service.py.
+# Cases include "key requires explicit reveal" and "key responses cannot be cached".
+# Some cases replace config.Settings with test doubles; follow those substitutions when
+# interpreting the assertions.
 from types import SimpleNamespace
 from unittest.mock import Mock
 from io import BytesIO

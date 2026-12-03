@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/pipeline/board.py and
+# ../src/memstara/mcp_servers/blackboard.py.
+# Cases include "primary turns reject feedback tools" and "catalog is registered as an mcp tool".
+# Some cases replace board.call_board_tool and board.call_agent with test doubles; follow those
+# substitutions when interpreting the assertions.
 import asyncio
 import json
 from unittest.mock import AsyncMock

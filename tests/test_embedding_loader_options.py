@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/matcher/config.py and
+# ../src/memstara/matcher/embedder.py.
+# Cases include "loader preserves exact options on cache retry" and "online load failure is not
+# retried".
+# Some cases replace embedder.current_device and embedder._prefer_cached_model with test doubles;
+# follow those substitutions when interpreting the assertions.
 """Memstara loader options preserve revision and cache-recovery behavior offline."""
 
 import sys

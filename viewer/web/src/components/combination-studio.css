@@ -1,3 +1,5 @@
+/* Loaded by CombinationDesign.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .cs-architecture-caption also occurs in CombinationDesign.tsx. */
 .combination-studio { container:combination-studio / inline-size; flex:1; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; padding:20px; color:rgb(var(--ink)); background:rgb(var(--paper)); font-size:14px; line-height:1.5; }
 .cs-header { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:20px; }
 .cs-identity { display:flex; align-items:center; gap:13px; min-width:0; }

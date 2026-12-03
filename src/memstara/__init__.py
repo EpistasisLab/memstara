@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in paired_ml.py and evaluation.py.
+# For concrete inputs and expected outcomes, see ../../tests/conftest.py and
+# ../../tests/test_infra.py.
 """Memstara package metadata and logging initialization."""
 
 from __future__ import annotations

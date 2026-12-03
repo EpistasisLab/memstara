@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_feature_selection.py and
+# ../../../tests/test_execution_preparation.py.
 """Prepare empirical executions before the driver provisions agents or tools.
 
 This boundary owns budgets, runtime/model recovery and input/configuration
@@ -25,6 +28,8 @@ class PreparedExecution:
     stage_models: dict[str, Any]
 
 
+# For a worked input to normalize_random_selection(), see
+# test_existing_random_schedule_is_not_resampled in ../../../tests/test_execution_preparation.py.
 def normalize_random_selection(args: argparse.Namespace, books: dict[str, list[str]]) -> None:
     """A random skill must use the server-sampled contract even outside the wizard."""
     if (
@@ -87,6 +92,10 @@ def frozen_model_source(args: argparse.Namespace, run_dir: Path) -> dict[str, An
     return None
 
 
+# Start here to trace how command-line settings become the plan board.run will execute.
+# For a worked input to prepare_execution(), see
+# test_model_resolution_receives_original_recovery_configuration in
+# ../../../tests/test_execution_preparation.py.
 async def prepare_execution(
     args: argparse.Namespace,
     run_dir: Path,

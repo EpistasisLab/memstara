@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/operational.py and
+# ../src/memstara/stage_models.py.
+# Cases include "other providers never reach model services" and "skill draft cannot use
+# disallowed provider".
+# Some cases replace model_connections.check_and_save and model_catalog.list_provider_models with
+# test doubles; follow those substitutions when interpreting the assertions.
 """Web model restrictions must reject requests before network or disk side effects."""
 from types import SimpleNamespace
 from unittest.mock import Mock

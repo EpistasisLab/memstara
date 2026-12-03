@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/recordedModel.ts.
+// Check the following behavior in the named test: "fitted evidence overrides prose and configured
+// seeds without mutating records".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {recordedModels, parameterText} from '../src/lib/recordedModel.ts';

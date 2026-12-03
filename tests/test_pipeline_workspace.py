@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/core.py and
+# ../src/memstara/control/service.py.
+# Cases include "workspace preserves more than three concurrent adds" and "schedule identity uses
+# frozen plan for running and archived execution".
+# Some cases replace recovery.identity and service.RUNS_DIR with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Independent pipeline definitions, recovery scopes, and launch isolation."""
 
 import json

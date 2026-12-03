@@ -1,3 +1,7 @@
+// To trace how this module is used, follow its import in ../tabs/TaskTab.tsx and
+// ../tabs/AccessTab.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/display-text.test.mjs and
+// ../../tests/pipeline-reports.test.mjs.
 import {scheduledLabel, type Schedule} from './replicateIdentity.ts';
 import { displayText } from './displayText.ts';
 

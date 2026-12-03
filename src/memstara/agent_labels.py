@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in control/catalog.py and
+# control/restore.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_explanation_agent_naming.py.
 """Public agent names, independent of durable stage IDs and artifact filenames.
 
 The report ID remains compatible with saved runs and Motoro agent identities.

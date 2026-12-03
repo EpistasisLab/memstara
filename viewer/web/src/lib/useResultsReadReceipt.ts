@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../panels/ResultsPanel.tsx.
 import { useEffect, useRef, useState } from 'react';
 import type { Result } from '../types';
 import { measuredResults, useResultNotices } from '../store/resultNotices';

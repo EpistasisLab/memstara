@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in evaluation.py and final_validation.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_typed_imputation.py and
+# ../../tests/test_dataset_upload_imputation.py.
 """Explicit missing-value consent and training-fitted transformations.
 
 Review boundaries:

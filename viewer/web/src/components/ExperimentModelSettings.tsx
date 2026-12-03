@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in CombinationWizard.tsx and
+// KnowledgeModelInfo.tsx.
 import {createContext, useEffect, useRef, useState} from 'react';
 import {Check, Eye, EyeOff, LoaderCircle, Cpu} from 'lucide-react';
 import {stageModelRows} from '../lib/stageModels';

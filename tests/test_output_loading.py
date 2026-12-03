@@ -1,3 +1,8 @@
+# This test imports local code from ../viewer/api/main.py and ../viewer/api/scene.py.
+# Cases include "summary preserves all 1200 results and metrics without documents" and "history
+# reset invalidates new caches and cancels old preparations".
+# Some cases replace output_snapshot.records and output_snapshot.archive_scope with test doubles;
+# follow those substitutions when interpreting the assertions.
 import asyncio
 import copy
 import json

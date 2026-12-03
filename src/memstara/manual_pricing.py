@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in cost_accounting.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_manual_pricing.py.
 """User-entered estimate rates, separate from Azure billing evidence."""
 
 import hashlib

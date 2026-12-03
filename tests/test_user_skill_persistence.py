@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/control/catalog.py and
+# ../src/memstara/pipeline/checkpoint.py.
+# Cases include "repeated skill registration keeps existing file" and "concurrent display name
+# reservations are unique and retry safe".
+# Some cases replace catalog._entry with test doubles; follow those substitutions when
+# interpreting the assertions.
 """User skill versions are immutable; failed publication retains existing evidence."""
 import json
 

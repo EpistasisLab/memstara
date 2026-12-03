@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in Atlas.tsx.
 import { displayJson } from '../lib/displayText';
 import {useEffect, useMemo, useState} from 'react';
 import {ReactFlow, Background, Controls, MarkerType, Position} from '@xyflow/react';

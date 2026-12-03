@@ -1,3 +1,5 @@
+// Local dependencies used here include ../lib/chain.ts and ../lib/stage.ts.
+// For the state shown in this view, trace the selectors passed to useControl and useViewer.
 import { skillLabel } from '../lib/displayText';
 import { useRunForm } from "../lib/useRunForm";
 import { useEffect, useMemo, useState } from "react";

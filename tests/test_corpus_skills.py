@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/corpus_skills.py and
+# ../src/memstara/control/catalog.py.
+# Cases include "corpus profiles have distinct specialties and random" and "hiv explanations are
+# selectable and heart failure is rejected".
+# Some cases replace research.load with test doubles; follow those substitutions when interpreting
+# the assertions.
 """Offline corpus-to-catalog-to-request-to-prompt checks; no inference."""
 from pathlib import Path
 

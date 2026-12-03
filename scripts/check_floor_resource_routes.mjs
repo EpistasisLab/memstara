@@ -1,3 +1,4 @@
+// Local dependencies used here include ../viewer/web/src/lib/resourceRoute.ts.
 // Run with Node's TypeScript stripping support; no browser or live execution needed.
 import assert from 'node:assert/strict';
 import { resourceRoute } from '../viewer/web/src/lib/resourceRoute.ts';

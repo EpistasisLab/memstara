@@ -1,3 +1,4 @@
+// Local dependencies used here include ../types.ts.
 import { useEffect, useState } from "react";
 import type { ResultDetail, TraceGroup } from "../types";
 

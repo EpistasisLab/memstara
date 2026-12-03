@@ -1,3 +1,4 @@
+# A skipped live check supplies no evidence that the deployed pipeline can complete a new run.
 """Run offline checks and fresh paid pipeline acceptance; never accept skipped live tests."""
 
 from datetime import UTC, datetime

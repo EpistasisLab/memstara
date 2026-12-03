@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_executable_question.py and
+# ../../../tests/test_repair_pause.py.
 """Recover a saved question that cannot produce a task, within the same trial."""
 
 import json
@@ -7,6 +10,8 @@ from memstara.pipeline.checkpoint import atomic_json
 from memstara.pipeline.recovery import ensure_artifact
 
 
+# For a worked input to seed(), see test_unknown_commit_status_does_not_regenerate in
+# ../../../tests/test_executable_question.py.
 async def seed(question, *, root, identity, present, answer, regenerate, wait=None, attempts=3, defer_exhausted=False):
     from memstara.pipeline.continuation_review import record
 
@@ -148,6 +153,8 @@ def obstacle_basis(question, failure, rejection=None):
     }
 
 
+# For a worked input to require_analysis(), see test_completed_analysis_can_enter_explanation in
+# ../../../tests/test_executable_question.py.
 def require_analysis(tasks, expected_trials, root, loop):
     """A report is never the recovery path for missing or failed analysis."""
     expected = set(expected_trials)

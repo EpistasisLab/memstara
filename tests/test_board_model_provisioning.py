@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/env.py and ../src/memstara/stage_models.py.
+# Cases include "provision applies stage profiles without default deployment" and "six agent
+# profiles reach workers and question run".
+# Some cases replace env.configured_llm and core._ensure_agent_from_file with test doubles; follow
+# those substitutions when interpreting the assertions.
 """Verify routing reaches durable agent definitions without starting services."""
 import asyncio
 from types import SimpleNamespace

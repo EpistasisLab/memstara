@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in history.py and service.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_history_clear.py and
+# ../../../tests/test_control_recovery.py.
 """Recover ownership after a control-service restart without trusting a recycled PID."""
 
 import json
@@ -30,6 +33,8 @@ def _record_version(content: bytes):
     return json.loads(content)
 
 
+# For a worked input to records(), see test_snapshot_is_thread_local_and_cleared_after_error in
+# ../../../tests/test_control_record_snapshot.py.
 def records(root: Path):
     cache = _record_cache.get()
     key = root.resolve()
@@ -58,6 +63,7 @@ def records(root: Path):
     return found
 
 
+# A PID can be reused. Recovery also needs to identify which process currently owns it.
 def identity(pid: int) -> str:
     try:
         return subprocess.check_output(
@@ -101,6 +107,8 @@ def save_record(record: dict):
     atomic_json(path, data)
 
 
+# For a worked input to recover(), see test_completed_run_survives_control_restart in
+# ../../../tests/test_control_recovery.py.
 def recover(root: Path, pipeline_id=None):
     live, finished = [], []
     for path, saved in records(root):

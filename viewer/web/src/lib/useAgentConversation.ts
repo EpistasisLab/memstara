@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../panels/FeedPanel.tsx and
+// ../components/AgentConversation.tsx.
 import { useEffect, useState } from 'react';
 export type AgentMessage={id:string;run_id:string;stage:string;name:string;label:string;kind:string;kind_label:string;at:string|null;loop:number|null;text:string;truncated:boolean};
 export function useAgentConversation(runTag:string|null,loop:number|null){

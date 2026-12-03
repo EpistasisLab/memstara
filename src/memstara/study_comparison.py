@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in pipeline/snapshot.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_study_comparison.py.
 """Explicit-only baseline comparisons; default models use hypothesis predictors."""
 
 from memstara.comparisons import validate_baseline

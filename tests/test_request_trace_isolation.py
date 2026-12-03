@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/logging_setup.py and
+# ../src/memstara/pipeline/diagnostics.py.
+# Cases include "interleaved calls keep their own requests".
 """Concurrent model calls must never drain another call's request evidence."""
 import asyncio
 import logging

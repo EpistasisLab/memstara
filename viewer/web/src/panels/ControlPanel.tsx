@@ -1,3 +1,7 @@
+// To trace how this module is used, follow its import in ../App.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/execution-tiles.fixture.tsx and
+// ../../tests/results-notices.fixture.tsx.
+// For the state shown in this view, trace the selectors passed to useViewer.
 import Help from "../components/Help";
 import { cn } from "../lib/cn";
 import { VIEWS, VIEW_ORDER } from "../lib/views";

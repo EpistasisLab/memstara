@@ -1,3 +1,9 @@
+# This test imports local code from ../../src/memstara/paths.py and
+# ../../src/memstara/execution_journal.py.
+# Cases include "new and resumed runs only fetch new evidence" and "concurrent completions and
+# changed artifacts are retained".
+# Some cases replace runner.get_run and runner.get_run_steps with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Real PostgreSQL transactions with synthetic Motoro evidence; no model requests."""
 
 import asyncio

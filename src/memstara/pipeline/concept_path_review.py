@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in blind_exploration.py and
+# experiment_policy.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_concept_path_review.py and
+# ../../../tests/test_okf_bundle_surface.py.
 """Per-concept review of graph paths returned to the hypothesis writer."""
 import json
 
@@ -18,6 +22,8 @@ GRAPH_EXPLORATION = (
 )
 
 
+# For a worked input to offered_paths(), see test_review_inventory_ends_before_the_proposal_turn
+# in ../../../tests/test_concept_path_review.py.
 def offered_paths(messages):
     """Index successful browse replies visible before the current assistant turn."""
     offered = {}
@@ -28,7 +34,8 @@ def offered_paths(messages):
             browse_calls = {c["id"] for c in message.get("tool_calls", [])
                             if c["function"]["name"] in {"okf_browse", "okf_read_random", "okf_read_literature_passage",
                                                       "okf_read_graph_path", "okf_read_predicted_edge"}}
-        elif message["role"] == "tool" and message.get("tool_call_id") in browse_calls:
+        elif ((message["role"] == "tool" and message.get("tool_call_id") in browse_calls)
+              or (message["role"] == "user" and message.get("name") in ("controller_graph_read", "controller_source_read"))):
             reply = json.loads(message["content"])
             if reply.get("packet_id") and not reply.get("error"):
                 offered[reply["packet_id"]] = {
@@ -38,6 +45,8 @@ def offered_paths(messages):
     return offered
 
 
+# For a worked input to validate_review(), see test_invalid_or_contradictory_declaration in
+# ../../../tests/test_concept_path_review.py.
 def validate_review(review, used, offered, *, version):
     if not isinstance(review, dict) or review.get("declaration") not in ("reviewed", "none_reviewed"):
         raise ValueError("Declare reviewed or none_reviewed for each concept")
@@ -80,6 +89,9 @@ def validate_review(review, used, offered, *, version):
             "unconfirmed_count": len(available - accounted) if reviewed else 0}
 
 
+# For a worked input to prediction_review_gap(), see
+# test_prediction_review_checks_visible_hits_without_forcing_citation in
+# ../../../tests/test_concept_path_review.py.
 def prediction_review_gap(messages, origins=()):
     """Check completed searches and reads visible before this decision."""
     searched = False

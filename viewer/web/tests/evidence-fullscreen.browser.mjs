@@ -1,3 +1,6 @@
+// The browser locates "View navigation" and "execution-outputs" while checking this interaction.
+// Requests matching **/control/** or **/api/** are intercepted here; inspect the route handlers
+// for the responses seen by the page.
 // Evidence now fills the primary workspace; legacy floating/fullscreen launchers are absent.
 import {chromium,expect} from '@playwright/test';
 const browser=await chromium.launch();

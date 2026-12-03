@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in chain.tsx.
 import type { NodeProps } from "@xyflow/react";
 
 export default function PipelineStage({ data }: NodeProps) {

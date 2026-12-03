@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in CombinationWizard.tsx and
+// ../panels/PipelineCreationDialog.tsx.
+// For the state shown in this view, trace the selectors passed to useControl.
 import HypothesisSkillWizard from './HypothesisSkillWizard';
 import CreateCustomSkill from './CreateCustomSkill';
 import { useRef, useState } from 'react';

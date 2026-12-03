@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../components/ScientificProvenance.tsx
+// and ../../../../scripts/check_scientific_provenance.mjs.
 /** Missing history is never upgraded to knowledge-only or independent validation. */
 export function scientificProvenance(evaluation?: {
   hypothesis_policy?: {version?: string; kind?: string; validation_status?: string};

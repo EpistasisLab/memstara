@@ -1,3 +1,4 @@
+// The browser locates "Experiments" and "Create a pipeline" while checking this interaction.
 import {preparedInputs,fixtureSkillId} from './current-research.fixture.mjs';
 import {openBuildModeFixture} from './build-mode.fixture.mjs';
 // Browser regression: all writes mocked, no real execution.

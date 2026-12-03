@@ -1,3 +1,4 @@
+// Local dependencies used here include chain.ts and ../types.ts.
 import type { StageId } from "../types";
 import { CHAIN } from "./chain";
 

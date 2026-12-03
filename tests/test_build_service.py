@@ -1,3 +1,4 @@
+# Cases include "build retry classification" and "start builds before recreating services".
 """Exercise the real shell wrapper with an isolated fake Docker executable."""
 from pathlib import Path
 import os

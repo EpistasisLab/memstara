@@ -1,3 +1,5 @@
+# The generated credential files are consumed by the web proxy when it authenticates browser
+# requests.
 """Create private browser credentials; run interactively to rotate the password."""
 import getpass
 import json

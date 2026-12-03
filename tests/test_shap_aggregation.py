@@ -1,3 +1,5 @@
+# This test imports local code from ../src/memstara/evaluation.py.
+# Cases include "tree shap keeps bias separate and aggregates before ranking".
 """Verify SHAP magnitude and direction against actual synthetic TreeSHAP output."""
 import numpy as np
 import pandas as pd

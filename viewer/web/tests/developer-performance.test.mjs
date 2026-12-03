@@ -1,3 +1,6 @@
+// This test imports local code from ../src/developer/performanceData.ts.
+// Check the following behavior in the named test: "charts retain resume order and preserve
+// unavailable versus measured zero".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chartPoints, pointLabel} from '../src/developer/performanceData.ts';

@@ -1,3 +1,8 @@
+# This test imports local code from ../viewer/api/main.py and ../viewer/api/history_epoch.py.
+# Cases include "large snapshot keeps all results and negotiates encoding" and "native evidence is
+# not recursively copied before serialization".
+# Some cases replace snapshot_response.response and history_epoch.read with test doubles; follow
+# those substitutions when interpreting the assertions.
 import copy
 import gzip
 import json

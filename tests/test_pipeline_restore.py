@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/control/restore.py and
+# ../src/memstara/control/workspace.py.
+# Cases include "restore keeps identity settings and live manager without starting" and "failed
+# restore save keeps memory and existing file".
+# Some cases replace workspace._save with test doubles; follow those substitutions when
+# interpreting the assertions.
 import json
 
 import pytest

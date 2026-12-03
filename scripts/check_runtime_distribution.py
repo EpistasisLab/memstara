@@ -1,3 +1,4 @@
+# The isolated install tests what a runtime consumer gets from the wheel and lockfile.
 """Install locked runtime dependencies and a wheel in an isolated environment."""
 
 import argparse

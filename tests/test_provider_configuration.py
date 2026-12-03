@@ -1,3 +1,8 @@
+# This test imports local code from ../src/memstara/config.py and ../src/memstara/operational.py.
+# Cases include "project to motoro connection" and "profile preflight rejects missing bedrock
+# auth".
+# Some cases replace config.settings with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Provider settings survive project loading and Docker without entering public profiles."""
 import asyncio
 import json

@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/pipeline/board.py and
+# ../src/memstara/control/service.py.
+# Cases include "missing target is bound but explicit mismatch is rejected" and "ambiguous or
+# failed agent output is not saved as an interpretation".
+# Some cases replace bb._pipeline_run and board.call_board_tool with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Regressions from empty iterations; synthetic evidence and no paid model calls."""
 import asyncio
 import json

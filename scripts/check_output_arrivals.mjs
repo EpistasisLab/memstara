@@ -1,3 +1,4 @@
+// Local dependencies used here include ../viewer/web/src/lib/outputArrival.ts.
 import assert from 'node:assert/strict';
 import { outputArrivals } from '../viewer/web/src/lib/outputArrival.ts';
 const a={id:'question:1',revision:'v1',run_tag:'pipeline-a'};

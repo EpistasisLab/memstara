@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Local dependencies used here include ../src/memstara/blackboard.py and
+# ../src/memstara/mcp_servers/blackboard.py.
 """Prove that two agents cannot take the same task.
 
 This is the gate the design document put before everything else. If claiming is not
@@ -83,6 +85,8 @@ from memstara.mcp_servers import blackboard as bb  # the board's tools — calle
 RUN_TAG = "test_atomicity"
 
 
+# When tracing stored results from cleanup(), check memstara_results, memstara_blackboard,
+# memstara_questions.
 async def cleanup() -> None:
     """Delete only the rows this check made. Called once at the start and once at the end.
 
@@ -115,6 +119,7 @@ async def cleanup() -> None:
         await conn.close()
 
 
+# When tracing stored results from cleanup_tag(), check memstara_results, memstara_blackboard.
 async def cleanup_tag(run_tag: str) -> None:
     """Do what `cleanup()` does, but for any tag.
 

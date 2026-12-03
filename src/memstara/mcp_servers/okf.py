@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# To trace how this module is used, follow its import in ../okf_expert.py and
+# ../control/service.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_novelty.py and
+# ../../../tests/test_research_inputs.py.
 """Core's OKF server, plus a reading surface that suits a real literature bundle."""
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ import yaml  # the frontmatter is YAML
 # ordering requirement, so it should not sit among the ones that do.
 from memstara.mcp_servers.frontmatter import matches, merge_locked, parse_field_filter, values_for
 from memstara.knowledge_provenance import document_provenance
+from memstara.corpus_skills import okf_source_path
 
 #: The name of the tag PyYAML attaches when it decides "this is a date". Below,
 #: only the rules that attach this tag are picked out and removed.
@@ -263,12 +268,17 @@ def _load(root: pathlib.Path) -> tuple[list[_Doc], list[dict[str, str]]]:
     if cached is not None and cached[0] == sig:
         return cached[1], cached[2]  # same stamp -> done without touching a file
 
+    domain_folders: dict[str, str] = {}
     docs: list[_Doc] = []  # the documents accepted as evidence
     skipped: list[dict[str, str]] = []  # files that could not be read, or broke a rule
 
     for folder in sorted(p for p in root.iterdir() if p.is_dir()):
         if folder.name.startswith((".", "_")):
             continue
+        domain = okf_source_path(folder.name)
+        if domain in domain_folders:
+            raise OKFError(f"Two OKF folders use the same domain ID: {domain_folders[domain]} and {folder.name}")
+        domain_folders[domain] = folder.name
         for md in sorted(folder.rglob("*.md")):  # rglob: descends into subfolders too
             rel = md.relative_to(root).as_posix()  # short path, for error messages
             if md.name == _DOMAIN_INDEX:
@@ -282,7 +292,6 @@ def _load(root: pathlib.Path) -> tuple[list[_Doc], list[dict[str, str]]]:
                 skipped.append({"path": rel, "why": str(exc)})
                 continue
             title = _text(fields.get("title"))
-            domain = folder.name
             if not title:
                 skipped.append({"path": rel, "why": "no `title` — required field"})
                 continue
@@ -290,7 +299,7 @@ def _load(root: pathlib.Path) -> tuple[list[_Doc], list[dict[str, str]]]:
                 _Doc(
                     path=md,
                     domain=domain,
-                    address=md.relative_to(root).with_suffix("").as_posix(),  # full relative path
+                    address=okf_source_path(rel.removesuffix(".md")),
                     fields=fields,
                     body=body,
                     # The search words are split once, here. Doing it at search time
@@ -427,6 +436,8 @@ def _split(raw: str) -> list[str]:
 # --------------------------------------------------------------------------- #
 
 
+# For a worked input to okf_list_domains(), see test_choices_and_search_respect_lock in
+# ../../../tests/test_okf_bundle_surface.py.
 @mcp.tool()
 def okf_list_domains() -> str:
     """List the bundle's domains and how many documents each holds.
@@ -456,12 +467,13 @@ def okf_list_domains() -> str:
     for doc in docs:
         counts[doc.domain] = counts.get(doc.domain, 0) + 1
 
+    folder_for = {okf_source_path(p.name): p for p in root.iterdir() if p.is_dir()}
     domains = []
     for slug in sorted(counts):
         # If the domain folder's index.md carries a human-readable title, take it.
         # A flat bundle has no such file, so the folder name (the slug) is used.
         title = ""
-        index = root / slug / _DOMAIN_INDEX
+        index = folder_for.get(slug, root / slug) / _DOMAIN_INDEX
         if index.is_file():
             try:
                 fields, _ = _parse_concept_file(index)
@@ -530,6 +542,8 @@ def _filter_options(docs: list[_Doc]) -> dict[str, list[str]]:
     }
 
 
+# For a worked input to okf_search(), see test_choices_and_search_respect_lock in
+# ../../../tests/test_okf_bundle_surface.py.
 @mcp.tool()
 def okf_search(
     queries: str,
@@ -730,6 +744,8 @@ def _search_documents(queries, k, domain="", tags="", fields="", filters=None, *
     return json.dumps(out)
 
 
+# For a worked input to _read_documents(), see test_nested_evidence_edits_invalidate_cache in
+# ../../../tests/test_okf_bundle_surface.py.
 def _read_documents(refs: str, section: str = "", max_chars: int = 0) -> str:
     """Open one or several documents — whole, or one section of each.
 
@@ -842,6 +858,8 @@ def _read_documents(refs: str, section: str = "", max_chars: int = 0) -> str:
     return json.dumps({"documents": out}, default=str)
 
 
+# For a worked input to okf_read(), see test_domains_respect_same_lock_as_reader in
+# ../../../tests/test_okf_bundle_surface.py.
 @mcp.tool()
 def okf_read(refs: str, section: str = "", max_chars: int = 0) -> str:
     """Read OKF documents and persist failed references in this run's source audit.
@@ -952,6 +970,9 @@ def _draw_units(docs, collection, seen, count, rng, *, uniform=False):
     return selected, sum(totals.values())
 
 
+# For a worked input to okf_read_random(), see
+# test_one_per_source_does_not_replace_missing_collections in
+# ../../../tests/test_okf_bundle_surface.py.
 @mcp.tool()
 def okf_read_random(origin_wave: int, collection: str, pipeline: int, replicate: int,
                     draw_number: int, seen: list[str], count: int | None = None) -> str:
@@ -1022,6 +1043,9 @@ def okf_read_random(origin_wave: int, collection: str, pipeline: int, replicate:
     return json.dumps({**payload, "packet_id": packet}, ensure_ascii=False)
 
 
+# For a worked input to okf_source_overview(), see
+# test_first_search_overview_includes_actual_material_from_each_permitted_source in
+# ../../../tests/test_okf_bundle_surface.py.
 @mcp.tool()
 def okf_source_overview(focus: str) -> str:
     """Provide a bounded, source-balanced reading before the first model search."""
@@ -1073,7 +1097,7 @@ def _topics(values):
     return [v.strip() for v in values]
 
 
-def _graph_row_results(query, offset):
+def _graph_row_results(query, offset, *, diversify=False):
     from memstara.path_inventory import visible_paths
 
     terms = _tokens(query)
@@ -1089,8 +1113,21 @@ def _graph_row_results(query, offset):
             row_overlap = len(terms & _tokens(label))
             score = 2 * row_overlap + len(terms & context)
             if score:
+                if diversify:
+                    path = {**path, "schema_id": _text(doc.fields.get("schema_id"))}
                 ranked.append((score, doc.address, path))
     ranked.sort(key=lambda r: (-r[0], r[1], r[2]["text_offset"]))
+    if diversify:
+        seen = set()
+        representatives, remaining = [], []
+        for item in ranked:
+            schema = item[2].get("schema_id")
+            if schema and schema not in seen:
+                representatives.append(item)
+                seen.add(schema)
+            else:
+                remaining.append(item)
+        ranked = representatives + remaining
     end = offset + _DEFAULT_K
     return {"query": query, "total": len(ranked), "next_offset": end if end < len(ranked) else None,
             "hits": [{"source_id": source, **path} for _, source, path in ranked[offset:end]]}
@@ -1105,17 +1142,115 @@ def okf_search_literature(queries: str | list[str], offset: int = 0) -> str:
 
 
 @mcp.tool()
-def okf_search_addiction_kb(queries: str | list[str], offset: int = 0) -> str:
+def okf_search_addiction_kb(queries: str | list[str], offset: int = 0, diversify: bool = False) -> str:
     """Find AddictionKB documents outside its link-prediction collection."""
     if isinstance(queries, list):
         topics = _topics(queries)
         result = json.loads(_search_documents(topics, _DEFAULT_K, collection="addiction_kb", offset=offset))
         if "error" not in result:
-            result["row_results"] = [_graph_row_results(topic, offset) for topic in topics]
+            result["row_results"] = [_graph_row_results(topic, offset, diversify=diversify) for topic in topics]
         return json.dumps(result, ensure_ascii=False)
     return _search_documents(queries, _DEFAULT_K, collection="addiction_kb", offset=offset)
 
 
+def _prediction_lead_page(docs, locked, terms, offset, seed):
+    """Group endpoints by role, keeping weak lexical matches eligible on every page."""
+    from collections import deque
+    from memstara.path_inventory import visible_paths
+
+    groups = {}
+    edge_count = 0
+    for doc in docs:
+        if (not doc.address.startswith("addiction-kb/predictions/")
+                or _text(doc.fields.get("type")).casefold() != "predicted edges"
+                or not matches(doc.fields, locked)):
+            continue
+        for path in visible_paths(doc.body, doc.fields, 0, len(doc.body)):
+            row = path["row"]
+            if path["status"] != "predicted" or not row.get("source") or not row.get("target"):
+                continue
+            edge_count += 1
+            relation = path.get("relation_type", "")
+            rank = row.get("overall rank", "").replace(",", "")
+            priority = int(rank) if rank.isdecimal() else float("inf")
+            ref = {"source_id": doc.address, "path_id": path["path_id"], "row": row}
+            for role in ("source", "target"):
+                endpoint = row[role]
+                key = (endpoint, relation, role)
+                groups.setdefault(key, []).append((priority, doc.address, path["path_id"], ref))
+
+    # These are possible measurements, never claims about treatment or outcome.
+    perspectives = {
+        "DRUGTREATSDISEASE": ("drug exposure history", "condition history"),
+        "DISEASEASSOCIATESWITHDISEASE": ("condition history", "associated condition history"),
+        "SYMPTOMMANIFESTATIONOFDISEASE": ("symptom history", "condition history"),
+        "DRUGINCLASS": ("individual drug exposure", "drug class exposure"),
+    }
+    matches_focus, exploratory = [], []
+    for (endpoint, relation, role), evidence in sorted(groups.items()):
+        overlap = sorted(terms & _tokens(endpoint))
+        evidence.sort(key=lambda item: item[:3])
+        perspectives_for_relation = perspectives.get(str(relation).upper(), ("source endpoint", "target endpoint"))
+        lead = {"measurement_to_investigate": perspectives_for_relation[0 if role == "source" else 1],
+                "candidate_endpoint": endpoint, "endpoint_role": role, "predicted_relation": relation,
+                "matched_terms": overlap, "outcome_evidence_status": "not_established",
+                "selection_basis": "endpoint_term_overlap" if overlap else "exploratory_no_term_overlap",
+                "supporting_row_count": len(evidence), "rows": [item[3] for item in evidence[:3]]}
+        if overlap:
+            matches_focus.append((-len(overlap), evidence[0][0], lead))
+        else:
+            exploratory.append(lead)
+    ranked = deque(item[2] for item in sorted(matches_focus, key=lambda item: item[:2]))
+    random.Random(seed).shuffle(exploratory)
+    # One of every four positions is available even without any matching term.
+    # The stable order across requests makes every endpoint reachable by paging.
+    ordered = []
+    while ranked or exploratory:
+        if exploratory and (not ranked or len(ordered) % 4 == 3):
+            ordered.append(exploratory.pop())
+        else:
+            ordered.append(ranked.popleft())
+    end = offset + _DEFAULT_K
+    return {"scanned_edges": edge_count, "total_candidates": len(ordered), "offset": offset,
+            "next_offset": end if end < len(ordered) else None, "candidates": ordered[offset:end]}
+
+
+# For a worked input to okf_discover_prediction_leads(), see
+# test_prediction_leads_include_unmatched_endpoints_and_verify_their_source in
+# ../../../tests/test_okf_bundle_surface.py.
+@mcp.tool()
+def okf_discover_prediction_leads(origin_wave: int, focus: str = "", offset: int = 0) -> str:
+    """Find exploratory endpoints with relation roles and exact rows for okf_read_predicted_edge."""
+    from memstara.combinations import task_books
+    from memstara.pipeline.no_knowledge import scope
+    from memstara.pipeline.source_discovery import PREDICTION_LEADS
+
+    config = os.environ.get("MEMSTARA_RUN_CONFIG")
+    if not config or origin_wave < 0 or offset < 0:
+        return json.dumps({"error": "invalid_discovery_request"})
+    try:
+        plan = scope(json.loads(pathlib.Path(config).read_text()), origin_wave)
+        if (plan.get("no_knowledge_condition") or
+                plan.get("hypothesis_policy", {}).get("prediction_leads") != PREDICTION_LEADS):
+            return json.dumps({"error": "prediction_leads_unavailable"})
+        skills = task_books(plan, origin_wave).get("hypothesis") or []
+        topics = [plan.get("question") or "", focus, *skills]
+        for skill in skills:
+            body = plan.get("prompts", {}).get(f"board/blind_exploration:{skill}", {}).get("skill_body", "")
+            section = re.search(r"(?ims)^## Domain focus[^\n]*\n(.*?)(?=^## |\Z)", body)
+            if section:
+                topics.append(section.group(1))
+        docs, _ = _load(_bundle_root())
+        page = _prediction_lead_page(docs, _locked_filter(), _tokens(" ".join(topics)), offset,
+                                     f"{plan.get('run_tag', '')}:{origin_wave}")
+        return json.dumps(page, ensure_ascii=False)
+    except (OKFError, OSError, ValueError) as exc:
+        return json.dumps({"error": str(exc)})
+
+
+# For a worked input to okf_search_link_predictions(), see
+# test_typed_prediction_read_separates_prose_from_a_row in
+# ../../../tests/test_okf_bundle_surface.py.
 @mcp.tool()
 def okf_search_link_predictions(query: str | list[str], offset: int = 0, document_offset: int = 0) -> str:
     """Find predicted endpoint rows and topic-matched documents in the predictions collection."""
@@ -1279,6 +1414,8 @@ def _browse(origin_wave, domain, offset, text_offset, source_id, collection, *, 
                                 if p["path_id"] == path_id]
                     if not selected or (collection == "predicted_edges" and selected[0]["status"] != "predicted"):
                         return json.dumps({"error": "Select a valid row ID returned for this source and collection"})
+                    if collection == "existing_graph" and plan["hypothesis_policy"].get("existing_graph_review"):
+                        page[-1]["schema_id"] = _text(doc.fields.get("schema_id"))
                     start = selected[0]["text_offset"]
                     text = doc.body[start:].splitlines()[0]
                     kind = "predicted_edge" if collection == "predicted_edges" else "graph_path"
@@ -1308,6 +1445,9 @@ def _browse(origin_wave, domain, offset, text_offset, source_id, collection, *, 
         return json.dumps({'error': str(exc), 'code': 'source_read_failed'})
 
 
+# For a worked input to register_search_schema(), see
+# test_model_schema_uses_bundle_choices_and_rejects_invention in
+# ../../../tests/test_okf_bundle_surface.py.
 def register_search_schema() -> None:
     """Publish corpus-derived branch enums for this server's pinned bundle.
 

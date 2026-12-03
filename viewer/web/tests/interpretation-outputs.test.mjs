@@ -1,3 +1,7 @@
+// This test imports local code from ../src/lib/savedReportText.ts and
+// ../src/lib/interpretationOutputs.ts.
+// Check the following behavior in the named test: "historic fanout displays all saved originals,
+// not its generated aggregate".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {interpretationOutputs} from '../src/lib/interpretationOutputs.ts';

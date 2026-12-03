@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/matcher/config.py and
+# ../src/memstara/pipeline/board.py.
+# Cases include "cache build reuse and repair" and "preparation failure is recorded before
+# agents".
+# Some cases replace config.CATALOG_JSON and embedder.sentence_transformer_encoder with test
+# doubles; follow those substitutions when interpreting the assertions.
 """Fresh, stale and concurrent semantic-index startup without network or LLMs."""
 import asyncio
 from concurrent.futures import ThreadPoolExecutor

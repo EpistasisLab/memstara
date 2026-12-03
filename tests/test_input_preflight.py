@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/control/service.py.
+# Cases include "missing diagnostic is aggregate only and preserves source" and "native policy
+# still rejects infinity".
+# Some cases replace service.skills and service.playbooks with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Input failures must not create paid runs or silently change source data."""
 
 import pandas as pd

@@ -1,3 +1,5 @@
+// The browser opens responsive-scroll.fixture.html; its entry script supplies the page used by
+// these checks.
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {expect} from '@playwright/test';

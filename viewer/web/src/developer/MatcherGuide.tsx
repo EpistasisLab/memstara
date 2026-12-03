@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in Atlas.tsx.
 import {useState} from 'react';
 import {ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight} from 'lucide-react';
 import './matcher-guide.css';

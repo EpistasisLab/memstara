@@ -1,3 +1,5 @@
+// The browser locates "Switch to light mode" and "Switch to dark mode" while checking this
+// interaction.
 import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH});

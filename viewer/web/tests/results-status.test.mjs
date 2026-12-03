@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/resultsStatus.ts.
+// Check the following behavior in the named test: "failure identifies the saved stage and loop
+// without implying all pipelines failed".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {resultsStatus} from '../src/lib/resultsStatus.ts';

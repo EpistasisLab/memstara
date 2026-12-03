@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/control/request.py.
+# Cases include "partial user values win and unset values remain agent selected" and "malformed
+# evaluation cannot crash advanced settings save".
 """Bounded user settings through persistence, launch and model-plan resolution."""
 import copy
 import json

@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../App.tsx and pipelines.ts.
+// For concrete inputs and expected outcomes, see ../../tests/meeting-ui.fixture.tsx and
+// ../../tests/execution-tiles.fixture.tsx.
 import {setMlSettingsSchema,type MlOverrides} from '../lib/mlOverrides';
 import {setCorpusSkillBindings} from '../lib/researchSkills';
 import { usePipelines } from "./pipelines";
@@ -67,6 +70,8 @@ export type PlaybookStage = (typeof PLAYBOOK_STAGES)[number];
  *  here comes back as a 400 naming the field rather than being silently dropped. */
 export type EvaluationPlan = { engine: string; seed: number; test_size: number; folds: number; replicates: number; search_trials: number };
 export type SkillInfo = { evaluation?: Partial<EvaluationPlan>; id: string; title: string; stage: PlaybookStage; description: string; content: string; hash: string; source: string };
+// These fields cross the browser-to-control boundary. The backend translates the submitted
+// configuration into the board command.
 export type RunRequest = {
   research_input_id?: string;
   model_connection_id?: string;

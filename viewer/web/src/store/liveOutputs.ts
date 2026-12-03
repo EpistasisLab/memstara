@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../App.tsx and ../lib/clinicalLog.ts.
+// For concrete inputs and expected outcomes, see ../../tests/history-clear.fixture.tsx and
+// ../../tests/execution-tiles.fixture.tsx.
 import { outputArrivals } from '../lib/outputArrival';
 import { retainEqual } from '../lib/retainEqual';
 import { create } from 'zustand';
@@ -10,6 +13,8 @@ interface Payload { saved_counts?:SavedOutputCounts; continuation_groups?:Record
 let busy=false;
 let initialized=false;
 let revisions=new Map<string,string>();
+// Panels subscribe here for output arrivals so each panel can use the same recorded event
+// identity.
 export const useLiveOutputs=create<{
   events:OutputEvent[]; questions:LiveQuestion[]; results:Result[]; reports:Payload['reports'];
   continuationGroups:Record<string,string[]>;

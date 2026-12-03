@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in FinalReport.tsx and
+// ../panels/ReportPanel.tsx.
 import {useLoopLabel} from '../lib/useLoopLabel';
 import { displayText } from '../lib/displayText';
 import type {ExplanationEvidence} from '../types';

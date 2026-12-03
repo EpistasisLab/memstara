@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in CombinationWizard.tsx and
+// ../panels/AgentConfigPanel.tsx.
 import {useId} from 'react';
 
 export function explanationLengthError(value: number = 250): string {

@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in PipelineBrowser.tsx.
 import {useRef,useState} from 'react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 

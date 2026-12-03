@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../components/Panel.tsx and
+// ../components/RunLog.tsx.
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 

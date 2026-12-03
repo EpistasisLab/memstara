@@ -1,3 +1,5 @@
+# For concrete inputs and expected outcomes, see ../../../tests/test_request_diagnosis.py and
+# ../../../tests/live/test_haiku_pipeline.py.
 """Offline execution diagnosis: no database, credentials or provider calls required.
 
 python -m memstara.trace.diagnose --from outputs/runs/<execution> [--json]
@@ -12,6 +14,8 @@ from pathlib import Path
 from uuid import UUID
 
 
+# For a worked input to inspect(), see test_real_haiku_pipeline in
+# ../../../tests/live/test_haiku_pipeline.py.
 def inspect(directory):
     """Read only recorded metadata; missing historical evidence is never fabricated."""
     directory = Path(directory)

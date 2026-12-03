@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in main.py and costs.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_viewer_read_gate.py.
 """Two connection pools, deliberately independent."""
 
 from __future__ import annotations

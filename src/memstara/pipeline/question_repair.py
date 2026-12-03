@@ -1,3 +1,7 @@
+# To trace how this module is used, follow its import in board.py and
+# ../mcp_servers/blackboard.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_question_repair.py and
+# ../../../tests/test_same_item_repair.py.
 """Run-local rejection feedback; no invented lineage or clinical mappings."""
 
 import hashlib
@@ -34,6 +38,8 @@ def feedback_file(wave, writer):
     return Path(config).parent / f"question_repair_{int(wave)}_{identity}.json"
 
 
+# For a worked input to save_feedback(), see test_retry_feedback_is_scoped_and_preserves_rejection
+# in ../../../tests/test_question_repair.py.
 def save_feedback(plan, wave, writer, response):
     path = feedback_file(wave, writer)
     if path is None:
@@ -55,6 +61,8 @@ def save_feedback(plan, wave, writer, response):
     temporary.replace(path)
 
 
+# For a worked input to retry_instructions(), see
+# test_retry_feedback_is_scoped_and_preserves_rejection in ../../../tests/test_question_repair.py.
 def retry_instructions(plan, wave, writer):
     path = feedback_file(wave, writer)
     if path is None or not path.exists():
@@ -82,6 +90,8 @@ def retry_instructions(plan, wave, writer):
     return json.dumps(response, ensure_ascii=False)
 
 
+# For a worked input to preflight_mapping(), see test_candidate_exists_does_not_rewrite_question
+# in ../../../tests/test_question_repair.py.
 async def preflight_mapping(contract, plan):
     """Candidate existence is necessary, never sufficient, for clinical equivalence."""
     from memstara.pipeline.question_isolation import enabled as blind_enabled
@@ -190,6 +200,9 @@ async def preflight_mapping(contract, plan):
     return None
 
 
+# For a worked input to prior_failure_instructions(), see
+# test_failed_proposal_without_task_is_available_in_next_loop in
+# ../../../tests/test_question_repair.py.
 def prior_failure_instructions(plan, wave, writer):
     """Carry technical failures with no task row across loop boundaries."""
     anchor = feedback_file(wave, writer)

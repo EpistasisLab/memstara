@@ -1,4 +1,6 @@
 #!/bin/sh
+# For service-specific settings written during startup, follow deployment/configure.py and
+# deployment/exec_service.py.
 # Memstara deployment entry point (POSIX sh).
 #
 # Usage:

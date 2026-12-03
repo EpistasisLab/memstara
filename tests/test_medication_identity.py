@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/matcher/catalog.py and
+# ../src/memstara/matcher/matcher.py.
+# Cases include "absent drug still returns semantic candidates" and "exact membership is reported
+# separately from candidates".
+# Some cases replace service.get_matcher with test doubles; follow those substitutions when
+# interpreting the assertions.
 # SOURCE: SANDBOX-ORIGINAL — verification around the unchanged ported matcher.
 import json
 from pathlib import Path

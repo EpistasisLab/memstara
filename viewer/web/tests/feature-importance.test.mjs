@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/featureImportance.ts.
+// Check the following behavior in the named test: "flat contributions keep finite signed values
+// and real zeros without coercion".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {featureImportance} from '../src/lib/featureImportance.ts';

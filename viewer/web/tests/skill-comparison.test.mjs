@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/skillComparison.ts.
+// Check the following behavior in the named test: "a chart selection opens only its original
+// execution and result".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {comparisonColor,comparisonLabel,labelLines,resultForObservation,swarmOffsets} from '../src/lib/skillComparison.ts';

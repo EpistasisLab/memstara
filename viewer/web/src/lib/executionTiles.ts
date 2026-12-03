@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in outputNotices.ts and useOutputDetail.ts.
+// For concrete inputs and expected outcomes, see ../../tests/execution-tiles.test.mjs.
 import type { Snapshot, Result } from '../types.ts';
 import type { ExecutionUsage } from '../components/TelemetryTotals.tsx';
 import { scheduleIdentity, type ReplicateIdentity } from './replicateIdentity.ts';

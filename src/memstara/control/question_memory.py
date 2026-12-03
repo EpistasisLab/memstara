@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in service.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_question_memory.py and
+# ../../../tests/integration/test_question_memory_postgres.py.
 """Confirmed archival reset of active question memory; historical IDs remain valid."""
 
 import asyncio
@@ -61,10 +64,16 @@ def validate(body):
     return request_id, token
 
 
+# When tracing stored results from clear(), check memstara_questions,
+# memstara_question_memory_clears.
+# For a worked input to clear(), see test_legacy_execution_lock_blocks_clear in
+# ../../../tests/integration/test_question_memory_postgres.py.
 async def clear(body):
     request_id, token = validate(body)
     conn = await asyncpg.connect(dsn(), timeout=5, command_timeout=15)
     try:
+        # Changes to memstara_questions and memstara_question_memory_clears within this block
+        # commit together. An exception leaving the block rolls them back.
         async with conn.transaction():
             await conn.execute("SET LOCAL lock_timeout = '3s'")
             if not await conn.fetchval("SELECT pg_try_advisory_xact_lock($1::integer, $2::integer)", *MEMORY_LOCK):

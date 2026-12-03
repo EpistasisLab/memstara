@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/evaluation.py and
+# ../src/memstara/pipeline/board.py.
+# Cases include "header only context preserves exact names and matcher meanings" and "each
+# question writer does not receive predictor catalog".
+# Some cases replace evaluation.active_plan and board.call_agent with test doubles; follow those
+# substitutions when interpreting the assertions.
 """Freeze eligibility for validation without injecting it into concept generation."""
 import asyncio
 import json

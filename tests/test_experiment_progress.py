@@ -1,3 +1,6 @@
+# This test imports local code from ../src/memstara/control/experiment_progress.py.
+# Cases include "continued schedule counts retry attempts without losing completed work" and
+# "phantom local ordinals are not additional completed work".
 import json
 
 from memstara.control.experiment_progress import summarize

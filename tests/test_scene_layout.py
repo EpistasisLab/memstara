@@ -1,3 +1,6 @@
+# This test imports local code from ../viewer/api/stores.py.
+# Cases include "every splittable station is a station" and "floor plan uses vertical slots for
+# both parallel stages".
 """The floor plan has to hold the figures the scene is allowed to draw.
 
 `stores.SPLITTABLE` names the stations that show one figure per worker. That set and

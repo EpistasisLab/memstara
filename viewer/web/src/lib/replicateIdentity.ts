@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ../types.ts and loopLabel.ts.
+// For concrete inputs and expected outcomes, see ../../tests/loop-label.test.mjs.
 /** Display-only schedule mapping. Internal loop/trial IDs remain stable for replay. */
 export type Schedule = {combinations:number;total_loops:number;start_index?:number;repetitions?:number;execution_order?:'all_pipelines_first'|'pipeline_replicates_first';skills?:Record<string,{id:string;title?:string;hash?:string}[]>};
 export type ReplicateIdentity = {pipeline_number?:number;pipeline_count?:number;replicate_number?:number;replicate_count?:number|null};

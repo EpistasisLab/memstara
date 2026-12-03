@@ -1,3 +1,7 @@
+# This test imports local code from ../../src/memstara/blackboard.py and
+# ../../src/memstara/pipeline/checkpoint.py.
+# Cases include "restart pause end preserve database ownership" and "committed database effect is
+# not replayed after worker crash".
 """Combine real control HTTP restarts, execution gating and PostgreSQL ownership."""
 
 import asyncio

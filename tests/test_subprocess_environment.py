@@ -1,3 +1,5 @@
+# This test imports local code from ../src/memstara/config.py.
+# Cases include "real tool environment preserves isolated cache and limits".
 """Tool processes honor cache/resource settings without receiving provider secrets."""
 import os
 import subprocess

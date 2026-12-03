@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../App.tsx and
+// ../components/HistoryClearButton.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/history-clear.fixture.tsx.
 import {create} from 'zustand';
 import {useEffect} from 'react';
 import {clearExecutionStorage,historyRevisionKey,historyNoticeKey,historyRequestKey,type HistoryResetState} from '../lib/historyReset';

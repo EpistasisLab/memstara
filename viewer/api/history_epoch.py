@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in main.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_history_epoch.py and
+# ../../tests/test_export_files.py.
 """Reset-aware read barriers and per-worker cache invalidation.
 
 The controller publishes a small marker on the existing read-only runs mount.

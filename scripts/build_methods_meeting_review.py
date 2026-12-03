@@ -1,3 +1,5 @@
+# The companion build_methods_meeting_review_pdf.cjs renders the generated material for
+# distribution.
 """Paired meeting questions, requirements and evidence-based Methods answers."""
 from pathlib import Path
 from html import escape

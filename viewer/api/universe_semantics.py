@@ -1,3 +1,4 @@
+# To trace how this module is used, follow its import in discovery.py.
 """Local, versioned semantic question index. Never modifies experiment records."""
 import fcntl
 import hashlib

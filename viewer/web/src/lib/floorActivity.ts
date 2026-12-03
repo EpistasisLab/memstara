@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in ../panels/ResultsPanel.tsx and
+// ../panels/PipelineWorkspace.tsx.
+// For concrete inputs and expected outcomes, see ../../tests/floor-activity.test.mjs.
 import {isConceptEvidenceReview} from './conceptEvidenceReview.ts';
 import type { PlaybookStage } from '../store/control';
 export type FloorSkill = {stage: PlaybookStage; id: string; title?: string; hash?: string; phase?: string};

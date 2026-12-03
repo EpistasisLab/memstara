@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Local dependencies used here include ../src/memstara/matcher/catalog.py and
+# ../src/memstara/matcher/service.py.
 # SOURCE: SANDBOX-ORIGINAL — not copied from afc-forge. The floor it measures
 #   (MatcherConfig.sim_threshold) is upstream's value; this instrument for
 #   re-checking that value against the EcoXAI cohort is sandbox-authored.

@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/control/request.py and
+# ../src/memstara/explanation_length.py.
+# Cases include "invalid report length rejected at request boundary" and "word count excludes
+# structured fences and link urls".
 from types import SimpleNamespace
 import asyncio
 from unittest.mock import AsyncMock

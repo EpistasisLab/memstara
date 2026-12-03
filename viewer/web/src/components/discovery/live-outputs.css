@@ -1,3 +1,5 @@
+/* Loaded by LiveOutputDock.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .live-error also occurs in LiveOutputDock.tsx. */
 .live-output-dock { border:1px solid rgb(var(--line)); background:rgb(var(--panel)); border-radius:16px; padding:18px; margin:18px 0; color:rgb(var(--ink)); }
 .live-output-dock > header,.live-output-dock > header > div { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }.live-output-dock > header { justify-content:space-between; }.live-output-dock h2 { font-size:14px; font-weight:600; }.live-output-dock > header > button { display:flex; align-items:center; gap:8px; font-size:13px; padding:7px 10px; border:1px solid rgb(var(--line)); border-radius:8px; }
 .live-connection { font-size:13px; color:rgb(var(--ink-soft)); }.live-connection::before { content:''; display:inline-block; width:5px; height:5px; background:#71ae9e; border-radius:50%; margin-right:6px; }.live-connection.is-stale::before { background:#ca9d65; }

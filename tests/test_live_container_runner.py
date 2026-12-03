@@ -1,3 +1,6 @@
+# Cases include "checks generated database addresses" and "runs exactly one real case".
+# Some cases replace runner.check_databases with test doubles; follow those substitutions when
+# interpreting the assertions.
 """Acceptance uses container settings and never starts/replaces operating services."""
 import asyncio
 import importlib.util

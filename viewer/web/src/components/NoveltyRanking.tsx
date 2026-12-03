@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in ../panels/DiscoveryPanel.tsx.
 import {useEffect, useState} from 'react';
 import {novelty} from '../lib/novelty';
 import NoveltyEvidence from './NoveltyEvidence';

@@ -1,3 +1,6 @@
+# This test imports local code from ../viewer/api/costs.py.
+# Cases include "deduplicated scoped cost excludes other runs" and "invalid amounts are not
+# reported as real costs".
 import sys
 from pathlib import Path
 from decimal import Decimal

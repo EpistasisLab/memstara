@@ -1,3 +1,5 @@
+/* Loaded by main.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .comb-budget also occurs in components/CombinationWizard.tsx. */
 /* Long-content dialogs: persistent chrome, one flexible main scrolling region. */
 .workspace-dialog.floor-detail-dialog[open] {
   display:flex; flex-direction:column; overflow:hidden;

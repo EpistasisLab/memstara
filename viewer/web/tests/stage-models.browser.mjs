@@ -1,3 +1,6 @@
+// The browser locates "Active fixture" and "Idle fixture" while checking this interaction.
+// Requests matching **/control/** or **/api/** are intercepted here; inspect the route handlers
+// for the responses seen by the page.
 // All API reads mocked; no credentials, writes or paid model calls.
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';

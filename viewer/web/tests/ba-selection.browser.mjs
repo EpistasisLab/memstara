@@ -1,3 +1,5 @@
+// The browser opens ba-explorer.fixture.html and hypothesis-metrics.fixture.html; its entry script
+// supplies the page used by these checks.
 import {expect} from '@playwright/test';
 import {launchResponsiveBrowser} from './responsive-browser.mjs';
 const browser=await launchResponsiveBrowser();

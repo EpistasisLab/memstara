@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/liveOutputScope.ts.
+// Check the following behavior in the named test: "summary counts the same 28 previous and 7
+// continued results as tiles".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {liveOutputScope} from '../src/lib/liveOutputScope.ts';

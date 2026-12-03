@@ -1,3 +1,4 @@
+# For an individual model request, follow run.py; for persisted task state, follow board.py.
 """Reading a finished run back: what the agents were asked, and what they answered.
 
     run.py     one run, step by step — the prompts, the tool calls, the replies

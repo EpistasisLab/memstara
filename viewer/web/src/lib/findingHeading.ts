@@ -1,3 +1,4 @@
+// To trace how this module is used, follow its import in pipelineReports.ts.
 import { displayText } from './displayText.ts';
 import type { Result } from '../types';
 

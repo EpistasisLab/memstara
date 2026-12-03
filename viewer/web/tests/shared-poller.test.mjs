@@ -1,3 +1,4 @@
+// This test imports local code from ../src/lib/sharedPoller.ts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sharedPoller} from '../src/lib/sharedPoller.ts';

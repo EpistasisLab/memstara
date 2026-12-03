@@ -1,3 +1,6 @@
+// This test imports local code from ../src/store/liveOutputs.ts and
+// ../src/panels/ControlPanel.tsx.
+// This fixture is loaded by question-universe.fixture.html.
 import * as Tooltip from '@radix-ui/react-tooltip';
 import React from 'react';
 import {createRoot} from 'react-dom/client';

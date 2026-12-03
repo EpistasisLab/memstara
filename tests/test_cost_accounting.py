@@ -1,3 +1,9 @@
+# This test imports local code from ../viewer/api/cost_details.py and
+# ../src/memstara/azure_costs.py.
+# Cases include "cached tokens are not charged twice" and "meter refresh reads env mapping and
+# writes generated catalog".
+# Some cases replace subprocess.run and azure_costs.fetch_meters with test doubles; follow those
+# substitutions when interpreting the assertions.
 import json
 from types import SimpleNamespace
 import pytest

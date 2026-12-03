@@ -1,8 +1,13 @@
+# To trace how this module is used, follow its import in hybrid.py and question_repair.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_question_contract.py and
+# ../../../tests/test_board_ablation.py.
 """Server-owned target binding for new primary questions; no model-based validation."""
 
 import re
 from typing import NotRequired
 from typing_extensions import TypedDict
+
+from memstara.corpus_skills import okf_source_path
 
 
 class PathCitation(TypedDict):
@@ -83,6 +88,8 @@ def enabled(plan):
     return (plan or {}).get("hypothesis_policy", {}).get("question_contract") == VERSION
 
 
+# For a worked input to knowledge_text(), see test_prospective_evaluation_is_not_rejected in
+# ../../../tests/test_question_feedback_guard.py.
 def knowledge_text(value, label, limit=4000):
     if not isinstance(value, str) or not value.strip() or len(value) > limit:
         raise ValueError(f"{label} must be non-empty text of at most {limit} characters")
@@ -109,6 +116,8 @@ def knowledge_text(value, label, limit=4000):
     return value
 
 
+# For a worked input to make_contract(), see test_mismatch_and_feedback_are_rejected in
+# ../../../tests/test_question_contract.py.
 def make_contract(item, plan):
     from memstara.pipeline.feature_selection import context, scoped
 
@@ -218,7 +227,7 @@ def make_contract(item, plan):
             raise ValueError("source_ids must list the exact document IDs returned by okf_read")
         if len(sources) > 40 or len(set(sources)) != len(sources):
             raise ValueError("Supply at most 40 distinct source document IDs")
-        inventory = plan.get("knowledge_hashes", {})
+        inventory = {okf_source_path(path) for path in plan.get("knowledge_hashes", {})}
         if inventory and not advisory_evidence and any(s.removesuffix(".md") + ".md" not in inventory for s in sources):
             raise ValueError("Source document is not in the frozen knowledge bundle")
     if selection:
@@ -298,6 +307,9 @@ class MappingValidationError(ValueError):
         self.details = details
 
 
+# For a worked input to validate_mapping(), see
+# test_cannot_change_fixed_target_or_lose_mapping_identity in
+# ../../../tests/test_record_and_proceed.py.
 def validate_mapping(mapping, contract, columns, source_ids):
     """Check coverage and lineage, not the biomedical truth of an agent's judgment."""
     if not isinstance(mapping, list) or not mapping:
@@ -339,6 +351,9 @@ def validate_mapping(mapping, contract, columns, source_ids):
     return mapping
 
 
+# For a worked input to predictor_column_error(), see
+# test_invented_column_label_is_rejected_before_task_or_database in
+# ../../../tests/test_question_repair.py.
 def predictor_column_error(columns, plan):
     """Reject invented labels before creating downstream work; never auto-substitute."""
     context = (plan or {}).get("feature_context")

@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in ResearchInputs.tsx and
+// ResearchInputSelect.tsx.
 import {useEffect, useRef} from 'react';
 import {createPortal} from 'react-dom';
 import {CheckCircle2, CircleAlert} from 'lucide-react';

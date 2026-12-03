@@ -1,3 +1,5 @@
+/* Loaded by DiscoveryPanel.tsx. Check those imports when changing which views receive these rules. */
+/* The class name .universe-alert also occurs in DiscoveryPanel.tsx. */
 /* Scope the surrounding workspace; keep the question renderer unchanged. */
 .universe-workspace { --universe-control-height:44px; }
 .universe-workspace .universe-explore { border:0; border-radius:0; background:transparent; box-shadow:none; }

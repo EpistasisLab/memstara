@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/exploration.py and
+# ../src/memstara/pipeline/question_repair.py.
+# Cases include "mapping exhaustion returns for accounting without claiming success" and
+# "preflight rejects too few columns before mapping".
 import json
 from unittest.mock import AsyncMock
 

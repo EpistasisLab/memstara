@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/llm.py and
+# ../src/memstara/pipeline/core.py.
+# Cases include "full history and call pairs unchanged but provider data is bounded" and "wide
+# claim advertises resolvable specialist measurements".
 """Provider-facing references preserve evidence and isolate historical runs."""
 import asyncio
 import copy

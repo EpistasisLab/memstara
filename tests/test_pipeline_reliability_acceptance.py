@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/checkpoint.py and
+# ../src/memstara/pipeline/exploration.py.
+# Cases include "new calls recover only with acknowledged pause" and "paused gate does not poll or
+# advance".
 """Acknowledged pause recovery and progress reporting boundaries."""
 import asyncio
 from unittest.mock import AsyncMock

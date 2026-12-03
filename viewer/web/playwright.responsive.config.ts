@@ -1,3 +1,4 @@
+// Use this suite when a layout problem depends on viewport size.
 import {defineConfig} from '@playwright/test';
 export default defineConfig({
  testDir:'./tests',testMatch:'responsive.spec.ts',timeout:180_000,workers:2,retries:0,

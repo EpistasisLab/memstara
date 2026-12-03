@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in main.py and developer_trends.py.
+# For concrete inputs and expected outcomes, see ../../tests/test_telemetry_totals.py and
+# ../../tests/test_history_epoch.py.
 """Four telemetry scopes, deduplicated by execution and agent invocation IDs."""
 import asyncio
 import time

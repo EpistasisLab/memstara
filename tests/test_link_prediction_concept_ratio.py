@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/mcp_servers/blackboard.py and
+# ../src/memstara/pipeline/stage_contracts.py.
+# Cases include "deduplicates concepts and separates coverage from prediction use" and "metric is
+# not an agent tool".
 import asyncio
 
 from memstara.link_prediction_concept_ratio import get_link_prediction_concept_ratio

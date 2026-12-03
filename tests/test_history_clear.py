@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/control/history.py and
+# ../src/memstara/control/recovery.py.
+# Cases include "unconfirmed and path injection requests never queue jobs" and "unknown board
+# cascade dependency is rejected before deletion".
+# Some cases replace history.cleanup_module and history.backup_history with test doubles; follow
+# those substitutions when interpreting the assertions.
 """Destructive workflows use isolated files/fake databases, never the installation."""
 import asyncio
 import json

@@ -1,3 +1,6 @@
+// The browser locates "Experiments" and "Results" while checking this interaction.
+// Requests matching **/* are intercepted here; inspect the route handlers for the responses seen
+// by the page.
 import {openRetainedView,retainedWorkspaceUrl} from './retained-views.mjs';
 import {expect} from '@playwright/test';
 import {launchResponsiveBrowser} from './responsive-browser.mjs';

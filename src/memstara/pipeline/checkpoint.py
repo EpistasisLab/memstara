@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py and failures.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_repair_pause.py and
+# ../../../tests/test_run_ownership.py.
 """Durable driver checkpoints. Unknown external effects are never replayed blindly."""
 
 import json
@@ -14,6 +17,8 @@ class RecoveryBlocked(RuntimeError):
     pass
 
 
+# For a worked input to atomic_json(), see test_process_exit_never_exposes_a_partial_destination
+# in ../../../tests/test_atomic_checkpoint_writes.py.
 def atomic_json(path, value, *, overwrite=True):
     """Publish one complete document; each writer owns only its temporary file."""
     path = Path(path)
@@ -29,6 +34,8 @@ def atomic_json(path, value, *, overwrite=True):
             os.replace(temporary, path)
         else:
             # Publish exclusively: an existence check followed by replace races.
+            # The destination must be new. Linking the completed temporary file lets the
+            # filesystem enforce that condition atomically.
             os.link(temporary, path)
         fd = os.open(path.parent, os.O_RDONLY)
         try:
@@ -56,6 +63,8 @@ class Checkpoint:
             self.state = json.loads(self.path.read_text())
             self.validate_saved_state()
             expected = self.state["code_hash"]
+            # Resume compares the current source fingerprint with the one saved at launch. A
+            # comment-only edit still changes the bytes used to calculate it.
             if expected != code_hash():
                 raise RecoveryBlocked(
                     "Memstara code changed since this execution; restore the matching version before recovery"

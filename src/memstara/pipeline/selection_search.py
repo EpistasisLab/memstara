@@ -1,3 +1,5 @@
+# To trace how this module is used, follow its import in snapshot.py and no_knowledge.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_selection_search.py.
 """CSV-only retrieval receipts and experiment/skill-scoped combination selection.
 
 No patient values, outcomes or previous model scores are read. The database lock
@@ -49,6 +51,9 @@ def record_retrieval(config, plan, rows, offset, total, dataset_sha256, comparis
     return [{**row, "retrieval_id": identifier} for row in rows]
 
 
+# For a worked input to verified_mapping(), see
+# test_pages_include_low_and_negative_scores_with_durable_receipts in
+# ../../../tests/test_selection_search.py.
 def verified_mapping(config, plan, mappings):
     """Copy scores/ranks from receipts, never trust model-authored numbers."""
     result, cache = [], {}
@@ -109,6 +114,9 @@ def signature(columns):
     return hashlib.sha256(json.dumps(sorted(set(columns)), ensure_ascii=False).encode()).hexdigest()
 
 
+# For a worked input to prepare(), see
+# test_duplicate_returns_bounded_feedback_then_alternative_is_accepted in
+# ../../../tests/test_selection_search.py.
 async def prepare(conn, plan, trial, columns, mappings, question_id):
     selected_scope = scope(plan, trial)
     if selected_scope is None:

@@ -1,3 +1,4 @@
+// Follow build_agent_swimlane.py for the content used by this rendering step.
 const fs=require('fs'),path=require('path'),{execFileSync}=require('child_process');
 const root=path.resolve(__dirname,'..');
 execFileSync('python3',[path.join(root,'scripts/build_agent_swimlane.py')],{stdio:'inherit'});

@@ -1,3 +1,4 @@
+// This server supplies the dedicated fixture pages used by the browser tests.
 // Serve source fixtures without the development proxy to real API/control services.
 import {createServer} from 'vite';
 import react from '@vitejs/plugin-react';

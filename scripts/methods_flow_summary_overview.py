@@ -1,3 +1,5 @@
+# The Methods build uses these editorial inputs when assembling the flow summary overview
+# material.
 """Plain-language, one-page overview of the reviewed pipeline."""
 from html import escape
 STEPS = [

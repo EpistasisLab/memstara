@@ -1,3 +1,9 @@
+# This test imports local code from ../src/memstara/artifact_changes.py and
+# ../src/memstara/execution_journal.py.
+# Cases include "per agent journal recovers over legacy without rewriting history" and "checkpoint
+# control writes do not copy historical phase payloads".
+# Some cases replace Path.read_text with test doubles; follow those substitutions when
+# interpreting the assertions.
 import json
 import uuid
 

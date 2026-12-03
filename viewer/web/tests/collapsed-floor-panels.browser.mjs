@@ -1,3 +1,7 @@
+// The browser locates "Study with a long descriptive pipeline name" and "Experiments" while
+// checking this interaction.
+// Requests matching **/control/** or **/api/** are intercepted here; inspect the route handlers
+// for the responses seen by the page.
 import {chromium,expect} from '@playwright/test';
 const browser=await chromium.launch();
 try {

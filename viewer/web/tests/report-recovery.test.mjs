@@ -1,3 +1,6 @@
+// This test imports local code from ../src/lib/pipelineState.ts.
+// Check the following behavior in the named test: "global report assembly failure is distinguished
+// from failed analyses".
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {pipelineState} from '../src/lib/pipelineState.ts';

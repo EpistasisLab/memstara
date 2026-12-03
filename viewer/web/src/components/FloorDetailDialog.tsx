@@ -1,3 +1,5 @@
+// To trace how this module is used, follow its import in CombinationDesign.tsx and
+// CombinationWizard.tsx.
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';

@@ -1,3 +1,6 @@
+# To trace how this module is used, follow its import in board.py and failures.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_board_read_recovery.py and
+# ../../../tests/test_bounded_pipeline_reads.py.
 """Bounded recovery of read-only board polls, with payload-free diagnostics."""
 
 import asyncio
@@ -61,6 +64,8 @@ def audit(directory, attempt, state, code=None, **metadata):
         )
 
 
+# For a worked input to verified_read(), see test_cancel_during_recovery_backoff_propagates in
+# ../../../tests/test_board_read_recovery.py.
 async def verified_read(invoke, *, directory=None, attempts=5, operation=None):
     import time
     from uuid import uuid4
@@ -126,6 +131,9 @@ async def verified_read(invoke, *, directory=None, attempts=5, operation=None):
         await asyncio.sleep(min(attempt, 4))
 
 
+# For a worked input to exception_details(), see
+# test_exhausted_mcp_timeout_keeps_original_exception_and_all_attempts in
+# ../../../tests/test_board_read_recovery.py.
 def exception_details(error, depth=0):
     """Keep nested failure locations/codes, never messages, locals or tool payloads."""
     import traceback
@@ -172,6 +180,9 @@ def exception_details(error, depth=0):
     return record
 
 
+# For a worked input to record_stop(), see
+# test_stop_history_survives_resume_and_retains_nested_initial_failure in
+# ../../../tests/test_board_read_recovery.py.
 def record_stop(directory, event, *, loop=None, stage=None, code=None, error=None, run_tag=None, trial=None, attempt=None):
     """Append each stop reason, including later Resume failures, without payloads.
 

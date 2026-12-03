@@ -1,3 +1,7 @@
+# This test imports local code from ../src/memstara/pipeline/llm.py and
+# ../src/memstara/trace/diagnose.py.
+# Cases include "timeout retry correlates receipts and preserves original exception" and "orphan
+# receipt detects both lost boundary records".
 """Engineer diagnostics retain attempts while keeping payloads out of summaries."""
 import asyncio
 import json

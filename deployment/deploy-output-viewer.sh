@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# The service list defines the deployment boundary: result presentation can be refreshed
+# independently of the running controller.
 # Deploy output-loading improvements without replacing the experiment controller.
 # This script deliberately targets only the read-only viewer API and web UI.
 # It does not run start.sh, initialize, migrations, history reset, or volume removal.

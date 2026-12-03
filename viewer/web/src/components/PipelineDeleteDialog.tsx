@@ -1,3 +1,6 @@
+// To trace how this module is used, follow its import in PipelineBrowser.tsx and
+// PipelineManagementDialog.tsx.
+// For the state shown in this view, trace the selectors passed to usePipelines.
 import { useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { usePipelines, type PipelineDefinition } from '../store/pipelines';

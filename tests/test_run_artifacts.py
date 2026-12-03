@@ -1,3 +1,8 @@
+# This test imports local code from ../viewer/api/main.py and ../viewer/api/run_artifacts.py.
+# Cases include "historical 429 matches control projection and preserves archive" and "config
+# cache reuses only unchanged files".
+# Some cases replace run_artifacts.ROOT and run_artifacts.read_json with test doubles; follow
+# those substitutions when interpreting the assertions.
 import json
 import sys
 from pathlib import Path
