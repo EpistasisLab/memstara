@@ -312,3 +312,45 @@ async def test_data_tool_identity_bound_outside_the_model(database, tmp_path, mo
         assert all('worker' in t['input_schema']['properties'] for t in original)
     finally:
         await registry.disconnect_all()
+
+
+async def test_manual_controller_recovers_claim_and_matches_agent_rows(database, tmp_path, monkeypatch):
+    import hashlib
+    from memstara import evaluation
+    from memstara.pipeline import manual_split
+    from memstara.seed_schedule import mode_schedule
+
+    task, second, reference = [await create(trial=i) for i in range(3)]
+    source = tmp_path / "source.csv"
+    source.write_text("signal,outcome\n" + "".join(f"{i},{i % 2}\n" for i in range(101)))
+    plan = {
+        "data_execution_policy": manual_split.POLICY, "run_tag": "test-run", "y_column": "outcome",
+        "config_hash": "fixture", "dataset_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+        "data_allocation_policy": {"version": "two_way_stratified_v1"},
+        "comparison_policy": {"baseline_columns": []}, "books": {"data": ["data_manual_split"]},
+        "prompts": {}, "evaluation": evaluation.validate({"test_size": .2, "seed": 708}),
+        "seed_schedule": mode_schedule(1, 3, 708, manual=True),
+    }
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps(plan))
+    monkeypatch.setenv("MEMSTARA_RUN_CONFIG", str(config))
+    monkeypatch.setenv("MEMSTARA_DATASET_PATH", str(source))
+    monkeypatch.setenv("MEMSTARA_OUTCOME_COLUMN", "outcome")
+    claim = json.loads(await board.claim_task("data", "test-run", manual_split.OWNER, saved_columns=True))
+    assert claim["task_id"] == task
+    interrupted = dict(claim, status="in_progress", task_type="data")
+    await manual_split.finish_interrupted([interrupted], plan)
+    await manual_split.finish_interrupted([interrupted], plan)  # late replay is idempotent
+    await manual_split.run_next("test-run")
+    baseline = json.loads(await board.claim_task("data", "test-run", "data#1", saved_columns=True))
+    assert baseline["task_id"] == reference
+    assert json.loads(await board.submit_result(reference, worker="data#1", extract_saved_columns=True,
+                      data_plan=baseline["data_allocation_request"]["required_data_plan"]))["ok"]
+    rows = await database.fetch("SELECT task_id,status,task_type,attempts,evaluation FROM memstara_blackboard ORDER BY task_id")
+    assert [r["task_id"] for r in rows] == [task, second, reference]
+    assert all((r["status"], r["task_type"], r["attempts"]) == ("ready", "ml", 1) for r in rows)
+    results = [json.loads(r["evaluation"]) for r in rows]
+    assert [r["data_extraction"]["worker"] for r in results] == [manual_split.OWNER, manual_split.OWNER, "data#1"]
+    splits = [r["data_allocation"]["replicates"][0] for r in results]
+    assert splits[0] == splits[1] == splits[2]
+    assert (splits[0]["n_train"], splits[0]["n_test"], splits[0]["seed"]) == (80, 21, 708)

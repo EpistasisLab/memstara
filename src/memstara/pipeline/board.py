@@ -86,6 +86,7 @@ from memstara.pipeline.core import (
 # memstara/pipeline/prompts.py — what each agent is told, and its fingerprint
 from memstara.pipeline.prompts import load_prompt, prompt_digest, prompt_file
 from memstara.pipeline.failures import PipelineExecutionFailure
+from memstara.pipeline import manual_split
 
 # memstara/mcp_servers/frontmatter.py — the same reader the okf server uses for --skill.
 # Imported so a malformed skill is refused here, by the same code that will enforce it,
@@ -1230,6 +1231,8 @@ async def write_factors(run_dir: Path, calls: list) -> None:
                 "enabled": True,
                 "skill": agent.get("playbook"),
                 "called": bool(count),
+                **({"execution": manual_split.POLICY} if agent.get("stage", key) == "data"
+                   and config.get("data_execution_policy") == manual_split.POLICY else {}),
                 "calls": count,
                 "investigated": bool(attempted) or any(c.get("stage", "").startswith("hypothesis") for c in actual),
                 "completed": sum(c.get("status") == "completed" for c in actual) + sum(
@@ -1928,6 +1931,11 @@ async def run_ready_tasks(
             if not waiting:
                 continue  # no sheet for this person to take
 
+            if stage == "data" and (wave_plan or {}).get("data_execution_policy") == manual_split.POLICY:
+                await manual_split.run_next(args.run_tag)
+                worked = True
+                continue
+
             # Never more workers than there are sheets. An extra worker claims
             # nothing, is told "nothing to claim", and reaches that conclusion at
             # the price of a whole model call. The flag is a ceiling on how many
@@ -2314,6 +2322,10 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         # stale_after still applies: a run that is genuinely still alive holds the
         # advisory lock above, so we cannot get here while one is.
         if args.resume:
+            saved_plan = active_plan() or {}
+            if saved_plan.get("data_execution_policy") == manual_split.POLICY:
+                saved_board = await board_state(registry, args.run_tag, state_only=True)
+                await manual_split.finish_interrupted(saved_board["tasks"], saved_plan)
             if checkpoint.state.get("calls") or any(p["status"] != "done" for p in checkpoint.state["phases"].values()):
                 from memstara.pipeline.paused_recovery import reconcile
 
@@ -2924,6 +2936,7 @@ async def _main() -> int:
         default=250,
         help="Target word count for each Explanation narrative (default 250)",
     )
+    ap.add_argument("--manual-split-backend", action="store_true", help="Execute the selected manual split directly")
     ap.add_argument("--combination-plan", default="", help="Frozen Cartesian skill schedule")
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--run-dir", default=None)

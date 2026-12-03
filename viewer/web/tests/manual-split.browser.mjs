@@ -46,7 +46,7 @@ try{for(const width of [320,390,768,1200]){
  assert(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+2),'horizontal overflow');
  await dialog.getByRole('button',{name:'Create combination design'}).click();
  const saved=JSON.parse(await page.locator('body').getAttribute('data-created'));
- assert.deepEqual(saved.configuration.combination_skills.data,[]);
+ assert.deepEqual(saved.configuration.combination_skills.data,['data_manual_split']);
  await expect(dialog.getByLabel(/seed/i)).toHaveCount(0);
  assert.equal(saved.configuration.evaluation.test_size,.4);
  assert.equal(saved.configuration.evaluation.seed,708);

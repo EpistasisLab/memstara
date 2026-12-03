@@ -51,7 +51,7 @@ export default function CombinationWizard(){
    effectiveSelected[stage]=fallback?[fallback.id]:[];
   }
  }
- const manualSplit=selected.data?.length===0;
+ const manualSplit=selected.data?.length===0 || selected.data?.[0]==='data_manual_split';
  const counts=PLAYBOOK_STAGES.map(stage=>(stage==='ml'&&!effectiveSelected.ml?.length)||(stage==='data'&&manualSplit)?1:new Set((effectiveSelected[stage]??[]).map(id=>catalog.find(s=>s.id===id)?.hash).filter(Boolean)).size);
  const count=counts.reduce((a,b)=>a*b,1),repetitions=draft.combination_repetitions??1,total=count*repetitions;
  const executionOrder=draft.combination_execution_order??'all_pipelines_first';
@@ -103,7 +103,7 @@ export default function CombinationWizard(){
       <p className="comb-split-intro">Choose how much data is used to train the model and how much is held out for testing.</p>
       <div className="comb-split-modes">
        <label className={!manualSplit?'is-selected':''}><input type="radio" name="data-split-mode" aria-label="Use data skills" checked={!manualSplit} onChange={()=>{setReviewed(false);setDraft(d=>({...d,combination_skills:{...d.combination_skills,data:['data_training_heavy']},evaluation:{...d.evaluation,seed:42,test_size:.25}}));}}/><span><strong>Use data skills</strong><small>Choose predefined split settings from the skills below.</small></span></label>
-       <label className={manualSplit?'is-selected':''}><input type="radio" name="data-split-mode" aria-label="Set the split myself" checked={manualSplit} onChange={()=>{setReviewed(false);setDraft(d=>({...d,combination_skills:{...d.combination_skills,data:[]}}));}}/><span><strong>Set the split myself</strong><small>Choose the percentage used for training.</small></span></label>
+       <label className={manualSplit?'is-selected':''}><input type="radio" name="data-split-mode" aria-label="Set the split myself" checked={manualSplit} onChange={()=>{setReviewed(false);setDraft(d=>({...d,combination_skills:{...d.combination_skills,data:['data_manual_split']}}));}}/><span><strong>Set the split myself</strong><small>Choose the percentage used for training.</small></span></label>
       </div>
       {manualSplit?<div className="comb-manual-split">
        <div className="comb-split-fields">
@@ -159,7 +159,7 @@ export default function CombinationWizard(){
      <section className="comb-review-card"><h4>Explanation report</h4><p>Target length: {draft.explanation_words??250} words per report.</p></section>
      <section className="comb-review-card" aria-labelledby="comb-agents-heading"><h4 id="comb-agents-heading">Your agents</h4><ol className="comb-review-agents">{PLAYBOOK_STAGES.map((stage,i)=>{const Icon=icons[stage];return <li key={stage}>
       <div className="comb-review-agent-heading"><Icon size={18} aria-hidden="true"/><h5>{flavorNames[stage]}</h5><span>{stage==='data'&&manualSplit?'Manual split':`${counts[i]} ${counts[i]===1?'skill':'skills'}`}</span><button type="button" aria-label={stage==='data'?'Edit Data settings':`Edit ${flavorNames[stage]} skills`} disabled={busy||uploading} onClick={()=>{moveRole(i);setStep(1);}}>Edit</button></div>
-      <ul>{stage==='data'&&manualSplit&&<li>Train {Math.round((1-draft.evaluation.test_size)*100)}% / Test {Math.round(draft.evaluation.test_size*100)}% · Fixed seed {draft.evaluation.seed}</li>}{stage==='ml'&&!selected.ml?.length&&<li>Default scikit-learn Logistic Regression</li>}{(effectiveSelected[stage]??[]).map(id=><li key={id}>{skillLabel(id,catalog.find(s=>s.id===id)?.title)}</li>)}</ul>
+      <ul>{stage==='data'&&manualSplit&&<li>Train {Math.round((1-draft.evaluation.test_size)*100)}% / Test {Math.round(draft.evaluation.test_size*100)}% · Fixed seed {draft.evaluation.seed}</li>}{stage==='ml'&&!selected.ml?.length&&<li>Default scikit-learn Logistic Regression</li>}{!(stage==='data'&&manualSplit)&&(effectiveSelected[stage]??[]).map(id=><li key={id}>{skillLabel(id,catalog.find(s=>s.id===id)?.title)}</li>)}</ul>
      </li>;})}</ol></section>
     </div>
     <fieldset className="comb-execution-order" disabled={busy||uploading} aria-describedby="comb-order-help">

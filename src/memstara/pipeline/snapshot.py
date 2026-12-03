@@ -430,6 +430,14 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     from memstara.seed_schedule import freeze as freeze_seeds
 
     freeze_seeds(state, args, previous)
+    from memstara.pipeline.manual_split import POLICY as manual_split_policy
+
+    direct_manual = (previous.get("data_execution_policy") == manual_split_policy if previous is not None
+                     else getattr(args, "manual_split_backend", False))
+    if direct_manual and not getattr(args, "report_only", False):
+        if not two_way or books.get("data") != ["data_manual_split"] or not state.get("seed_schedule"):
+            raise ValueError("Direct manual split requires an explicit manual skill and a frozen two-way split")
+        state["data_execution_policy"] = manual_split_policy
     if state.get("seed_schedule") and not getattr(args, "report_only", False):
         from memstara.data_allocation import request as allocation_request
         from memstara.seed_schedule import task_seed

@@ -429,3 +429,17 @@ def test_frozen_review_names_preserve_historical_config_hash(clean_data, tmp_pat
     (tmp_path / "config.json").write_text(json.dumps(state))
     args.resume = True
     assert freeze(args, tmp_path, books) == state
+
+
+@pytest.mark.parametrize("direct", [False, True])
+def test_manual_split_resume_preserves_original_execution_mode(clean_data, tmp_path, direct):
+    from memstara.pipeline.manual_split import POLICY
+
+    args = SimpleNamespace(run_tag="manual", question="", hypothesis_agents=1, y_column="outcome",
+                           evaluation="{}", trials=1, waves=1, manual_split_backend=direct)
+    books = {"data": ["data_manual_split"]}
+    frozen = freeze(args, tmp_path, books)
+    assert frozen.get("data_execution_policy") == (POLICY if direct else None)
+    args.resume = True
+    args.manual_split_backend = not direct
+    assert freeze(args, tmp_path, books) == frozen

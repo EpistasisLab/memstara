@@ -180,6 +180,7 @@ def build_argv(
         "_retry_source_run",
         "_retry_combination_plan",
         "_retry_seed_schedule",
+        "_retry_manual_split_backend",
         "_retry_experiment_policy",
         "_retry_skill_updates",
     }
@@ -440,6 +441,14 @@ def build_argv(
         import json
 
         argv += ["--evaluation", json.dumps(evaluation)]
+    explicit_manual = (
+        body["combination_skills"].get("data") == ["data_manual_split"]
+        if body.get("combination_skills") else ("data", "data_manual_split") in chosen
+    )
+    if body.get("_retry_source_run"):
+        explicit_manual = body.get("_retry_manual_split_backend", False)
+    if explicit_manual and not controls and data_mode == "dataset":
+        argv.append("--manual-split-backend")
     if question:
         argv += ["--question", question]
     if combination_plan:

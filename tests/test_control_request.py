@@ -387,3 +387,20 @@ def test_okf_dataset_automatically_uses_blind_matcher():
     with pytest.raises(ValueError, match="hypothesis_mode"):
         build_argv({"hypothesis_mode": "unknown"}, OFFERED)
     assert "--hypothesis-mode" not in build_argv({"data_mode": "proposal", "research_objective": "Study"}, OFFERED)
+
+
+@pytest.mark.parametrize("data, direct", [
+    (["data_manual_split"], True), ([], False),
+    (["data_training_heavy"], False), (["data_balanced_stratified"], False),
+])
+def test_only_explicit_manual_selection_uses_backend(data, direct, monkeypatch):
+    from memstara.combinations import DEFAULT_SKILLS
+    from memstara.control import catalog
+
+    skills = {role: [key] for role, key in DEFAULT_SKILLS.items()}
+    skills["data"] = data
+    roles = {key: role for role, key in DEFAULT_SKILLS.items()}
+    roles.update(data_training_heavy="data", data_balanced_stratified="data")
+    monkeypatch.setattr(catalog, "resolve", lambda key: dict(id=key, stage=roles[key], title=key, hash=key))
+    argv = build_argv({"combination_skills": skills}, OFFERED)
+    assert ("--manual-split-backend" in argv) is direct

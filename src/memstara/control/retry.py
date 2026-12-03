@@ -152,6 +152,9 @@ def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=Fa
 
     if frozen.get("seed_policy") == seed_version and not frozen.get("seed_schedule"):
         raise ValueError("Original seed schedule is missing; restore it before retry")
+    from memstara.pipeline.manual_split import POLICY
+    if frozen.get("data_execution_policy") == POLICY:
+        result["_retry_manual_split_backend"] = True
     if frozen.get("seed_schedule"):
         result["_retry_seed_schedule"] = {
             key: copy.deepcopy(frozen[key]) for key in ("seed_schedule", "dataset_sha256", "y_column")
