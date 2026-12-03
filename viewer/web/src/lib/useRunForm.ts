@@ -1,5 +1,3 @@
-// To trace how this module is used, follow its import in ../panels/StartRun.tsx and
-// ../panels/ChainPanel.tsx.
 import { usePipelines } from "../store/pipelines";
 import { useMemo } from "react";
 import { applyRunConfiguration, useControl } from "../store/control";

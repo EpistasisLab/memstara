@@ -27,9 +27,6 @@ import "./floor-plan.css";
 /**
  * The floor plan: every agent and every store at once, laid out by place.
  *
- * The second of the two agent-state views, and it answers the second question — who is
- * touching what. `ChainPanel` leads with how far along the run is.
- *
  * Places and characters are nodes; a tool call is an animated edge from the character to
  * the store it touched. React Flow gives pan, zoom, a minimap and clean edge routing for
  * free — all of which a hand-rolled SVG had to do without.
@@ -37,9 +34,6 @@ import "./floor-plan.css";
  * Places use a spaced grid and agents stay in stage columns. Stable positions prevent
  * simultaneous calls to one store from stacking several characters over one another.
  *
- * This panel shares one slot with `ChainPanel` and the `tabs/*` views: the control panel's
- * nav decides which of them the top-right region holds. `FeedPanel` and `ResultsPanel`
- * stay put.
  */
 
 export default function ScenePanel() {
@@ -270,7 +264,7 @@ export default function ScenePanel() {
               } else if (node.type === "agent") {
                 const agent = node.data.agent as SceneAgent;
                 // Nothing to open for a figure that has not run — its agent row may not
-                // exist yet. Same rule as `ChainPanel`.
+                // exist yet.
                 setSelectedId(agent.id);
               }
             }}

@@ -1,4 +1,3 @@
-// To trace how this module is used, follow its import in ../panels/ChainPanel.tsx.
 // For the state shown in this view, trace the selectors passed to useViewer.
 import { useBoard, useViewer } from "../store/viewer";
 import { useLoopLabel } from "../lib/useLoopLabel";

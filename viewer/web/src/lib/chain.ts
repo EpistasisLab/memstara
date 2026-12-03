@@ -1,4 +1,3 @@
-// To trace how this module is used, follow its import in agentlog.ts and ../panels/ChainPanel.tsx.
 import type { SceneAgent, StageId } from "../types";
 
 /**

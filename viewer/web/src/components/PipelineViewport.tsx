@@ -1,5 +1,3 @@
-// To trace how this module is used, follow its import in ../panels/ChainPanel.tsx and
-// ../panels/PipelineWorkspace.tsx.
 import { useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Panel, useReactFlow, useViewport } from "@xyflow/react";

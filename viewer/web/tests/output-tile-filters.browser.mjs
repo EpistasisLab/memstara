@@ -4,6 +4,8 @@
 // rendered components.
 import {expect} from '@playwright/test';
 import assert from 'node:assert/strict';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {launchResponsiveBrowser} from './responsive-browser.mjs';
 
 const metric={calls:1,tokens:100,tokens_status:'complete',cost:{usd:.01,status:'complete',missing_costs:0},seconds:1,status:'completed'};
@@ -118,7 +120,7 @@ try {for(const width of [390,1440]) {
     assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth+2),false);
     const controls=panel.getByRole('region',{name:'Filter and sort output tiles'});
     await controls.scrollIntoViewIfNeeded();
-    await controls.screenshot({path:`${process.env.TMPDIR}/output-tile-filters-${width}-${theme}.png`});
+    await controls.screenshot({path:join(tmpdir(), `output-tile-filters-${width}-${theme}.png`)});
   }
   for(const view of ['Conclusions','Usage','Results']) {
     await panel.getByRole('navigation',{name:'Output views'}).getByRole('button',{name:view,exact:true}).click();

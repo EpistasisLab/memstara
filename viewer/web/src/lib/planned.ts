@@ -1,5 +1,3 @@
-// To trace how this module is used, follow its import in ../panels/ChainPanel.tsx and
-// ../panels/ScenePanel.tsx.
 import { agentStageLabel } from "./stage";
 import type { PlaybookStage, RunRequest } from "../store/control";
 import type { SceneAgent } from "../types";
@@ -15,10 +13,7 @@ import type { SceneAgent } from "../types";
  *  several selects because a person choosing three standards is choosing three things.
  *  A pure function so neither side has to hold the other's state.
  *
- *  It lives here rather than in `StartRun.tsx`, where it was written, because the planned
- *  figures need the same split: the standard shown on a planned card has to be the one the
- *  select in that slot is showing, and two functions splitting one string the same way is
- *  how the two stop agreeing. */
+ *  Planned cards and form controls share this parsing rule. */
 export function asSlots(value: string, agents: number): string[] {
   const chosen = value.split(",");
   return Array.from({ length: agents }, (_, i) => chosen[i]?.trim() ?? "");
@@ -60,7 +55,7 @@ export const MAX_HYPOTHESIS_AGENTS = 4;
 
 /** The form asking for one more hypothesis agent, standards re-cut to match.
  *
- *  The same pairing `StartRun.tsx` does when the number field changes: the count and the
+ *  The count and the
  *  standards are matched by position and the service refuses the pair when their lengths
  *  disagree, so they move together or not at all. Returns the form unchanged at the
  *  ceiling. */
@@ -119,10 +114,7 @@ export function playbookAt(form: RunRequest, stage: PlaybookStage, slot: number)
 /**
  * The form with one card's standard changed.
  *
- * The pipeline cards and the `Playbooks` disclosure in the left rail are two controls over
- * one value, and this is the single function both go through (`StartRun.tsx`,
- * `panels/ChainPanel.tsx`). Written as a pure function over `RunRequest` so neither
- * component has to know how the other spells the field: `playbook_hypothesis` is one
+ * The hypothesis stage stores the selected skills in one
  * comma-separated string because `--playbook-hypothesis` is one argument, and the four
  * other stages are plain single values.
  *

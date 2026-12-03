@@ -1,4 +1,3 @@
-// To trace how this module is used, follow its import in ../panels/ChainPanel.tsx.
 import { displayText, skillLabel } from '../lib/displayText';
 import { agentStageLabel } from "../lib/stage";
 import KnowledgeNode from "./KnowledgeNode";
@@ -61,7 +60,7 @@ export interface ChainNodeData extends Record<string, unknown> {
    *
    *  Decided by the panel, not here, because it is a fact about the whole pipeline: while
    *  any worker is running, every card shows what that run is actually using and none of
-   *  them may be edited. See `ChainPanel`. */
+   *  them may be edited. */
   editable: boolean;
   /** What the run form says for this card's slot — the value the select shows while
    *  `editable`. Not the same field as `agent.playbook`, and the difference is the point:

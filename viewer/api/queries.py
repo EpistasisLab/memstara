@@ -14,11 +14,6 @@ BOARD_TOOLS = ("create_task", "claim_task", "claim_question", "submit_result", "
 _TOOLS_SQL = "('" + "', '".join(BOARD_TOOLS) + "')"
 
 
-def _payload(prefix: str, expr: str) -> str:
-    """`expr` on `prefix`, but only for a board tool; NULL otherwise."""
-    return f"CASE WHEN {prefix}->>'tool' IN {_TOOLS_SQL} THEN {prefix}{expr} END"
-
-
 def telemetry_jsonb(expression: str) -> str:
     r"""Render JSON safely without changing stored core history.
 
