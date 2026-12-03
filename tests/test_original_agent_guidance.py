@@ -26,7 +26,7 @@ def test_source_start_keeps_original_system_and_has_only_study_data():
     assert set(state["source_followup"]) == set(source_discovery.SEARCH)
 
 
-@pytest.mark.parametrize("stage", ["data", "ml", "interpreter", "report", "concept_evidence_review"])
+@pytest.mark.parametrize("stage", ["data", "ml", "interpreter", "report"])
 def test_motoro_prefix_reduces_to_original_role_and_goal(stage):
     pytest.importorskip("motoro")
     from motoro.engine.patterns.prompts.reason_act import build_initial_messages

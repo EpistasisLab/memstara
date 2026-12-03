@@ -40,7 +40,7 @@ STAGES = (
     StageContract("concept_evidence_review", "Concept evidence review (archived stage)", "board/concept_evidence_review", None,
                   ("saved concepts", "verified pre-submission OKF excerpts"),
                   "Advisory concept support assessments; no question mutation",
-                  frozenset(), frozenset(), "concept_evidence_review.validate_response",
+                  frozenset(), frozenset(), "concept_evidence_review.saved_review",
                   "hypothesis", ("concept_evidence_review", "step_evidence")),
     StageContract("hypothesis", "Hypothesis / feature mapping", "board/hypothesis", "hypothesis",
                   ("assigned question", "permitted OKF", "eligible CSV catalog", "selection rules"),

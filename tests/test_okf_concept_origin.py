@@ -86,18 +86,6 @@ def test_question_contract_roundtrip_keeps_origin_receipts(receipt):
     assert validate_saved(contract,question_text(contract),plan)==contract
 
 
-def test_browse_receipt_is_used_by_semantic_review_only_before_submission(tmp_path):
-    import hashlib
-    from memstara.pipeline.concept_evidence_review import receipt_evidence
-    trace={'run_id':'writer','stage':'question0-1','loop':1,'steps':[
-        {'tool_call':{'tool':'okf_browse','result':{'documents':[{'id':'s','text':'Source concept.'}]}}},
-        {'tool_call':{'tool':'propose_questions','result':{'added':[{'question_id':1}]}}},
-        {'tool_call':{'tool':'okf_browse','result':{'documents':[{'id':'late','text':'Do not use.'}]}}}]}
-    path=tmp_path/'trace.json';path.write_text(json.dumps(trace))
-    call={**{k:trace[k] for k in ('run_id','stage','loop')},'step_evidence':{'path':path.name,'sha256':hashlib.sha256(path.read_bytes()).hexdigest()}}
-    assert [r['source_id'] for r in receipt_evidence(tmp_path,call,1)]==['s']
-
-
 def test_published_mcp_schema_exposes_origin_fields():
     import asyncio
     from memstara.mcp_servers.blackboard import mcp

@@ -115,7 +115,6 @@ async def test_generation_rounds_do_not_reuse_unpersisted_completed_answers(tmp_
     gate.checkpoint = cp
     monkeypatch.setattr(board, '_EXECUTION_GATE', gate)
     monkeypatch.setattr(board, '_CURRENT_FLAVORS', NS(get=lambda: None))
-    monkeypatch.setattr('memstara.pipeline.concept_evidence_review.review_concepts', AsyncMock())
     rows, calls = [], []
     async def read(*args, **kwargs):
         return {'questions': list(rows)}

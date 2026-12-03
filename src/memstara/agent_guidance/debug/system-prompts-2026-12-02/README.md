@@ -9,7 +9,6 @@ Each section starts with an **Instruction** or **Skill** label. **Instruction (c
 | Agent | Folder | Purpose |
 | --- | --- | --- |
 | Hypothesis Agent | [hypothesis_agent](hypothesis_agent/) | Propose predictor concepts for detectable HIV after ART initiation, then select dataset columns that can test the hypothesis. |
-| Hypothesis Agent | [hypothesis_agent/concept-evidence-review](hypothesis_agent/concept-evidence-review/) | As part of the Hypothesis Agent’s work, a dedicated reviewer uses a fixed instruction to check whether the supplied OKF excerpts support each proposed concept. |
 | Data Agent | [data_agent](data_agent/) | Request the selected columns and submit the settings the backend uses to split the rows into training and test sets. |
 | ML Agent | [ml_agent](ml_agent/) | Configure the selected model, run training and evaluation, and record the measured results. |
 | Interpreter Agent | [interpreter_agent](interpreter_agent/) | Use SHAP or LIME to interpret which features contributed to the trained model’s predictions. |
@@ -30,8 +29,6 @@ Start with the folder for the exploration mode selected for the run.
 | Immunology and medication | [OKF prompt](hypothesis_agent/okf-exploration/hiv-immunology-medication-v2-AI.md) | [Model-knowledge prompt](hypothesis_agent/model-knowledge-exploration/hiv-immunology-medication-v2-AI.md) | [Review prompt](hypothesis_agent/final-feature-review/hiv-immunology-medication-v2-AI.md) |
 | Psychiatric disorders and substance use | [OKF prompt](hypothesis_agent/okf-exploration/addiction-psychiatric-substance-use-v2-AI.md) | [Model-knowledge prompt](hypothesis_agent/model-knowledge-exploration/addiction-psychiatric-substance-use-v2-AI.md) | [Review prompt](hypothesis_agent/final-feature-review/addiction-psychiatric-substance-use-v2-AI.md) |
 | Social determinants of health | [OKF prompt](hypothesis_agent/okf-exploration/sdoh-v2-AI.md) | [Model-knowledge prompt](hypothesis_agent/model-knowledge-exploration/sdoh-v2-AI.md) | [Review prompt](hypothesis_agent/final-feature-review/sdoh-v2-AI.md) |
-
-Concept evidence review uses the same fixed instruction across HIV skills. A dedicated reviewer receives it when the pipeline assesses OKF evidence. [Concept evidence review instruction](hypothesis_agent/concept-evidence-review/concept_evidence_review.md)
 
 ## Prompts for the other roles
 

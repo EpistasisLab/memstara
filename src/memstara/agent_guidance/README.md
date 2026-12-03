@@ -62,12 +62,6 @@ The last column describes Experiment 36, Pipeline 1, Rep 1. Other choices remain
 | [skills/heart_failure/](hypothesis_agent/skills/heart_failure/) | Four current heart-failure perspectives. The older heart-failure-all is retired. | Other corpus |
 | [skills/not_used/](hypothesis_agent/skills/not_used/) | Includes the active general default hypothesis_general.md. hypothesis_research and random_features are disabled for new designs. | General default / historical |
 
-### Archived concept evidence review · `hypothesis_agent/instructions/`
-
-| File or folder | Purpose and selection rule | Experiment 36 P1 · Rep 1 |
-|---|---|---|
-| [instructions/concept_evidence_review.md](hypothesis_agent/instructions/concept_evidence_review.md) | Experiment 36 used this instruction to assess citations. Current runs proceed from matching to final feature selection. | 7 reviews |
-
 ### Data · `data_agent/`
 
 | File or folder | Purpose and selection rule | Experiment 36 P1 · Rep 1 |

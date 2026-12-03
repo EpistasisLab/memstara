@@ -207,8 +207,6 @@ def test_final_submission_is_verified_before_reporting_empty(monkeypatch, outcom
     monkeypatch.setattr(board, 'call_board_tool', read)
     call = AsyncMock()
     monkeypatch.setattr(board, 'call_agent', call)
-    review = AsyncMock()
-    monkeypatch.setattr('memstara.pipeline.concept_evidence_review.review_concepts', review)
     operation = qi.generate(board, None, {'hypothesis': 'mapper'}, {'question': []},
                             run_tag='r', wave=106, want=1,
                             excluded_question_ids=frozenset({31}), writer='hypothesis')
@@ -220,4 +218,3 @@ def test_final_submission_is_verified_before_reporting_empty(monkeypatch, outcom
         assert rows == ([replacement] if outcome == 'saved' else [])
     assert read.await_count == 3
     assert call.await_count == 2
-    review.assert_not_awaited()

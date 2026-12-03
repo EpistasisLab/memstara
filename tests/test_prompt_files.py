@@ -26,7 +26,7 @@ from memstara.pipeline.prompts import load_prompt, playbook_names, project_playb
 
 AGENTS = [
     "board/hypothesis", "board/data", "board/ml", "board/interpreter",
-    "board/concept_evidence_review", "board/blind_exploration",
+    "board/blind_exploration",
     "board/final_feature_review", "board/report",
     "board/blind_exploration_no_knowledge",
 ]
@@ -60,8 +60,6 @@ def test_every_agent_has_a_loadable_prompt(name):
     ("board/exploration_instruction_no_knowledge", "", "hypothesis_agent/instructions/exploration_instruction_no_knowledge.md"),
     ("board/blind_exploration", "addiction-psychiatric", "hypothesis_agent/instructions/exploration_instruction.md"),
     ("board/blind_exploration", "hiv-no-knowledge", "hypothesis_agent/instructions/exploration_instruction_no_knowledge.md"),
-    ("board/concept_evidence_review", "", "hypothesis_agent/instructions/concept_evidence_review.md"),
-    ("board/question_review", "", "hypothesis_agent/instructions/concept_evidence_review.md"),
     ("board/report", "shared-hiv", "explanation_agent/instructions/report.md"),
 ])
 def test_recorded_prompt_source_matches_the_file_selected_for_the_skill(name, skill, relative_path):

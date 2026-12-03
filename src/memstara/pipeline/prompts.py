@@ -205,7 +205,6 @@ BOARD_FOLDERS = {
     "final_feature_review": "hypothesis_agent",
     "interpreter": "interpreter_agent",
     "ml": "ml_agent",
-    "concept_evidence_review": "hypothesis_agent",
     "report": "explanation_agent",
 }
 
@@ -213,8 +212,6 @@ BOARD_FOLDERS = {
 def prompt_file(name: str, playbook: str = "") -> Path:
     """Return the relative instruction file for a run key and selected skill."""
     mode, _, key = name.partition("/")
-    if mode == "board" and key == "question_review":
-        key = "concept_evidence_review"
     # Frozen experiment keys remain stable when instruction files are renamed.
     if mode == "board":
         key = {
