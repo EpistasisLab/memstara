@@ -26,9 +26,9 @@ from memstara.pipeline.prompts import load_prompt, playbook_names, project_playb
 
 AGENTS = [
     "board/hypothesis", "board/data", "board/ml", "board/interpreter",
-    "board/blind_exploration",
+    "board/exploration_instruction",
     "board/final_feature_review", "board/report",
-    "board/blind_exploration_no_knowledge",
+    "board/exploration_instruction_no_knowledge",
 ]
 
 #: Files that are not agents. A fragment has no goal and is never loaded on its own.
@@ -58,8 +58,8 @@ def test_every_agent_has_a_loadable_prompt(name):
 @pytest.mark.parametrize(("name", "skill", "relative_path"), [
     ("board/exploration_instruction", "", "hypothesis_agent/instructions/exploration_instruction.md"),
     ("board/exploration_instruction_no_knowledge", "", "hypothesis_agent/instructions/exploration_instruction_no_knowledge.md"),
-    ("board/blind_exploration", "addiction-psychiatric", "hypothesis_agent/instructions/exploration_instruction.md"),
-    ("board/blind_exploration", "hiv-no-knowledge", "hypothesis_agent/instructions/exploration_instruction_no_knowledge.md"),
+    ("board/exploration_instruction", "addiction-psychiatric", "hypothesis_agent/instructions/exploration_instruction.md"),
+    ("board/exploration_instruction", "hiv-no-knowledge", "hypothesis_agent/instructions/exploration_instruction_no_knowledge.md"),
     ("board/report", "shared-hiv", "explanation_agent/instructions/report.md"),
 ])
 def test_recorded_prompt_source_matches_the_file_selected_for_the_skill(name, skill, relative_path):

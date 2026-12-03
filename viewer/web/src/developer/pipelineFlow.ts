@@ -64,7 +64,7 @@ export const pipelineSteps = [
       "src/memstara/pipeline/board.py",
       "src/memstara/pipeline/question_contract.py",
       "src/memstara/pipeline/hypothesis_storage.py",
-      "src/memstara/pipeline/blind_exploration.py"
+      "src/memstara/pipeline/hypothesis_exploration.py"
     ]
   },
   {

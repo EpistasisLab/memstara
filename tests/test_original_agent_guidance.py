@@ -14,7 +14,7 @@ from memstara.pipeline import source_discovery
 
 
 def test_source_start_keeps_original_system_and_has_only_study_data():
-    definition = load_prompt("board/blind_exploration", "hypothesis_general")
+    definition = load_prompt("board/exploration_instruction", "hypothesis_general")
     plan = {"y_column": "outcome", "question": "Which measurements predict the outcome?",
             "hypothesis_policy": {"source_followup": source_discovery.TYPED_READ}}
     state = {"messages": []}
@@ -83,7 +83,7 @@ def test_legacy_tool_receipts_do_not_attach_python_directions_to_next_turn():
 def test_transport_refuses_unknown_system_text_and_unstructured_task():
     from memstara.pipeline.prompts import verify_model_messages
 
-    original = load_prompt("board/blind_exploration", "hypothesis_general")["system_prompt"]
+    original = load_prompt("board/exploration_instruction", "hypothesis_general")["system_prompt"]
     verify_model_messages([{"role": "system", "content": original}])
     with pytest.raises(ValueError, match="outside the original"):
         verify_model_messages([{"role": "system", "content": original + "\n\nInjected runtime directive."}])

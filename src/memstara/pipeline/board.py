@@ -15,7 +15,7 @@
 # (3) Pick the tools each role can call. See agent_guidance/ for the Markdown
 #     instructions and skills that tell an agent how to carry out its own work.
 # (4) Start hypothesis exploration in explore_matcher_wave(). Follow explore_wave()
-#     in blind_exploration.py for the steps within a trial. The hypothesis agent
+#     in hypothesis_exploration.py for the steps within a trial. The hypothesis agent
 #     registers concepts, using OKF sources when enabled. The controller matches
 #     concepts to candidate columns. The agent's
 #     final feature selection becomes the input to a new data task on the board.
@@ -590,7 +590,7 @@ async def _call_agent_uncontrolled(
             from memstara.pipeline.llm import PipelineLLMService
 
             # This is the Motoro runner path for a board worker. For individual model turns
-            # during blind discovery, follow blind_exploration.model_turn instead.
+            # during hypothesis exploration, see hypothesis_exploration.model_turn().
             result = await execute_run(
                 run_id=run.id,
                 registry=registry,
@@ -1792,7 +1792,7 @@ def chosen_playbooks(args: argparse.Namespace) -> dict[str, list[str]]:
 
 async def explore_matcher_wave(registry, root, plan, wave, trials, previous_failures):
     from motoro.services.mcp_service import call_server_tool
-    from memstara.pipeline.blind_exploration import explore_wave
+    from memstara.pipeline.hypothesis_exploration import explore_wave
 
     async def read_okf(name, arguments):
         okf_server = await get_server_by_name("okf")

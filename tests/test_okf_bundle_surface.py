@@ -255,7 +255,7 @@ def test_source_first_browse_is_paged_and_has_no_concept_query(bundle, monkeypat
 
 def test_hypothesis_topic_search_to_citable_read(bundle, monkeypatch, tmp_path):
     import asyncio
-    from memstara.pipeline.blind_exploration import dispatch
+    from memstara.pipeline.hypothesis_exploration import dispatch
     from memstara.pipeline.okf_concept_origin import VERSION, validate
 
     plan = {"run_tag": "search-test", "question_concept_origin_policy": VERSION,
@@ -383,7 +383,7 @@ def test_prediction_endpoint_search_returns_browsable_row(bundle, monkeypatch):
 
 
 def test_source_specific_search_separates_identically_titled_documents(bundle, monkeypatch):
-    from memstara.pipeline.blind_exploration import exploration_tools
+    from memstara.pipeline.hypothesis_exploration import exploration_tools
     from memstara.pipeline.concept_path_review import VERSION
 
     paper = "papers/paper"

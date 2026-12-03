@@ -1,4 +1,4 @@
-# To trace how this module is used, follow its import in blind_exploration.py and
+# To trace how this module is used, follow its import in hypothesis_exploration.py and
 # experiment_policy.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_concept_path_review.py and
 # ../../../tests/test_okf_bundle_surface.py.

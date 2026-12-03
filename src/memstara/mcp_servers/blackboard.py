@@ -1356,7 +1356,7 @@ def get_feature_evidence(reference: str, feature: str | None = None) -> str:
 
 
 # For a worked input to read_results(), see test_receipt_is_blind_and_handoff_is_idempotent in
-# ../../../tests/integration/test_blind_exploration_postgres.py.
+# ../../../tests/integration/test_hypothesis_exploration_postgres.py.
 @mcp.tool()
 async def read_results(
     run_tag: str = "", include_match_trace: bool = False, trial_start: int | None = None, trial_end: int | None = None

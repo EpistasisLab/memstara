@@ -1,7 +1,7 @@
 # To trace how this module is used, follow its import in blind_matching.py and
-# blind_exploration.py.
+# hypothesis_exploration.py.
 # For concrete inputs and expected outcomes, see
-# ../../../tests/integration/test_blind_exploration_postgres.py and
+# ../../../tests/integration/test_hypothesis_exploration_postgres.py and
 # ../../../tests/integration/test_hypothesis_storage_postgres.py.
 """Durable replicate, concept and accepted feature identities for OKF exploration."""
 
@@ -142,7 +142,8 @@ async def register_proposals(conn, plan, wave, writer, proposals):
                         gap = prediction_review_gap(messages, origins)
                         if gap:
                             raise ValueError(gap)
-                    tags = ([o["discovery_source"] for o in origins] if plan.get("_discovery_group") == "all"
+                    cited = [source for o in origins for source in (o, *o.get("additional_sources", []))]
+                    tags = ([o["discovery_source"] for o in cited] if plan.get("_discovery_group") == "all"
                             else item.get("okf_tags"))
                     if not isinstance(tags, list) or not tags or any(not isinstance(t, str) or not t.strip() for t in tags):
                         raise ValueError("Supply nonempty OKF tags")
@@ -152,9 +153,9 @@ async def register_proposals(conn, plan, wave, writer, proposals):
             text = question_text(contract)
             digest = hashlib.sha256(json.dumps(contract["predictor_concepts"], ensure_ascii=False).encode()).hexdigest()
             key = f"exploration:{run['exploration_id']}:{digest}"
-            if group := plan.get("_discovery_group"):
+            if not general and (group := plan.get("_discovery_group")):
                 evidence = [(o["source_id"], o["evidence_quote"], [r["path_id"] for r in o["path_citations"]])
-                            for o in origins]
+                            for o in cited]
                 citation_key = hashlib.sha256(json.dumps(evidence, ensure_ascii=False).encode()).hexdigest()
                 key += f":{group}:{citation_key}"
             qid = await conn.fetchval(

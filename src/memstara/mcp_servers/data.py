@@ -134,7 +134,7 @@ def describe_dataset() -> str:
 # This is the extraction boundary: it receives the selected predictor names and target and
 # produces the subset consumed downstream.
 # For a worked input to slice_columns(), see test_receipt_is_blind_and_handoff_is_idempotent in
-# ../../../tests/integration/test_blind_exploration_postgres.py.
+# ../../../tests/integration/test_hypothesis_exploration_postgres.py.
 def slice_columns(columns: list[str], y_column: str, tag: str) -> str:
     """Extract the named columns plus the outcome into a sub-dataset CSV.
 

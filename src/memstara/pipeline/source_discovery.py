@@ -1,5 +1,5 @@
 # To trace how this module is used, follow its import in ../control/retry.py and
-# blind_exploration.py.
+# hypothesis_exploration.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_source_extraction.py and
 # ../../../tests/test_okf_bundle_surface.py.
 """Source-local discovery sessions share the matcher, but never a model transcript."""

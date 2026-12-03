@@ -212,13 +212,8 @@ BOARD_FOLDERS = {
 def prompt_file(name: str, playbook: str = "") -> Path:
     """Return the relative instruction file for a run key and selected skill."""
     mode, _, key = name.partition("/")
-    # Frozen experiment keys remain stable when instruction files are renamed.
-    if mode == "board":
-        key = {
-            "hypothesis": "exploration_instruction",
-            "blind_exploration": "exploration_instruction",
-            "blind_exploration_no_knowledge": "exploration_instruction_no_knowledge",
-        }.get(key, key)
+    if mode == "board" and key == "hypothesis":
+        key = "exploration_instruction"
     if mode != "board" or key not in BOARD_FOLDERS:
         return Path(name).with_suffix(".md")
     if playbook == "hiv-no-knowledge" and key == "exploration_instruction":
@@ -275,8 +270,8 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
     from memstara.evaluation import active_plan
 
     snapshot = active_plan()
-    if name == "board/hypothesis" and snapshot and f"board/blind_exploration:{playbook}" in snapshot.get("prompts", {}):
-        name = "board/blind_exploration"
+    if name == "board/hypothesis" and snapshot and f"board/hypothesis_exploration:{playbook}" in snapshot.get("prompts", {}):
+        name = "board/hypothesis_exploration"
     if snapshot and f"{name}:{playbook}" in snapshot.get("prompts", {}):
         stored = dict(snapshot["prompts"][f"{name}:{playbook}"])
         if not include_skill_body:

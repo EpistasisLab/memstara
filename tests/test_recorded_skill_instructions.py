@@ -60,7 +60,7 @@ def test_unknown_run_returns_not_found(monkeypatch):
 def test_hypothesis_history_shows_the_executed_exploration_prompt(snapshot):
     path = snapshot / "config.json"
     state = json.loads(path.read_text())
-    state["prompts"]["board/blind_exploration:hypothesis-skill"] = {"system_prompt": "Actual exploration"}
+    state["prompts"]["board/hypothesis_exploration:hypothesis-skill"] = {"system_prompt": "Actual exploration"}
     path.write_text(json.dumps(state))
     result = recorded_instructions(snapshot, "saved-run", "hypothesis", "hypothesis-skill")
     assert result["content"] == "Actual exploration"

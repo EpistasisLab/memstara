@@ -4,8 +4,8 @@ To trace one replicate, start with `run()` in [pipeline/board.py](pipeline/board
 
 | What are you tracing? | Where to look |
 | --- | --- |
-| Which instructions and skills does an agent receive? | Start with the [agent guidance directory](agent_guidance/README.md). Follow [prompts.py](pipeline/prompts.py) for how Memstara loads the Markdown and [snapshot.py](pipeline/snapshot.py) for what it saves with the run. |
-| When do concepts become candidate columns? | In [blind_exploration.py](pipeline/blind_exploration.py), find the call to `process_pending()` after discovery ends. [blind_matching.py](pipeline/blind_matching.py) applies the run’s matching policy to each concept. |
+| Which instructions and skills does an agent receive? | Start with the [agent guidance directory](agent_guidance/README.md). Follow [prompts.py](pipeline/prompts.py) for how Memstara loads the Markdown and [snapshot.py](pipeline/snapshot.py) for what it saves with the run. Hypothesis discovery stores the combined instruction and skill under `board/hypothesis_exploration:<skill>`. |
+| When do concepts become candidate columns? | In [hypothesis_exploration.py](pipeline/hypothesis_exploration.py), find the call to `process_pending()` after discovery ends. [blind_matching.py](pipeline/blind_matching.py) applies the run’s matching policy to each concept. |
 | Who chooses the final predictors? | In [final_feature_review.py](pipeline/final_feature_review.py), `review_candidates()` assembles one list of unique candidate names in dataset order and asks the hypothesis agent to select from it. |
 | How does work pass from one role to the next? | [pipeline/board.py](pipeline/board.py) dispatches ready work. [mcp_servers/blackboard.py](mcp_servers/blackboard.py) handles task claims and submissions. The top-level [blackboard.py](blackboard.py) defines the database tables and run lock. |
 | Where do the data split and seed come from? | [data_allocation.py](data_allocation.py) builds and validates the task’s split plan. [seed_schedule.py](seed_schedule.py) resolves its seed. For the backend-executed manual split, start at [manual_split.py](pipeline/manual_split.py). |

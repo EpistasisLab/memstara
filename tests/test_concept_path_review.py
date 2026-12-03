@@ -1,5 +1,5 @@
 # This test imports local code from ../src/memstara/pipeline/source_discovery.py and
-# ../src/memstara/pipeline/blind_exploration.py.
+# ../src/memstara/pipeline/hypothesis_exploration.py.
 # Cases include "partial grouped and explicit no review" and "graph document and row results both
 # remain openable".
 import pytest
@@ -53,7 +53,7 @@ def test_review_inventory_ends_before_the_proposal_turn():
 
 def test_resumed_exploration_uses_frozen_submission_schema():
     from types import SimpleNamespace
-    from memstara.pipeline.blind_exploration import exploration_tools
+    from memstara.pipeline.hypothesis_exploration import exploration_tools
     from memstara.pipeline.experiment_policy import freeze
 
     old_policy = {"concept_registration_tool": "register_concepts", "concept_path_citations": True}

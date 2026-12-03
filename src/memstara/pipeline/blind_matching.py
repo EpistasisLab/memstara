@@ -1,7 +1,7 @@
-# To trace how this module is used, follow its import in blind_exploration.py and
+# To trace how this module is used, follow its import in hypothesis_exploration.py and
 # final_feature_review.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_source_extraction.py and
-# ../../../tests/integration/test_blind_exploration_postgres.py.
+# ../../../tests/integration/test_hypothesis_exploration_postgres.py.
 """Controller-owned matching and atomic handoff for one hypothesis exploration."""
 
 import asyncio
@@ -153,7 +153,7 @@ def reviewed_columns(decision, names, plan):
 # When tracing stored results from handoff(), check memstara_blackboard,
 # memstara_hypothesis_explorations.
 # For a worked input to handoff(), see test_matched_feature_sampling_at_handoff in
-# ../../../tests/integration/test_blind_exploration_postgres.py.
+# ../../../tests/integration/test_hypothesis_exploration_postgres.py.
 async def handoff(conn, exploration, plan, trial):
     # Changes to memstara_blackboard and memstara_hypothesis_explorations within this block commit
     # together. An exception leaving the block rolls them back.
@@ -216,8 +216,9 @@ async def handoff(conn, exploration, plan, trial):
                 continue
             origin = json.loads(row["okf_evidence"])
             if not plan.get("no_knowledge_condition"):
-                sources.add(origin["source_id"])
-                sources.update(path["source_id"] for path in origin.get("path_citations", []))
+                for cited in (origin, *origin.get("additional_sources", [])):
+                    sources.add(cited["source_id"])
+                    sources.update(path["source_id"] for path in cited.get("path_citations", []))
             mappings.append(
                 dict(
                     concept=row["concept_name"],
@@ -273,7 +274,7 @@ async def handoff(conn, exploration, plan, trial):
 
 
 # For a worked input to verify_task(), see test_final_review_controls_data_handoff in
-# ../../../tests/integration/test_blind_exploration_postgres.py.
+# ../../../tests/integration/test_hypothesis_exploration_postgres.py.
 async def verify_task(conn, task, evaluation, plan, source_task):
     row = await conn.fetchrow(
         """SELECT run_tag, replicate, pipeline_number, final_feature_review FROM memstara_hypothesis_explorations

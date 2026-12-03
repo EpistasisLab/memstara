@@ -72,7 +72,7 @@ def test_question_writer_snapshot_follows_execution_mode(clean_data, tmp_path, m
     state = freeze(args, tmp_path, books)
     prompts = state["prompts"]
     assert "board/question:addiction-psychiatric" not in prompts
-    assert ("board/blind_exploration:addiction-psychiatric" in prompts) == (mode == "matcher_no_feedback")
+    assert ("board/hypothesis_exploration:addiction-psychiatric" in prompts) == (mode == "matcher_no_feedback")
     assert "board/concept_evidence_review:" not in prompts
     args.resume = True
     assert freeze(args, tmp_path, books) == state
@@ -98,7 +98,7 @@ def test_llm_only_dataset_question_routing_survives_resume(clean_data, tmp_path,
     assert scope(state, 0)["no_knowledge_condition"]
     prompts = state["prompts"]
     assert not any(key.startswith("board/question:") for key in prompts)
-    prompt = prompts["board/blind_exploration:hypothesis_general"]
+    prompt = prompts["board/hypothesis_exploration:hypothesis_general"]
     assert "pretrained general knowledge" in prompt["system_prompt"]
     assert prompt["skill_body"] in prompt["system_prompt"]
     assert "Use the available predictor schema" not in prompt["system_prompt"]
@@ -124,7 +124,7 @@ def test_snapshot_freezes_prompt_and_forces_model_and_seed(clean_data, tmp_path,
     monkeypatch.setattr(catalog.prompts, "AGENT_GUIDANCE_DIR", tmp_path / "no-longer-present")
     assert (
         load_prompt("board/hypothesis", "treatment-toxicity", include_skill_body=True)
-        == snapshot["prompts"]["board/blind_exploration:treatment-toxicity"]
+        == snapshot["prompts"]["board/hypothesis_exploration:treatment-toxicity"]
     )
     args.resume = True
     assert freeze(args, tmp_path, {"hypothesis": ["treatment-toxicity"]}) == snapshot

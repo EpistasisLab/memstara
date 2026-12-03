@@ -127,7 +127,7 @@ def task_provenance(refs, config_path, *, run_tag, trial, question_id, path_uses
 
 
 # For a worked input to handoff(), see test_receipt_is_blind_and_handoff_is_idempotent in
-# ../../tests/integration/test_blind_exploration_postgres.py.
+# ../../tests/integration/test_hypothesis_exploration_postgres.py.
 def handoff(plan, task):
     if not enabled(plan):
         return None
@@ -157,8 +157,11 @@ def handoff(plan, task):
             if "path_citations" in origin:
                 origins[mapping["concept_id"]] = origin
         if origins:
-            evidence["concept_origins"] = list(origins.values())
-            predicted = any(path["status"] in {"predicted", "mixed"} for origin in origins.values()
+            evidence["concept_origins"] = [
+                {k: v for k, v in cited.items() if k != "additional_sources"}
+                for origin in origins.values() for cited in (origin, *origin.get("additional_sources", []))
+            ]
+            predicted = any(path["status"] in {"predicted", "mixed"} for origin in evidence["concept_origins"]
                             for path in origin["path_citations"])
             evidence["disclosure_required"] |= predicted
             if evidence["status"] == "unavailable":

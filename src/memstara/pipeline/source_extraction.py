@@ -1,14 +1,14 @@
 # To trace how this module is used, follow its import in ../control/retry.py and
-# blind_exploration.py.
+# hypothesis_exploration.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_source_extraction.py.
-"""A source-by-source extraction pass over verified receipts, before feature matching."""
+"""Extract predictor concepts from verified reading receipts before feature matching."""
 import json
 
 from memstara.pipeline import source_discovery
 from memstara.pipeline.failures import provider_error_details
 from memstara.pipeline.hypothesis_storage import register_proposals
 
-VERSION = "all_source_candidates_v1"
+VERSION = "multi_source_candidates_v2"
 TOOL = "submit_all_predictor_concepts"
 
 
@@ -40,9 +40,9 @@ def evidence_by_source(messages):
     return {group: list(items.values()) for group, items in groups.items()}
 
 
-# The model selects an evidence index. Resolve it against the supplied receipts so the saved
-# quotation and source identity come from the recorded read.
-def extract_arguments(response, receipts):
+# Resolve each source reference against the passages and rows supplied to the model.
+# The saved quotations and document IDs come from those read receipts.
+def extract_arguments(response, receipts, *, multi_source=False):
     calls = response.get("tool_calls", [])
     if len(calls) != 1 or calls[0]["function"]["name"] != TOOL:
         raise ValueError("missing_source_submission")
@@ -51,15 +51,29 @@ def extract_arguments(response, receipts):
     reason = args.get("no_candidate_reason", "")
     if not isinstance(candidates, list) or not isinstance(reason, str) or (not candidates and not reason.strip()):
         raise ValueError("invalid_source_submission")
+    receipt_indices = {row["source_ref"]: i for i, row in enumerate(receipts)} if multi_source else {}
     proposals = []
     for c in candidates:
-        index = c["evidence_index"]
-        if type(index) is not int or not 0 <= index < len(receipts):
+        if multi_source:
+            refs = c["sources"]
+            if not isinstance(refs, list) or not refs or not all(isinstance(ref, str) and ref in receipt_indices for ref in refs):
+                raise ValueError("invalid_candidate_sources")
+            indices = [receipt_indices[ref] for ref in refs]
+        else:
+            indices = [c["evidence_index"]]
+        if (not isinstance(indices, list) or not indices or
+                any(type(i) is not int or not 0 <= i < len(receipts) for i in indices)):
             raise ValueError("invalid_evidence_index")
         if not all(isinstance(c[k], str) and c[k].strip() for k in ("concept", "rationale")):
             raise ValueError("invalid_candidate")
-        proposals.append(source_discovery.proposal({**receipts[index], "concept": c["concept"],
-                                                    "rationale": c["rationale"]}, "all"))
+        cited = [source_discovery.proposal({**receipts[i], "concept": c["concept"],
+                                            "rationale": c["rationale"]}, "all")
+                 for i in sorted(set(indices))]
+        proposal = cited[0]
+        if len(cited) > 1:
+            proposal["concept_origins"][0]["additional_sources"] = [p["concept_origins"][0] for p in cited[1:]]
+            proposal["source_ids"] = list(dict.fromkeys(p["source_ids"][0] for p in cited))
+        proposals.append(proposal)
     return proposals, reason
 
 
@@ -67,6 +81,15 @@ def extract_arguments(response, receipts):
 # in ../../../tests/test_source_extraction.py.
 async def collect(conn, run, state, plan, wave, ask, save, make_tool, wait):
     groups = evidence_by_source(state["messages"][state["source_start"]:])
+    multi_source = plan.get("hypothesis_policy", {}).get("source_candidate_extraction") == VERSION
+    if multi_source:
+        # Discovery still reads each collection. In the final extraction decision a
+        # candidate can cite any combination of the passages and rows actually read.
+        pooled = []
+        for group, rows in groups.items():
+            for i, receipt in enumerate(rows, start=1):
+                pooled.append(dict(receipt, collection=group, source_ref=f"{group}/{i}"))
+        groups = {"all": pooled}
     reviews = state.setdefault("source_candidate_extraction", {})
     for source, receipts in groups.items():
         record = reviews.setdefault(source, {})
@@ -77,11 +100,17 @@ async def collect(conn, run, state, plan, wave, ask, save, make_tool, wait):
             await save(conn, run["exploration_id"], state)
             continue
         data = {"collection": source, "objective": plan.get("question"), "target": plan["y_column"],
-                "evidence": [dict(evidence_index=i, **row) for i, row in enumerate(receipts)]}
+                "evidence": receipts if multi_source else [dict(evidence_index=i, **row) for i, row in enumerate(receipts)]}
         system = state["messages"][state["source_start"]]
         item = {"type": "object", "properties": {"concept": {"type": "string"}, "rationale": {"type": "string"},
                 "evidence_index": {"type": "integer", "minimum": 0, "maximum": len(receipts)-1}},
                 "required": ["concept", "rationale", "evidence_index"]}
+        if multi_source:
+            del item["properties"]["evidence_index"]
+            item["properties"]["sources"] = {
+                "type": "array", "items": {"type": "string", "enum": [r["source_ref"] for r in receipts]}, "minItems": 1,
+            }
+            item["required"] = ["concept", "rationale", "sources"]
         tool = make_tool(TOOL, {"all_candidates": {"type": "array", "items": item},
                                 "no_candidate_reason": {"type": "string"}}, ["all_candidates"])
         while len(record.get("errors", [])) < 3:
@@ -105,7 +134,7 @@ async def collect(conn, run, state, plan, wave, ask, save, make_tool, wait):
                     continue
                 await save(conn, run["exploration_id"], state)
             try:
-                proposals, reason = extract_arguments(record["response"], receipts)
+                proposals, reason = extract_arguments(record["response"], receipts, multi_source=multi_source)
                 break
             except (ValueError, KeyError, TypeError) as exc:
                 record.setdefault("errors", []).append(str(exc))

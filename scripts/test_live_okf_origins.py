@@ -65,7 +65,7 @@ async def main():
         corpus = selected
     os.environ["AGENTIC_OKF_BUNDLE_DIR"] = str(corpus)
     from memstara import blackboard, path_reporting
-    from memstara.pipeline.blind_exploration import explore
+    from memstara.pipeline.hypothesis_exploration import explore
     from memstara.pipeline.concept_path_review import VERSION
     from memstara.mcp_servers import okf
 

@@ -15,7 +15,7 @@ import pytest
 
 from memstara import blackboard
 from memstara.mcp_servers.data import slice_columns
-from memstara.pipeline.blind_exploration import ExplorationInterrupted, explore
+from memstara.pipeline.hypothesis_exploration import ExplorationInterrupted, explore
 from memstara.pipeline.blind_matching import accepted_scores
 from memstara.pipeline.okf_concept_origin import VERSION, save_packet
 
@@ -47,7 +47,7 @@ def scenario(tmp_path, monkeypatch):
         },
         "config_hash": "fixture",
         "comparison_policy": {"baseline_columns": []},
-        "prompts": {"board/blind_exploration:": {"system_prompt": "Read evidence."}},
+        "prompts": {"board/hypothesis_exploration:": {"system_prompt": "Read evidence."}},
         "question_input_policy": "dataset_blind_questions_v1",
         "question_concept_origin_policy": VERSION,
         "feature_context": {"features": [{"column": name} for name in ("second", "first")]},
@@ -90,15 +90,15 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
     from memstara.pipeline.prompts import load_prompt
 
     skill = no_knowledge.SKILL if general else "hiv-medication-treatment-pathways"
-    template = "board/blind_exploration"
+    template = "board/exploration_instruction"
     if condition == "llm_only":
         skill = "hypothesis_general"
-        template = "board/blind_exploration_no_knowledge"
+        template = "board/exploration_instruction_no_knowledge"
         plan["knowledge_mode"] = "llm_only"
         plan["knowledge_policy"] = {"mode": "no_okf", "retrieval_enabled": False}
     plan["books"] = {"hypothesis": [skill]}
     definition = load_prompt(template, skill, include_skill_body=True)
-    plan["prompts"][f"board/blind_exploration:{skill}"] = definition
+    plan["prompts"][f"board/hypothesis_exploration:{skill}"] = definition
     if general:
         plan.update(no_knowledge_isolation=no_knowledge.VERSION)
         plan["hypothesis_policy"]["no_knowledge_matching"] = "blind_v1"
@@ -360,7 +360,7 @@ async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypa
 
     with monkeypatch.context() as fresh:
         fresh.delenv("MEMSTARA_RUN_CONFIG")
-        plan["prompts"]["board/blind_exploration:"] = load_prompt("board/blind_exploration")
+        plan["prompts"]["board/hypothesis_exploration:"] = load_prompt("board/exploration_instruction")
     if registration == "register_concepts":
         plan["hypothesis_policy"]["concept_registration_tool"] = registration
     profile = {"provider": "openai", "model": "gpt-4o-mini"}
@@ -411,7 +411,7 @@ async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypa
 @pytest.mark.parametrize(("disconnects", "after_commit"), [(1, False), (3, False), (1, True)])
 async def test_database_reconnect_at_match_save(database, tmp_path, scenario, monkeypatch, disconnects, after_commit):
     from memstara.pipeline import blind_matching
-    from memstara.pipeline.blind_exploration import explore_wave
+    from memstara.pipeline.hypothesis_exploration import explore_wave
 
     plan, proposal = scenario
     plan["trials"] = 2
@@ -456,7 +456,7 @@ async def test_database_reconnect_at_match_save(database, tmp_path, scenario, mo
 
 
 async def test_model_interruption_has_own_stage(database, tmp_path, scenario):
-    from memstara.pipeline.blind_exploration import explore_wave
+    from memstara.pipeline.hypothesis_exploration import explore_wave
 
     plan, _ = scenario
 
@@ -471,7 +471,7 @@ async def test_model_interruption_has_own_stage(database, tmp_path, scenario):
 
 @pytest.mark.parametrize("failure", ["close", "okf"])
 async def test_replicate_isolation_at_external_boundaries(database, tmp_path, scenario, failure):
-    from memstara.pipeline.blind_exploration import explore_wave
+    from memstara.pipeline.hypothesis_exploration import explore_wave
 
     plan, proposal = scenario
     plan["trials"] = 2
@@ -518,7 +518,7 @@ async def test_replicate_isolation_at_external_boundaries(database, tmp_path, sc
 
 
 async def test_rejected_arguments_get_a_user_turn_before_recovery(database, tmp_path, scenario):
-    from memstara.pipeline.blind_exploration import REJECTED_TOOL_ARGUMENTS
+    from memstara.pipeline.hypothesis_exploration import REJECTED_TOOL_ARGUMENTS
 
     plan, proposal = scenario
     visits = 0
@@ -579,7 +579,7 @@ async def test_matched_feature_sampling_at_handoff(database, scenario, tmp_path,
 
 @pytest.mark.parametrize("ending", ["recover", "abstain", "empty", "limit"])
 async def test_no_proposal_requires_resolution(database, tmp_path, scenario, ending):
-    from memstara.pipeline.blind_exploration import explore_wave
+    from memstara.pipeline.hypothesis_exploration import explore_wave
     from memstara.pipeline.hypothesis_storage import open_exploration
 
     plan, proposal = scenario
@@ -721,7 +721,7 @@ async def test_final_review_controls_data_handoff(database, scenario, tmp_path, 
     (["Y"], "prediction target"), ("first", "must be an array"), ([3], "received int"),
 ])
 async def test_review_failure_and_resume_after_saved_decision(database, scenario, tmp_path, monkeypatch, invalid, expected):
-    from memstara.pipeline import blind_exploration
+    from memstara.pipeline import hypothesis_exploration
     from memstara.pipeline.experiment_policy import freeze
     from memstara.pipeline.hypothesis_storage import open_exploration, register_concept, complete_matches
 
@@ -751,7 +751,7 @@ async def test_review_failure_and_resume_after_saved_decision(database, scenario
     assert await database.fetchval("SELECT final_feature_review FROM memstara_hypothesis_explorations") is None
     assert await database.fetchval("SELECT count(*) FROM memstara_blackboard") == 0
     with monkeypatch.context() as patch:
-        patch.setattr(blind_exploration, "handoff", interrupt)
+        patch.setattr(hypothesis_exploration, "handoff", interrupt)
         with pytest.raises(asyncio.CancelledError):
             await run()
     assert await run()
@@ -761,7 +761,7 @@ async def test_review_failure_and_resume_after_saved_decision(database, scenario
 def test_review_budget_counts_complete_messages_and_tool_schema(monkeypatch):
     import litellm
     from memstara.pipeline.final_feature_review import check_input_size, ReviewInputTooLarge
-    from memstara.pipeline.blind_exploration import FINAL_FEATURE_TOOL
+    from memstara.pipeline.hypothesis_exploration import FINAL_FEATURE_TOOL
 
     messages = [{"role": "user", "content": "all candidates"}]
     tools = [FINAL_FEATURE_TOOL]
@@ -870,3 +870,39 @@ async def test_forced_okf_prediction_reaches_selected_column(database, scenario,
         assert saved["status"] == "predicted"
     else:
         assert origin["path_citations"] == []
+
+
+async def test_multi_source_candidate_is_one_stored_concept(database, scenario, tmp_path):
+    from unittest.mock import AsyncMock
+    from memstara.pipeline import source_discovery as sd, source_extraction as extraction
+    from memstara.pipeline.hypothesis_exploration import tool
+    from memstara.pipeline.hypothesis_storage import complete_matches, open_exploration
+
+    plan, _ = scenario
+    plan["hypothesis_policy"].update(source_candidate_extraction=extraction.VERSION,
+        source_discovery=sd.PER_SOURCE, source_followup=sd.TYPED_READ,
+        concept_path_citations=True, concept_path_review="review")
+    eid = await open_exploration(database, plan["run_tag"], tmp_path, None, 1)
+    messages = [{"role": "system", "content": "assigned guidance"}]
+    for source, status in [("paper", None), ("addiction-kb/mechanisms/test", "observed"),
+                           ("addiction-kb/predictions/edges/test", "predicted")]:
+        doc = {"id": source, "document_type": "Literature Evidence", "text": "Fatigue and sleep."}
+        if status:
+            doc["visible_paths"] = [{"path_id": "line-4", "status": status}]
+        packet = {"documents": [doc]}
+        packet["packet_id"] = save_packet(tmp_path / "config.json", 0, packet)
+        messages.append({"role": "user", "name": "controller_source_read", "content": json.dumps(packet)})
+    state = {"messages": messages, "source_group": "all", "source_start": 0}
+    run = await database.fetchrow("UPDATE memstara_hypothesis_explorations SET resume_state=$1 WHERE exploration_id=$2 RETURNING *",
+                                  json.dumps(state), eid)
+    async def ask(plan, history, *, tools):
+        refs = [r["source_ref"] for r in json.loads(history[1]["content"])["evidence"]]
+        return call(extraction.TOOL, {"all_candidates": [{"concept": "Fatigue", "rationale": "Reported symptoms", "sources": refs}]})
+    ids = await extraction.collect(database, run, state, plan, 0, ask, AsyncMock(), tool, None)
+    assert len(ids) == 1, state["source_candidate_extraction"]
+    stored = json.loads(await database.fetchval("SELECT okf_evidence FROM memstara_hypothesis_concepts WHERE concept_id=$1", ids[0]))
+    sources = [stored, *stored["additional_sources"]]
+    assert [s["discovery_source"] for s in sources] == list(sd.SEARCH)
+    assert [p["status"] for s in sources for p in s["path_citations"]] == ["observed", "predicted"]
+    await complete_matches(database, eid, ids[0], {"first": 0.91})
+    assert await database.fetchval("SELECT count(*) FROM memstara_hypothesis_feature_matches WHERE concept_id=$1", ids[0]) == 1

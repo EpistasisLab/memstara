@@ -35,15 +35,16 @@ def attach(record, row, plan, run_dir):
         if name not in features:
             continue
         origin = obj(match.get("concept_origin"))
-        features[name].append({
-            "concept": match.get("concept"), "concept_id": match.get("concept_id"),
-            "match_similarity": match.get("similarity_score"), "rationale": match.get("rationale"),
-            "source_id": origin.get("source_id") or match.get("source_id"),
-            "evidence_quote": origin.get("evidence_quote") or match.get("evidence_quote"),
-            "evidence_unit": origin.get("evidence_unit"),
-            "packet_id": origin.get("packet_id"), "source_text_sha256": origin.get("source_text_sha256"),
-            "path_citations": origin.get("path_citations") or [],
-        })
+        for cited in (origin, *origin.get("additional_sources", [])):
+            features[name].append({
+                "concept": match.get("concept"), "concept_id": match.get("concept_id"),
+                "match_similarity": match.get("similarity_score"), "rationale": match.get("rationale"),
+                "source_id": cited.get("source_id") or match.get("source_id"),
+                "evidence_quote": cited.get("evidence_quote") or match.get("evidence_quote"),
+                "evidence_unit": cited.get("evidence_unit"),
+                "packet_id": cited.get("packet_id"), "source_text_sha256": cited.get("source_text_sha256"),
+                "path_citations": cited.get("path_citations") or [],
+            })
     value = {key: row[key] for key in ("run_tag", "trial", "result_id", "task_id")}
     value["features"] = features
     ref = digest(value)

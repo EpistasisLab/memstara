@@ -77,7 +77,7 @@ def validate(item, plan):
             raise ValueError('Include the exact source_id from this packet in source_ids')
         return docs[0]
 
-    for concept, entry in zip(concepts, origins):
+    def verify_source(concept, entry):
         if not isinstance(entry, dict) or entry.get('concept') != concept:
             raise ValueError('concept_origins must match the exact predictor_concepts in order')
         doc = document(entry)
@@ -170,6 +170,15 @@ def validate(item, plan):
                     entry.get("path_review"), origin["path_citations"], offered,
                     version=plan["hypothesis_policy"]["concept_path_review"],
                 )
+        return origin
+
+    for concept, entry in zip(concepts, origins):
+        origin = verify_source(concept, entry)
+        if "additional_sources" in entry:
+            extra = entry["additional_sources"]
+            if not isinstance(extra, list) or any(not isinstance(e, dict) or "additional_sources" in e for e in extra):
+                raise ValueError("Invalid additional concept sources")
+            origin["additional_sources"] = [verify_source(concept, e) for e in extra]
         checked.append(origin)
     return checked
 

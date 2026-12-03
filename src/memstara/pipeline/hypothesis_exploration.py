@@ -2,7 +2,8 @@
 # ../../../scripts/test_live_okf_origins.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_source_extraction.py and
 # ../../../tests/test_okf_bundle_surface.py.
-"""A single dataset-blind tool conversation, checkpointed at each model and tool boundary."""
+"""Run hypothesis exploration for each replicate. Discover concepts without dataset columns,
+then match the registered concepts and review the candidate feature names."""
 
 import json
 import logging
@@ -52,7 +53,7 @@ class ExplorationWave:
 
 
 # For a worked input to explore_wave(), see test_no_proposal_requires_resolution in
-# ../../../tests/integration/test_blind_exploration_postgres.py.
+# ../../../tests/integration/test_hypothesis_exploration_postgres.py.
 async def explore_wave(connect, root, plan, wave, trials, *, previous_failures=None, **options):
     # A connection failure can be retried with a fresh session. A model or tool
     # interruption is recorded against its trial so the wave can report it.
@@ -821,7 +822,7 @@ async def completion_reason(conn, eid, state, turns, plan):
 # When tracing stored results from explore(), check memstara_hypothesis_concepts,
 # memstara_hypothesis_explorations.
 # For a worked input to explore(), see test_native_model_tool_boundary in
-# ../../../tests/integration/test_blind_exploration_postgres.py.
+# ../../../tests/integration/test_hypothesis_exploration_postgres.py.
 async def explore(
     conn,
     root,
@@ -859,11 +860,11 @@ async def explore(
             )
         turns = run["model_turns"]
         state = json.loads(run["resume_state"])
-        # Use the instruction and skill frozen for this trial. A resumed session
-        # keeps its saved messages instead of restarting the conversation.
+        # snapshot.freeze() stores the discovery instruction and assigned skill together
+        # under board/hypothesis_exploration:<skill>. Resume uses the saved conversation.
         books = task_books(plan, trial).get("hypothesis") or [""]
         book = books[trial % len(books)]
-        definition = plan["prompts"].get(f"board/blind_exploration:{book}")
+        definition = plan["prompts"].get(f"board/hypothesis_exploration:{book}")
         if not definition:
             raise ValueError("Missing frozen concept exploration prompt")
         system = definition["system_prompt"]

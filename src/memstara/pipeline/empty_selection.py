@@ -1,4 +1,4 @@
-# To trace how this module is used, follow its import in blind_exploration.py and
+# To trace how this module is used, follow its import in hypothesis_exploration.py and
 # final_feature_review.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_empty_selection.py.
 """Link an empty final selection to its matched concepts without changing the model input."""

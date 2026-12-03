@@ -10,7 +10,7 @@ from contextlib import nullcontext
 from unittest.mock import AsyncMock, Mock
 
 from memstara.pipeline import blind_matching, source_extraction as extraction
-from memstara.pipeline.blind_exploration import tool
+from memstara.pipeline.hypothesis_exploration import tool
 
 
 def test_collect_every_source_and_replay_without_reregistering(monkeypatch):
@@ -47,6 +47,34 @@ def test_collect_every_source_and_replay_without_reregistering(monkeypatch):
     assert ask.await_count == 3
     assert [p["source_ids"] for p in captured] == [[names[0]], [names[0]], [names[1]], [names[1]]]
     assert s["source_candidate_extraction"]["predicted_edges"]["no_candidate_reason"] == "no predictor"
+
+
+def test_one_concept_can_cite_all_used_sources(monkeypatch):
+    docs = ["paper", "addiction-kb/mechanisms/test", "addiction-kb/predictions/edges/test", "other-paper"]
+    messages = [{"role": "system", "content": "assigned guidance"}]
+    for i, doc in enumerate(docs):
+        messages.append({"role": "user", "name": "controller_source_read", "content": json.dumps({
+            "packet_id": str(i), "documents": [{"id": doc, "text": f"passage {i}", "document_type": "Literature Evidence"}]})})
+    def answer(plan, history, *, tools):
+        evidence = json.loads(history[1]["content"])["evidence"]
+        refs = [r["source_ref"] for r in evidence if r["source_id"] in docs[:3]]
+        assert len(refs) == 3
+        candidate = {"concept": "shared", "rationale": "from three readings", "sources": [*refs, refs[0]]}
+        return {"tool_calls": [{"function": {"name": extraction.TOOL, "arguments": json.dumps({"all_candidates": [candidate]})}}]}
+    ask = AsyncMock(side_effect=answer)
+    register = AsyncMock(return_value={"registered": [{"concept_ids": [1]}], "rejected": []})
+    monkeypatch.setattr(extraction, "register_proposals", register)
+    args = (Mock(transaction=nullcontext), {"exploration_id": 1, "registration_writer": "x"},
+            {"source_start": 0, "messages": messages},
+            {"y_column": "Y", "hypothesis_policy": {"source_candidate_extraction": extraction.VERSION}},
+            0, ask, AsyncMock(), tool, None)
+    assert asyncio.run(extraction.collect(*args)) == asyncio.run(extraction.collect(*args)) == [1]
+    register.assert_awaited_once()
+    ask.assert_awaited_once()
+    proposal, = register.await_args.args[-1]
+    assert proposal["source_ids"] == docs[:3]
+    origin, = proposal["concept_origins"]
+    assert [r["evidence_quote"] for r in [origin, *origin["additional_sources"]]] == ["passage 0", "passage 1", "passage 2"]
 
 
 def test_same_label_two_origins_scored_once_both_receive_matches(monkeypatch):
@@ -87,7 +115,7 @@ def test_bad_source_submission_preserves_other_sources_and_continues(monkeypatch
 
 
 def test_search_gaps_are_offered_before_prediction_choice():
-    from memstara.pipeline import blind_exploration as ex, source_discovery as sd
+    from memstara.pipeline import hypothesis_exploration as ex, source_discovery as sd
     gaps = [{"collection": k, "pending_tool": v} for k, v in sd.SEARCH.items()]
     plan = {"_discovery_group": "all", "_draw_number": 1, "_registration_gaps": gaps,
             "_lead_review": {"status": "choose_row", "rows": [{"source_id": "p", "path_id": "line-1"}]},
@@ -104,7 +132,7 @@ def test_search_gaps_are_offered_before_prediction_choice():
 
 
 def test_graph_decision_400_is_audited_and_allows_source_extraction():
-    from memstara.pipeline import blind_exploration as ex
+    from memstara.pipeline import hypothesis_exploration as ex
     class BadRequest(Exception):
         status_code = 400
     s = {"messages": [{"role": "user", "content": "{}"}]}

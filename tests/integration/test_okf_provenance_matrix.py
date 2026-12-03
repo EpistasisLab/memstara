@@ -15,7 +15,7 @@ import pytest
 
 from memstara import path_reporting
 from memstara.mcp_servers import okf
-from memstara.pipeline.blind_exploration import explore
+from memstara.pipeline.hypothesis_exploration import explore
 from memstara.pipeline.experiment_policy import freeze
 from memstara.pipeline.okf_concept_origin import VERSION
 from memstara.pipeline.question_isolation import VERSION as BLIND_INPUT
@@ -92,7 +92,7 @@ async def test_okf_provenance_matrix(database, tmp_path, monkeypatch, case):
     monkeypatch.delenv("MEMSTARA_OKF_FIELDS", raising=False)
     plan = {"run_tag": "okf-matrix", "trials": 1, "y_column": "HIV_DETECTABLE", "config_hash": "test",
             "evaluation": {}, "feature_context": {"features": [{"column": FEATURE}]},
-            "prompts": {"board/blind_exploration:": {"system_prompt": "Trace source evidence."}},
+            "prompts": {"board/hypothesis_exploration:": {"system_prompt": "Trace source evidence."}},
             "hypothesis_policy": {"question_contract": "fixed_target_v1"},
             "question_input_policy": BLIND_INPUT, "question_concept_origin_policy": VERSION,
             "path_reporting_policy": path_reporting.VERSION}
@@ -264,7 +264,7 @@ async def test_okf_provenance_matrix(database, tmp_path, monkeypatch, case):
                          ids=["typed-rows", "unused-row", "unresolved-row-handoff", "registration-after-missing-decisions", "search-and-open", "empty-searches", "incomplete", "one-per-source", "frozen-combined", "frozen-independent"])
 async def test_discovery_without_outcome_evidence(database, tmp_path, monkeypatch, pooled):
     from memstara.pipeline import source_discovery
-    from memstara.pipeline.blind_exploration import exploration_tools
+    from memstara.pipeline.hypothesis_exploration import exploration_tools
 
     sources = {"literature": LITERATURE, "existing_graph": OBSERVED, "predicted_edges": PREDICTED}
     kinds = {"literature": "Literature Evidence", "existing_graph": "Metapath Evidence",
@@ -283,7 +283,7 @@ async def test_discovery_without_outcome_evidence(database, tmp_path, monkeypatc
     monkeypatch.delenv("MEMSTARA_OKF_FIELDS", raising=False)
     plan = {"run_tag": "independent", "trials": 1, "y_column": "HIV_DETECTABLE", "config_hash": "test",
             "evaluation": {}, "feature_context": {"features": [{"column": FEATURE}]},
-            "prompts": {"board/blind_exploration:": {"system_prompt": "Discover candidate concepts."}},
+            "prompts": {"board/hypothesis_exploration:": {"system_prompt": "Discover candidate concepts."}},
             "hypothesis_policy": {"question_contract": "fixed_target_v1"},
             "knowledge_hashes": {src + ".md": "test" for src in sources.values()},
             "question_input_policy": BLIND_INPUT, "question_concept_origin_policy": VERSION}

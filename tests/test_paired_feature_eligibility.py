@@ -136,7 +136,7 @@ def test_matcher_snapshot_accepts_small_pool_and_replays_selection(tmp_path, mon
     run = tmp_path / "run"
     run.mkdir()
     plan = snapshot.freeze(args, run, {})
-    prompt = plan["prompts"]["board/blind_exploration:random_features"]
+    prompt = plan["prompts"]["board/hypothesis_exploration:random_features"]
     assert prompt["skill_body"] and prompt["skill_body"] in prompt["system_prompt"]
     assert len(plan["feature_context"]["features"]) == columns
     assert fs.validate(["feature_0"], plan, 0)["mode"] == "matcher_no_feedback"

@@ -1236,7 +1236,7 @@ def okf_discover_prediction_leads(origin_wave: int, focus: str = "", offset: int
         skills = task_books(plan, origin_wave).get("hypothesis") or []
         topics = [plan.get("question") or "", focus, *skills]
         for skill in skills:
-            body = plan.get("prompts", {}).get(f"board/blind_exploration:{skill}", {}).get("skill_body", "")
+            body = plan.get("prompts", {}).get(f"board/hypothesis_exploration:{skill}", {}).get("skill_body", "")
             section = re.search(r"(?ims)^## Domain focus[^\n]*\n(.*?)(?=^## |\Z)", body)
             if section:
                 topics.append(section.group(1))

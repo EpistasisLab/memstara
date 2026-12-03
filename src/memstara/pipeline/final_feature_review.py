@@ -1,6 +1,6 @@
-# To trace how this module is used, follow its import in blind_exploration.py.
+# To trace how this module is used, follow its import in hypothesis_exploration.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_empty_selection.py and
-# ../../../tests/integration/test_blind_exploration_postgres.py.
+# ../../../tests/integration/test_hypothesis_exploration_postgres.py.
 """One post-exploration hypothesis decision under the caller's exploration lock."""
 
 import json
@@ -52,7 +52,7 @@ async def review_candidates(conn, exploration, plan, skill, ask, submit_tool):
     }
     system = plan["hypothesis_policy"]["final_feature_review"]["prompt"]
     if skill:
-        definition = plan["prompts"].get(f"board/blind_exploration:{skill}", {})
+        definition = plan["prompts"].get(f"board/hypothesis_exploration:{skill}", {})
         # Reuse the exact skill from discovery so the final selector evaluates candidates under
         # the same research perspective.
         body = definition.get("skill_body")

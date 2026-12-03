@@ -23,7 +23,7 @@ from contextlib import asynccontextmanager
 from memstara.pipeline.checkpoint import atomic_json
 from memstara.pipeline.skill_alignment import assessment
 
-VERSION = "automatic_feature_audit_v8"
+VERSION = "automatic_feature_audit_v9"
 MATCH_HEADERS = ["Selection evidence", "Matcher query text", "Matched feature text", "Cosine similarity", "Minimum cosine similarity"]
 HEADERS = [
     "Pipeline",
@@ -42,7 +42,7 @@ HEADERS = [
     "Path IDs",
     "Path evidence JSON",
     "Path review notes",
-    *MATCH_HEADERS, "Path scope", "Concept OKF source category",
+    *MATCH_HEADERS, "Path scope", "Concept OKF source category", "Cited concept sources JSON",
 ]
 # Column order follows the Experiment 17 detailed mapping report.
 DETAIL_HEADERS = [
@@ -52,7 +52,7 @@ DETAIL_HEADERS = [
     "Condition review", "Question source verification", "Question source ID", "Question source quote",
     "Source text SHA256", "Packet ID", "Mapping source ID", "Mapping quote", "Mapping quote check",
     "Mapping path ID", "Drug class to individual drug evidence rows", "Direct drug name and specific path source check",
-    "Agent mapping rationale", "Full hypothesis rationale", "Review pair ID", "Common limitations", *MATCH_HEADERS, "Concept OKF source category",
+    "Agent mapping rationale", "Full hypothesis rationale", "Review pair ID", "Common limitations", *MATCH_HEADERS, "Concept OKF source category", "Cited concept sources JSON",
 ]
 
 
@@ -94,7 +94,7 @@ def detailed_csv_rows(details):
             "Automatic review. Patient-level timing, coding, clinical validity and causality are unverified.",
         ]
         values.extend(d[key] for key in MATCH_HEADERS)
-        values.append(d["Concept OKF source category"])
+        values.extend([d["Concept OKF source category"], d["Cited concept sources JSON"]])
         yield dict(zip(DETAIL_HEADERS, values, strict=True))
 
 
@@ -166,7 +166,7 @@ def provenance(root, tag, contract, concept, no_knowledge):
             and quote
             and concept
             and quote in text
-            and concept.casefold() in quote.casefold()
+            and (concept.casefold() in quote.casefold() or origin.get("concept_label_basis") == "agent_interpretation")
             and hashlib.sha256(text.encode()).hexdigest() == origin.get("source_text_sha256")
             and packet.get("run_tag") == tag
             and contract.get("origin_wave") is not None
@@ -175,7 +175,7 @@ def provenance(root, tag, contract, concept, no_knowledge):
     except (OSError, ValueError, TypeError, AttributeError):
         verified = False
     return (
-        "Verified - concept present in retrieved OKF; source hash, run and wave match"
+        "Verified - cited excerpt, source hash, run and wave match"
         if verified
         else "Unverified - stored text, quote, hash, run or wave mismatch"
     ), origin, text if verified else ""
@@ -365,7 +365,7 @@ def audit_rows(results, sources):
         else:
             pipeline, replicate = 1, evaluation.get("replicate", wave + 1)
             assigned = (evaluation.get("skills") or config.get("books") or {}).get("hypothesis") or []
-            # Standalone blind exploration rotates the frozen skill list by trial.
+            # Standalone hypothesis exploration rotates the frozen skill list by trial.
             if evaluation.get("exploration_id") and assigned:
                 skill = assigned[trial % len(assigned)]
             else:
@@ -416,6 +416,14 @@ def audit_rows(results, sources):
             if evaluation.get("exploration_id") and mapping.get("concept_origin"):
                 origin_contract = {"origin_wave": wave, "concept_origins": [mapping["concept_origin"]]}
             status, origin, verified_text = provenance(root, tag, origin_contract, concept, no_knowledge)
+            cited_sources = [{k: v for k, v in origin.items() if k != "additional_sources"}] if origin else []
+            source_categories = [concept_source_category(status, origin)]
+            for extra in origin.get("additional_sources", []):
+                extra_status, _, _ = provenance(root, tag, {**origin_contract, "concept_origins": [extra]}, concept, no_knowledge)
+                cited_sources.append(extra)
+                source_categories.append(concept_source_category(extra_status, extra))
+                if not extra_status.startswith("Verified -"):
+                    status = extra_status
             path_status, path_validation, path_links, path_note = path_attribution(
                 evaluation, tag, trial, concept, column, no_knowledge
             )
@@ -424,11 +432,16 @@ def audit_rows(results, sources):
             path_scope = "Feature selection"
             if evaluation.get("exploration_id") and not no_knowledge:
                 path_scope = "Hypothesis concept proposal"
-                path_status, path_validation, path_links, path_note = proposal_path_candidates(origin, verified_text)
+                path_origin = origin
+                if origin.get("additional_sources"):
+                    path_origin = {**origin, "path_citations": [p for s in cited_sources for p in s.get("path_citations", [])]}
+                    if not status.startswith("Verified -"):
+                        verified_text = ""
+                path_status, path_validation, path_links, path_note = proposal_path_candidates(path_origin, verified_text)
             elif no_knowledge:
                 path_scope = "No Knowledge"
             prompts = config.get("prompts") or {}
-            definition = prompts.get(f"board/blind_exploration:{skill}") or prompts.get(f"board/hypothesis:{skill}") or {}
+            definition = prompts.get(f"board/hypothesis_exploration:{skill}") or prompts.get(f"board/hypothesis:{skill}") or {}
             condition_note = assessment(
                 "hiv-no-knowledge" if no_knowledge else skill, concept, column,
                 meaning=meanings.get(column), fitted=input_ok and column in fitted,
@@ -460,7 +473,8 @@ def audit_rows(results, sources):
                 path_note,
                 *match,
                 path_scope,
-                concept_source_category(status, origin),
+                ", ".join(dict.fromkeys(source_categories)),
+                json.dumps(cited_sources, ensure_ascii=False),
             ]
             rows.append(dict(zip(HEADERS, values, strict=True)))
             source_id = mapping.get("source_id")

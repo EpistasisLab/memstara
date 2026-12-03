@@ -150,7 +150,7 @@ def test_actual_agent_execution_receives_only_control_tools_and_no_corpus_metada
 
 
 async def test_blind_no_knowledge_rejects_okf_reads_before_dispatch():
-    from memstara.pipeline.blind_exploration import dispatch, GENERAL_KNOWLEDGE_TOOLS
+    from memstara.pipeline.hypothesis_exploration import dispatch, GENERAL_KNOWLEDGE_TOOLS
     assert {t["function"]["name"] for t in GENERAL_KNOWLEDGE_TOOLS} == {"register_concepts"}
     reader = AsyncMock()
     for name in ("okf_list_domains", "okf_search", "okf_search_prediction_edges", "okf_browse", "match_concept", "lookup_predictor_catalog"):

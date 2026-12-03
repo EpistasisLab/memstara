@@ -89,7 +89,9 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     )
     if matcher_mode == "matcher_no_feedback":
         for book in books.get("hypothesis") or [""]:
-            key = f"board/blind_exploration:{book}"
+            # Both knowledge conditions use the same stage key. The selected instruction
+            # determines what the model sees when it starts exploring.
+            key = f"board/hypothesis_exploration:{book}"
             if previous is None:
                 template = "board/exploration_instruction_no_knowledge" if llm_only_exploration else "board/exploration_instruction"
                 resolved[key] = load_prompt(template, book, include_skill_body=True)
