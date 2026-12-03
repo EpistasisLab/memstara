@@ -5,6 +5,7 @@
 """Run experiments through the shared Board task queue."""
 
 # How to read this file
+# Role order within one replicate: Hypothesis → Data → ML → Interpretation → Explanation.
 # Start at run() to follow one replicate (trial) of a dataset experiment.
 # A wave groups the trials scheduled together. The six numbers below match
 # the progress messages printed during a run.
@@ -2399,7 +2400,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 print(f"\n{'─' * 68}\n round {wave + 1}/{'continuous' if args.continuous else args.waves}\n{'─' * 68}")
 
             trials = range(base, base + args.trials)
-            # Discovery hands the selected predictors to the data stage as board tasks.
+            # Hypothesis: discover concepts, let the controller match them to columns, and select predictors.
             matcher_wave = await explore_matcher_wave(
                 registry, run_dir, wave_plan, wave, trials,
                 checkpoint.state.get("exploration_failures", {}).get(str(wave)),
@@ -2420,9 +2421,11 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             expected_trials = list(matcher_wave.tasks)
             seeded_total += len(expected_trials)
             step("(4)", "use matcher data tasks", f"{len(expected_trials)} replicate data tasks are ready")
+            # Data → ML → Interpretation: dispatch each stage when its board task becomes ready.
             await run_ready_tasks(
                 args, run_dir, registry, wave, trials, wave_plan, agents, by_stage, live_workers, missing_trials,
             )
+            # Controller: verify that the expected analysis tasks reached done.
             analysis_complete, verified_tasks = await check_wave_completion(
                 registry, args.run_tag, run_dir, wave, trials, expected_trials,
             )
@@ -2443,6 +2446,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             if matcher_wave.failures:
                 record_round(run_dir, wave + 1, "blocked", "Hypothesis exploration interrupted; see replicate failure stages.")
             elif combination_plan or args.continuous or args.waves > 1 or scoped_report:
+                # Explanation: write the report when this wave requires one.
                 await write_wave_report(
                     checkpoint, registry, args.run_tag, run_dir, wave, trials, agents["report"], by_stage["report"],
                     seeded_total, waves_run, expected_trials, missing_trials,
