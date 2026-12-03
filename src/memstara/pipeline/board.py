@@ -22,10 +22,10 @@
 #     ML trains and scores the model. The interpreter explains the saved results.
 #     Each successful submit_result() in mcp_servers/blackboard.py updates the row:
 #         data/ready -> ml/ready -> interpret/ready -> done
-#     run() checks the board and launches workers for ready tasks. This keeps each
+#     run_ready_tasks() checks the board and launches workers for ready tasks. This keeps each
 #     trial in order while allowing workers on different trials to run concurrently.
-# (6) Check completion and produce the final report. For runs with per-wave
-#     explanations, run() also calls call_report() after the wave's analysis.
+# (6) check_wave_completion() verifies the saved task states. When the run calls
+#     for a per-wave explanation, write_wave_report() saves it before the final report.
 #
 # To trace one worker's tool calls, follow call_agent() to Motoro's execute_run().
 # To trace the handoff to the next worker, follow the task's type and status.
@@ -1804,6 +1804,254 @@ async def explore_matcher_wave(registry, root, plan, wave, trials, previous_fail
     )
 
 
+def record_empty_wave(run_dir, wave, trials, matcher_wave):
+    """Record why discovery handed no replicates to the data stage."""
+    from memstara.pipeline.exploration import INSUFFICIENT_EVIDENCE, record_round
+
+    descriptions = {
+        "no_features_selected": "The hypothesis agent selected none of the matched features.",
+        "no_features": "Registered concepts matched no eligible dataset columns.",
+        "insufficient_evidence": INSUFFICIENT_EVIDENCE,
+        "turn_limit_without_proposal": "Model turn limit reached without a registered proposal.",
+        "ended_without_proposal": "No proposal or evidence explanation after completion prompts.",
+    }
+    reasons = {
+        trial: descriptions.get(reason, reason) for trial, reason in matcher_wave.no_task_reasons.items()
+    }
+    reasons.update(matcher_wave.no_task_details)
+    reasons.update((trial, error["reason"]) for trial, error in matcher_wave.failures.items())
+    detail = "; ".join(f"Replicate {trial + 1}: {reason}" for trial, reason in sorted(reasons.items()))
+    outcomes = {matcher_wave.no_task_reasons.get(trial) for trial in trials}
+    reason_code = None
+    if not matcher_wave.failures and len(outcomes) == 1:
+        reason = outcomes.pop()
+        if reason in {"insufficient_evidence", "no_features_selected"}:
+            reason_code = reason
+    record_round(run_dir, wave + 1, "blocked", detail or "Exploration produced no data tasks.",
+                 reason_code=reason_code)
+
+
+async def run_ready_tasks(
+    args, run_dir, registry, wave, trials, wave_plan, agents, by_stage, live_workers, missing_trials,
+):
+    """Dispatch data, ML and interpreter workers as their board tasks become ready."""
+    from memstara.pipeline.exploration import write_progress
+
+    state = await board_state(registry, args.run_tag, state_only=True)
+    lost_here = [i for i in missing_trials if i in trials]
+    done(
+        "(4)",
+        f"{state['count']} sheets on the board"
+        + (
+            f" · {len(lost_here)} of {args.trials} trials ended empty-handed "
+            f"({', '.join(str(i) for i in lost_here)})"
+            if lost_here
+            else ""
+        ),
+    )
+    step("(5)", "run until the board is empty", "stop it with Ctrl-C and the board is still there")
+    polling_laps = 0
+    while True:
+        # Let active calls settle, but do not poll the board or publish
+        # fictitious progress while the execution is paused.
+        if _EXECUTION_GATE:
+            await _EXECUTION_GATE.wait()
+        state = await board_state(registry, args.run_tag, state_only=True)
+        current_tasks = [t for t in state["tasks"] if t["trial"] in trials]
+        from memstara.pipeline.failures import ensure_tasks_not_failed
+
+        ensure_tasks_not_failed(run_dir, wave + 1, current_tasks)
+        current_stage = live_workers.progress_stage(current_tasks, seed_done=True)
+        write_progress(run_dir, wave + 1, current_stage, current_tasks)
+        # Observe this run only.
+        counts, retried = summarise(state["tasks"])  # status · what came back
+
+        outcomes = await live_workers.completed()
+        for _, outcome in outcomes:
+            if isinstance(outcome, PipelineExecutionFailure):
+                raise outcome
+            if isinstance(outcome, BaseException):
+                note(f"Worker failed: {type(outcome).__name__}: {outcome}")
+        if outcomes:
+            await settle_finished_workers(
+                registry,
+                args.run_tag,
+                {f"{STAGE_TASK_TYPE[stage]}#{slot}" for (stage, slot), _ in outcomes},
+                {
+                    f"interpret#{slot}": outcome
+                    for (stage, slot), outcome in outcomes
+                    if stage == "interpreter" and isinstance(outcome, tuple) and len(outcome) == 2
+                },
+            )
+        if not counts and not live_workers.active:
+            done("(5)", f"the board is empty — after {polling_laps} laps")
+            break
+
+        polling_laps += 1
+        desc = " · ".join(f"{k} {v}" for k, v in sorted(counts.items()))
+
+        # Named, not aggregated: "somewhere retried 5 times" does not tell a person
+        # which task is stuck, and stuck-ness is what they are deciding about.
+        #
+        # Naming this `note` would shadow the note() function defined above, and
+        # then calling note(...) inside this loop would die with a TypeError.
+        stuck = ""
+        if retried:
+            worst = sorted(retried, key=lambda p: -p[1])[:3]  # the worst three only
+            stuck = "  ← came back: " + ", ".join(f"#{tid} ×{n}" for tid, n in worst)
+        print(f"   [lap {polling_laps:>3}] {desc}{stuck}")
+
+        # Give up on tasks that keep coming back. `retried` already counts the
+        # extra claims. A terminal failure is observed on the next board read
+        # and stops the execution before any further worker is launched.
+        if args.max_attempts:
+            ready_ids = {t["task_id"] for t in state["tasks"] if t["status"] == "ready"}
+            doomed = [tid for tid, n in retried if n >= args.max_attempts and tid in ready_ids]
+            if doomed:
+                lost = await give_up_on(doomed)
+                missing_trials.extend(t for t in lost if t not in missing_trials)
+                note(
+                    f"gave up on task {', '.join(f'#{t}' for t in doomed)} — "
+                    f"it came back more than {args.max_attempts} times. That trial "
+                    f"stays empty-handed"
+                )
+                # Go round again so what was closed drops out of the status line.
+                continue
+
+        # (5) Start workers for the task types currently marked ready.
+        # A data worker on one trial can run alongside an ML worker on another.
+        # Each worker claims its own row atomically in claim_task().
+        worked = False
+        for stage in CLAIMING_STAGES:  # data → ml → interpreter order
+            ttype = STAGE_TASK_TYPE[stage]
+            waiting = counts.get(f"{ttype}/ready", 0)
+            if not waiting:
+                continue  # no sheet for this person to take
+
+            # Never more workers than there are sheets. An extra worker claims
+            # nothing, is told "nothing to claim", and reaches that conclusion at
+            # the price of a whole model call. The flag is a ceiling on how many
+            # may run, not an instruction to run that many.
+            #
+            # `interpreter` is the stage's name and `interpret` is the name on the
+            # sheet; the flag is spelled --interpret-agents, after the sheet, which
+            # is what STAGE_TASK_TYPE is for.
+            from memstara.interpretation_fanout import pending_slots
+
+            eligible = pending_slots(state["tasks"]) if stage == "interpreter" else None
+            for k in live_workers.available(stage, getattr(args, f"{ttype}_agents"), waiting, eligible):
+                wid = f"{ttype}#{k}"
+                task_input = {"run_tag": args.run_tag, "task_type": ttype}
+                call_registry, call_tools = registry, by_stage[stage]
+                if stage == "data" and (wave_plan or {}).get("data_worker_binding") == "controller_v1":
+                    from memstara.pipeline.data_tool_binding import DataToolRegistry
+
+                    call_registry = DataToolRegistry(registry, wid, args.run_tag)
+                    call_tools = call_registry.catalogue(call_tools)
+                else:
+                    task_input["worker"] = wid
+
+                # Shared launch site: stage selects the Data, ML or Interpretation agent;
+                # ttype selects the matching board queue (data, ml or interpret).
+                live_workers.launch(
+                    stage,
+                    k,
+                    call_agent(
+                        agents.get(stage if k == 1 else f"{stage}#{k}", agents[stage]),
+                        json.dumps(task_input),
+                        tools=call_tools,
+                        registry=call_registry,
+                        # Each worker gets its own trace file. Left as `stage`, two
+                        # workers of one type would write trace/NN_data.txt over each
+                        # other and the losing one's record would simply be absent.
+                        stage=wid,
+                    ),
+                )
+            worked = True
+
+        # Reclaim only when no live worker can still own a task. A busy stage
+        # does not prevent free stages from picking up newly ready work.
+        if not live_workers.active and not worked:
+            await reclaim_stalled(registry, args.run_tag, args.stale_after)
+        await live_workers.wait()
+
+
+async def check_wave_completion(registry, run_tag, run_dir, wave, trials, expected_trials):
+    """Record question outcomes and verify the persisted task states after the workers finish."""
+    from memstara.pipeline.exploration import record_round
+
+    try:
+        folded = await call_board_tool(registry, "record_question_outcomes", {"run_tag": run_tag})
+        if folded.get("questions_updated"):
+            note(
+                f"wrote this score onto {folded['questions_updated']} questions"
+                + (
+                    f" · {folded['questions_retired']} were used up and retired"
+                    if folded.get("questions_retired")
+                    else ""
+                )
+            )
+    except Exception as e:  # noqa: BLE001 - bookkeeping must not fail the run
+        note(f"(could not write the score into the question bank: {type(e).__name__})")
+
+    # Read the board again after workers finish. A worker returning from a
+    # model call alone does not establish that its task reached "done".
+    verified_state = await board_state(registry, run_tag, state_only=True)
+    verified_tasks = [t for t in verified_state["tasks"] if t["trial"] in trials]
+    analysis_complete = (
+        bool(expected_trials)
+        and len(verified_tasks) == len(expected_trials)
+        and all(t["status"] == "done" for t in verified_tasks)
+    )
+    record_round(
+        run_dir,
+        wave + 1,
+        "analysis_complete" if analysis_complete else "blocked",
+        "" if analysis_complete else "One or more hypotheses produced no task or an analysis failed.",
+    )
+    return analysis_complete, verified_tasks
+
+
+async def write_wave_report(
+    checkpoint, registry, run_tag, run_dir, wave, trials, report_agent, report_tools,
+    seeded_total, waves_run, expected_trials, missing_trials,
+):
+    """Checkpoint the explanation call, then record whether the whole wave completed."""
+    from memstara.pipeline.exploration import record_round, write_progress
+
+    write_progress(run_dir, wave + 1, "report")
+    # Save the explanation for this wave before final aggregation.
+    # Explanation agent: call the report worker with this wave's completed analysis.
+    text, report_entry = await checkpoint.phase(
+        f"{wave}:report",
+        lambda: call_report(
+            report_agent,
+            json.dumps({"run_tag": run_tag, "report_phase": "interim",
+                        "trials_requested": seeded_total, "waves_run": waves_run}),
+            tools=report_tools,
+            registry=registry,
+            stage="report",
+        ),
+    )
+    report_saved = save_report(run_dir, text, report_entry)
+    wave_state = await board_state(registry, run_tag, state_only=True)
+    wave_tasks = [t for t in wave_state["tasks"] if t["trial"] in trials]
+    successful = (
+        report_saved
+        and not any(t in trials for t in missing_trials)
+        and len(wave_tasks) >= len(expected_trials)
+        and bool(expected_trials)
+        and all(t["status"] == "done" for t in wave_tasks)
+    )
+    record_round(
+        run_dir,
+        wave + 1,
+        "completed" if successful else "blocked",
+        "" if successful else "Analysis or report incomplete; saved results remain available.",
+    )
+    write_progress(run_dir, wave + 1, "report", wave_tasks, completed=successful)
+
+
 # For a worked input to run(), see test_disabled_hypothesis_cannot_reach_execution in
 # ../../../tests/test_hypothesis_skill_visibility.py.
 async def run(args: argparse.Namespace, run_dir: Path) -> int:
@@ -2092,7 +2340,6 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         seeded_total = checkpoint.state["seeded_total"]  # Actual hypotheses requested; used by Explanation.
         from memstara.pipeline.exploration import (
             rounds,
-            INSUFFICIENT_EVIDENCE,
             report_block_reason,
             write_progress,
             record_round,
@@ -2140,12 +2387,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 print(f"\n{'─' * 68}\n round {wave + 1}/{'continuous' if args.continuous else args.waves}\n{'─' * 68}")
 
             trials = range(base, base + args.trials)
-            # blind_exploration.explore_wave owns the sequence within each trial:
-            # explore concepts, match columns, select final predictors, then hand
-            # selected features to the data stage. The result identifies tasks and failures.
-            # Wait for discovery and its data-task handoffs before scheduling the downstream
-            # workers for these trials.
-            # Hypothesis agent: start discovery for these trials and collect the resulting data task IDs.
+            # Discovery hands the selected predictors to the data stage as board tasks.
             matcher_wave = await explore_matcher_wave(
                 registry, run_dir, wave_plan, wave, trials,
                 checkpoint.state.get("exploration_failures", {}).get(str(wave)),
@@ -2156,27 +2398,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             missing_trials = [i for i in missing_trials if i not in trials]
             missing_trials.extend(i for i in trials if i not in matcher_wave.tasks)
             if not matcher_wave.tasks:
-                descriptions = {
-                    "no_features_selected": "The hypothesis agent selected none of the matched features.",
-                    "no_features": "Registered concepts matched no eligible dataset columns.",
-                    "insufficient_evidence": INSUFFICIENT_EVIDENCE,
-                    "turn_limit_without_proposal": "Model turn limit reached without a registered proposal.",
-                    "ended_without_proposal": "No proposal or evidence explanation after completion prompts.",
-                }
-                reasons = {
-                    trial: descriptions.get(reason, reason) for trial, reason in matcher_wave.no_task_reasons.items()
-                }
-                reasons.update(matcher_wave.no_task_details)
-                reasons.update((trial, error["reason"]) for trial, error in matcher_wave.failures.items())
-                detail = "; ".join(f"Replicate {trial + 1}: {reason}" for trial, reason in sorted(reasons.items()))
-                outcomes = {matcher_wave.no_task_reasons.get(trial) for trial in trials}
-                reason_code = None
-                if not matcher_wave.failures and len(outcomes) == 1:
-                    reason = outcomes.pop()
-                    if reason in {"insufficient_evidence", "no_features_selected"}:
-                        reason_code = reason
-                record_round(run_dir, wave + 1, "blocked", detail or "Exploration produced no data tasks.",
-                             reason_code=reason_code)
+                record_empty_wave(run_dir, wave, trials, matcher_wave)
                 waves_run += 1
                 checkpoint.advance(wave, dry_streak=0, waves_run=waves_run,
                                    seeded_total=seeded_total, missing_trials=missing_trials)
@@ -2186,186 +2408,11 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             expected_trials = list(matcher_wave.tasks)
             seeded_total += len(expected_trials)
             step("(4)", "use matcher data tasks", f"{len(expected_trials)} replicate data tasks are ready")
-            state = await board_state(registry, args.run_tag, state_only=True)
-
-            # -- work it down ----------------------------------------------
-            # -- (5) run until the board is empty ----------------------------
-            #
-            # This loop's only exit is an empty board, so something has to close a task
-            # that can never succeed. `--max-attempts` does, below. It still prints what
-            # it sees every round: the cap ends a stuck run, it does not explain it, and
-            # the person reading is the one who decides whether the cap was the right
-            # answer or the stage needs fixing.
-            lost_here = [i for i in missing_trials if base <= i < base + args.trials]
-            done(
-                "(4)",
-                f"{state['count']} sheets on the board"
-                + (
-                    f" · {len(lost_here)} of {args.trials} trials ended empty-handed "
-                    f"({', '.join(str(i) for i in lost_here)})"
-                    if lost_here
-                    else ""
-                ),
+            await run_ready_tasks(
+                args, run_dir, registry, wave, trials, wave_plan, agents, by_stage, live_workers, missing_trials,
             )
-            step("(5)", "run until the board is empty", "stop it with Ctrl-C and the board is still there")
-            polling_laps = 0
-            while True:
-                # Let active calls settle, but do not poll the board or publish
-                # fictitious progress while the execution is paused.
-                if _EXECUTION_GATE:
-                    await _EXECUTION_GATE.wait()
-                state = await board_state(registry, args.run_tag, state_only=True)
-                current_tasks = [t for t in state["tasks"] if base <= t["trial"] < base + args.trials]
-                from memstara.pipeline.failures import ensure_tasks_not_failed
-
-                ensure_tasks_not_failed(run_dir, wave + 1, current_tasks)
-                current_stage = live_workers.progress_stage(current_tasks, seed_done=True)
-                write_progress(run_dir, wave + 1, current_stage, current_tasks)
-                # Observe this run only.
-                counts, retried = summarise(state["tasks"])  # status · what came back
-
-                outcomes = await live_workers.completed()
-                for _, outcome in outcomes:
-                    if isinstance(outcome, PipelineExecutionFailure):
-                        raise outcome
-                    if isinstance(outcome, BaseException):
-                        note(f"Worker failed: {type(outcome).__name__}: {outcome}")
-                if outcomes:
-                    await settle_finished_workers(
-                        registry,
-                        args.run_tag,
-                        {f"{STAGE_TASK_TYPE[stage]}#{slot}" for (stage, slot), _ in outcomes},
-                        {
-                            f"interpret#{slot}": outcome
-                            for (stage, slot), outcome in outcomes
-                            if stage == "interpreter" and isinstance(outcome, tuple) and len(outcome) == 2
-                        },
-                    )
-                if not counts and not live_workers.active:
-                    done("(5)", f"the board is empty — after {polling_laps} laps")
-                    break
-
-                polling_laps += 1
-                desc = " · ".join(f"{k} {v}" for k, v in sorted(counts.items()))
-
-                # Named, not aggregated: "somewhere retried 5 times" does not tell a person
-                # which task is stuck, and stuck-ness is what they are deciding about.
-                #
-                # Naming this `note` would shadow the note() function defined above, and
-                # then calling note(...) inside this loop would die with a TypeError.
-                stuck = ""
-                if retried:
-                    worst = sorted(retried, key=lambda p: -p[1])[:3]  # the worst three only
-                    stuck = "  ← came back: " + ", ".join(f"#{tid} ×{n}" for tid, n in worst)
-                print(f"   [lap {polling_laps:>3}] {desc}{stuck}")
-
-                # Give up on tasks that keep coming back. `retried` already counts the
-                # extra claims. A terminal failure is observed on the next board read
-                # and stops the execution before any further worker is launched.
-                if args.max_attempts:
-                    ready_ids = {t["task_id"] for t in state["tasks"] if t["status"] == "ready"}
-                    doomed = [tid for tid, n in retried if n >= args.max_attempts and tid in ready_ids]
-                    if doomed:
-                        lost = await give_up_on(doomed)
-                        missing_trials.extend(t for t in lost if t not in missing_trials)
-                        note(
-                            f"gave up on task {', '.join(f'#{t}' for t in doomed)} — "
-                            f"it came back more than {args.max_attempts} times. That trial "
-                            f"stays empty-handed"
-                        )
-                        # Go round again so what was closed drops out of the status line.
-                        continue
-
-                # (5) Start workers for the task types currently marked ready.
-                # A data worker on one trial can run alongside an ML worker on another.
-                # Each worker claims its own row atomically in claim_task().
-                worked = False
-                for stage in CLAIMING_STAGES:  # data → ml → interpreter order
-                    ttype = STAGE_TASK_TYPE[stage]
-                    waiting = counts.get(f"{ttype}/ready", 0)
-                    if not waiting:
-                        continue  # no sheet for this person to take
-
-                    # Never more workers than there are sheets. An extra worker claims
-                    # nothing, is told "nothing to claim", and reaches that conclusion at
-                    # the price of a whole model call. The flag is a ceiling on how many
-                    # may run, not an instruction to run that many.
-                    #
-                    # `interpreter` is the stage's name and `interpret` is the name on the
-                    # sheet; the flag is spelled --interpret-agents, after the sheet, which
-                    # is what STAGE_TASK_TYPE is for.
-                    from memstara.interpretation_fanout import pending_slots
-
-                    eligible = pending_slots(state["tasks"]) if stage == "interpreter" else None
-                    for k in live_workers.available(stage, getattr(args, f"{ttype}_agents"), waiting, eligible):
-                        wid = f"{ttype}#{k}"
-                        task_input = {"run_tag": args.run_tag, "task_type": ttype}
-                        call_registry, call_tools = registry, by_stage[stage]
-                        if stage == "data" and (wave_plan or {}).get("data_worker_binding") == "controller_v1":
-                            from memstara.pipeline.data_tool_binding import DataToolRegistry
-
-                            call_registry = DataToolRegistry(registry, wid, args.run_tag)
-                            call_tools = call_registry.catalogue(call_tools)
-                        else:
-                            task_input["worker"] = wid
-
-                        # Shared launch site: stage selects the Data, ML or Interpretation agent;
-                        # ttype selects the matching board queue (data, ml or interpret).
-                        live_workers.launch(
-                            stage,
-                            k,
-                            call_agent(
-                                agents.get(stage if k == 1 else f"{stage}#{k}", agents[stage]),
-                                json.dumps(task_input),
-                                tools=call_tools,
-                                registry=call_registry,
-                                # Each worker gets its own trace file. Left as `stage`, two
-                                # workers of one type would write trace/NN_data.txt over each
-                                # other and the losing one's record would simply be absent.
-                                stage=wid,
-                            ),
-                        )
-                    worked = True
-
-                # Reclaim only when no live worker can still own a task. A busy stage
-                # does not prevent free stages from picking up newly ready work.
-                if not live_workers.active and not worked:
-                    await reclaim_stalled(registry, args.run_tag, args.stale_after)
-                await live_workers.wait()
-
-            # -- (6') write this wave's score into the question bank ------
-            #
-            # Has to be here, not after the last wave: the next wave's question step
-            # reads the bank, so a score written after the loop is a score no question
-            # ever used.
-            try:
-                folded = await call_board_tool(registry, "record_question_outcomes", {"run_tag": args.run_tag})
-                if folded.get("questions_updated"):
-                    note(
-                        f"wrote this score onto {folded['questions_updated']} questions"
-                        + (
-                            f" · {folded['questions_retired']} were used up and retired"
-                            if folded.get("questions_retired")
-                            else ""
-                        )
-                    )
-            except Exception as e:  # noqa: BLE001 - bookkeeping must not fail the run
-                note(f"(could not write the score into the question bank: {type(e).__name__})")
-
-            # Read the board again after workers finish. A worker returning from a
-            # model call alone does not establish that its task reached "done".
-            verified_state = await board_state(registry, args.run_tag, state_only=True)
-            verified_tasks = [t for t in verified_state["tasks"] if base <= t["trial"] < base + args.trials]
-            analysis_complete = (
-                bool(expected_trials)
-                and len(verified_tasks) == len(expected_trials)
-                and all(t["status"] == "done" for t in verified_tasks)
-            )
-            record_round(
-                run_dir,
-                wave + 1,
-                "analysis_complete" if analysis_complete else "blocked",
-                "" if analysis_complete else "One or more hypotheses produced no task or an analysis failed.",
+            analysis_complete, verified_tasks = await check_wave_completion(
+                registry, args.run_tag, run_dir, wave, trials, expected_trials,
             )
 
             # Scoped final reports aggregate existing explanations; even a single
@@ -2384,37 +2431,10 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             if matcher_wave.failures:
                 record_round(run_dir, wave + 1, "blocked", "Hypothesis exploration interrupted; see replicate failure stages.")
             elif combination_plan or args.continuous or args.waves > 1 or scoped_report:
-                write_progress(run_dir, wave + 1, "report")
-                # Save the explanation for this wave before final aggregation.
-                # Explanation agent: call the report worker with this wave's completed analysis.
-                text, report_entry = await checkpoint.phase(
-                    f"{wave}:report",
-                    lambda agents=agents, seeded_total=seeded_total, waves_run=waves_run: call_report(
-                        agents["report"],
-                        json.dumps({"run_tag": args.run_tag, "report_phase": "interim",
-                                    "trials_requested": seeded_total, "waves_run": waves_run}),
-                        tools=by_stage["report"],
-                        registry=registry,
-                        stage="report",
-                    ),
+                await write_wave_report(
+                    checkpoint, registry, args.run_tag, run_dir, wave, trials, agents["report"], by_stage["report"],
+                    seeded_total, waves_run, expected_trials, missing_trials,
                 )
-                report_saved = save_report(run_dir, text, report_entry)
-                wave_state = await board_state(registry, args.run_tag, state_only=True)
-                wave_tasks = [t for t in wave_state["tasks"] if base <= t["trial"] < base + args.trials]
-                successful = (
-                    report_saved
-                    and not any(base <= t < base + args.trials for t in missing_trials)
-                    and len(wave_tasks) >= len(expected_trials)
-                    and bool(expected_trials)
-                    and all(t["status"] == "done" for t in wave_tasks)
-                )
-                record_round(
-                    run_dir,
-                    wave + 1,
-                    "completed" if successful else "blocked",
-                    "" if successful else "Analysis or report incomplete; saved results remain available.",
-                )
-                write_progress(run_dir, wave + 1, "report", wave_tasks, completed=successful)
             checkpoint.advance(
                 wave,
                 dry_streak=dry_streak,
