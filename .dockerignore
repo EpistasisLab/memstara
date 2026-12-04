@@ -14,9 +14,9 @@ src/**/*.pyc
 !scripts/prepare_heart_failure_demo.py
 !tests/live/test_request_pause.py
 
-# Keep the host example archive out of all application images.
-examples/heart-failure
-examples/heart-failure/**
+# The application images include the heart-failure example with the other examples.
+# examples/heart-failure
+# examples/heart-failure/**
 
 # Local Korean reading copies are kept next to the runtime originals.
 src/memstara/agent_guidance/**/*_KR.md
