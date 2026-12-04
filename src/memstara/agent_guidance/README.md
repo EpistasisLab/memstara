@@ -60,7 +60,8 @@ The last column describes Experiment 36, Pipeline 1, Rep 1. Other choices remain
 | [skills/hiv/originals/](hypothesis_agent/skills/hiv/originals/) | Preserved source copies. Skill discovery skips this folder. | Archive |
 | [skills/hiv/archived_skills/](hypothesis_agent/skills/hiv/archived_skills/) | Earlier HIV skills, including not_used/. Hidden from the new HIV menu. | Historical |
 | [skills/heart_failure/](hypothesis_agent/skills/heart_failure/) | Four current heart-failure perspectives. The older heart-failure-all is retired. | Other corpus |
-| [skills/not_used/](hypothesis_agent/skills/not_used/) | Includes the active general default hypothesis_general.md. hypothesis_research and random_features are disabled for new designs. | General default / historical |
+| [skills/hypothesis_general.md](hypothesis_agent/skills/hypothesis_general.md) | Default hypothesis for a general research input. | General default |
+| [skills/not_used/](hypothesis_agent/skills/not_used/) | Earlier hypothesis instructions retained for saved executions. | Historical |
 
 ### Data · `data_agent/`
 
@@ -100,7 +101,8 @@ The last column describes Experiment 36, Pipeline 1, Rep 1. Other choices remain
 | [skills/hiv/HIV-Expert-Explanation.md](explanation_agent/skills/hiv/HIV-Expert-Explanation.md) | Select shared-hiv, also the HIV design default. Interpret model results and their limitations for a clinician in HIV medicine and sexual health. | Selected |
 | [skills/hiv/Addiction-Expert-Explanation.md](explanation_agent/skills/hiv/Addiction-Expert-Explanation.md) | Select shared-addiction to discuss the same upstream results from addiction medicine, psychiatry and social determinants of health. | Other choice |
 | [skills/heart_failure/](explanation_agent/skills/heart_failure/) | Registered historical specialist files and aliases. Disabled for new Explanation runs. | Historical |
-| [skills/not_used/](explanation_agent/skills/not_used/) | Nine earlier report skills disabled for new runs. | Historical |
+| [skills/report_general.md](explanation_agent/skills/report_general.md) | Explanation for general and heart-failure studies. | Active |
+| [skills/not_used/](explanation_agent/skills/not_used/) | Eight earlier report skills retained for saved executions. | Historical |
 
 ### Shared · `shared/`
 

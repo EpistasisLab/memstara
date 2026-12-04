@@ -58,12 +58,13 @@ def test_playbook_ids_and_records_use_one_snapshot(monkeypatch):
 
     def read():
         calls.append(1)
-        return [{'id': str(len(calls))}]
+        return [{'id': str(len(calls)), 'stage': 'hypothesis'}]
 
     monkeypatch.setattr(service, 'catalog', read)
     monkeypatch.setattr(service, 'reference_knowledge', lambda: [])
     result = service.playbooks()
     assert result['playbooks'] == [item['id'] for item in result['catalog']]
+    assert result['corpus_skill_bindings']['hypothesis_skills'] == result['playbooks']
     assert len(calls) == 1
 
 

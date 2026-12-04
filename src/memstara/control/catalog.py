@@ -145,7 +145,7 @@ def _read_catalog(*, include_hidden: bool = False) -> list[dict]:
     path = document_path("MEMSTARA_RESULTS_SKILL_PATH", "ml-results.md")
     if include_hidden and path is not None and path.is_file():
         items.append(_external_entry("shared-ml-results", path, "report"))
-    for stage, path in sorted(prompts.project_playbooks(), key=lambda entry: entry[1].name):
+    for stage, path in sorted(prompts.project_playbooks(include_archived=include_hidden), key=lambda entry: entry[1].name):
         if not include_hidden and path.stem in prompts.HIDDEN_PLAYBOOKS:
             continue
         if not include_hidden and path.stem.startswith(("interpreter_", "report_")) and path.stem not in FINAL_STAGE_SKILLS.get(stage, ()):
@@ -413,6 +413,22 @@ def validate_new_design(body: dict) -> None:
             "Random-feature hypothesis generation is unavailable for new MVP pipelines. "
             "Choose a compatible hypothesis skill. Random Start only changes execution order."
         )
+    from memstara.corpus_skills import active_profiles, corpus_profile
+    from memstara.research_inputs import load
+
+    entries = catalog()
+    by_stage = {stage: {item["id"] for item in entries if item["stage"] == stage} for stage in ROLES}
+    if body.get("research_input_id"):
+        scope = corpus_profile(load(body["research_input_id"]))
+        profile = active_profiles(entries)[scope]
+        for stage in ("hypothesis", "report"):
+            custom = {name for name in by_stage[stage] if name.startswith(f"user-{stage}-")}
+            by_stage[stage] = set(profile[stage]) | custom
+    for stage, offered in by_stage.items():
+        selected = (choices or {}).get(stage, normalized.get(playbook_field(stage), "").split(","))
+        for name in selected:
+            if name and canonical_name(name.strip()) not in offered:
+                raise ValueError(f"{name}: choose an active {agent_label(stage)} skill offered for this research input.")
 
 
 # For a worked input to validate_selection(), see test_retired_extraction_skill_is_unavailable in

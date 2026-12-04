@@ -468,7 +468,7 @@ def playbooks() -> dict[str, Any]:
 
     return {
         "ml_settings": override_schema(),
-        "corpus_skill_bindings": menu_bindings(),
+        "corpus_skill_bindings": menu_bindings(entries),
         "playbooks": [x["id"] for x in entries],
         "catalog": entries,
         "references": reference_knowledge(),

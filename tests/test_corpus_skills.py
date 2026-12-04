@@ -82,7 +82,7 @@ def test_general_explanation_is_available_for_each_corpus():
 
 
 def test_hiv_explanations_are_selectable_and_heart_failure_is_rejected(monkeypatch):
-    scope, wrong = 'hiv', 'heart_failure'
+    scope = 'hiv'
     import memstara.research_inputs as research
     monkeypatch.setattr(research, 'load', lambda identifier: profile(scope))
     monkeypatch.setattr('memstara.stage_models.deployment_profiles', lambda: {})
@@ -101,5 +101,70 @@ def test_hiv_explanations_are_selectable_and_heart_failure_is_rejected(monkeypat
                    'playbook_explanation': name}
         assert name in build_argv(request, [], list(rows), ['hypothesis', 'report'])
     with pytest.raises(ValueError, match='disabled for new execution'):
-        validate_skills({'report': PROFILES[wrong]['report']}, profile(scope))
+        validate_skills({'report': ['shared-heart-failure-cardiovascular']}, profile(scope))
     validate_skills({'report': reports}, profile(scope), knowledge_mode='llm_only')
+
+
+@pytest.mark.parametrize('scope,expected,other', [
+    ('hiv', ('sdoh-v2-AI', 'shared-hiv'), ('heart-failure-cardiovascular', 'report_general')),
+    ('heart_failure', ('heart-failure-cardiovascular', 'report_general'), ('sdoh-v2-AI', 'shared-hiv')),
+    ('general', ('hypothesis_general', 'report_general'), ('sdoh-v2-AI', 'shared-addiction')),
+])
+def test_new_design_skills_match_the_registered_source(monkeypatch, scope, expected, other):
+    from memstara.control.catalog import validate_new_design
+    from memstara.corpus_skills import menu_bindings, with_default_hypothesis
+    monkeypatch.setattr('memstara.research_inputs.load', lambda _: profile(scope))
+    form = {'research_input_id': 'fixture'}
+    offered = menu_bindings()['profiles'][scope]
+    for stage, field, selected, rejected in zip(
+        ('hypothesis', 'report'), ('playbook_hypothesis', 'playbook_explanation'), expected, other
+    ):
+        assert selected in offered[stage] and rejected not in offered[stage]
+        validate_new_design({**form, field: selected})
+        for choice in ({field: rejected}, {'combination_skills': {stage: [rejected]}}):
+            with pytest.raises(ValueError, match='offered for this research input'):
+                validate_new_design({**form, **choice})
+    defaults = with_default_hypothesis({**form, 'combination_skills': {'hypothesis': [], 'report': []}})
+    assert defaults['combination_skills'] == {stage: offered[stage][:1] for stage in ('hypothesis', 'report')}
+    validate_new_design(defaults)
+
+
+def test_general_report_is_used_when_study_specialists_are_unavailable(tmp_path, monkeypatch):
+    from memstara.corpus_skills import menu_bindings, with_default_hypothesis
+    monkeypatch.setenv('MEMSTARA_SPECIALIST_SKILLS_DIR', str(tmp_path))
+    monkeypatch.setattr('memstara.research_inputs.load', lambda _: profile('hiv'))
+    assert menu_bindings()['profiles']['hiv']['report'] == ['report_general']
+    form = {'research_input_id': 'fixture', 'combination_skills': {'report': []}}
+    assert with_default_hypothesis(form)['combination_skills']['report'] == ['report_general']
+
+
+def test_archived_files_are_historical_regardless_of_filename(tmp_path, monkeypatch):
+    from memstara.control import catalog as library
+    from memstara.pipeline import prompts
+    monkeypatch.setattr(prompts, 'AGENT_GUIDANCE_DIR', tmp_path)
+    skills = tmp_path / 'data_agent/skills'
+    for subdir in ('not_used', 'study/archived_skills', 'study/archived_skills/not_used'):
+        folder = skills / subdir
+        folder.mkdir(parents=True)
+        (folder / 'old-draft.md').write_text('# An archived draft')
+        (folder / 'active.md').write_text('# An old revision')
+    (skills / 'active.md').write_text('# Current revision')
+    assert [path.stem for _, path in prompts.project_playbooks()] == ['active']
+    assert len([p for _, p in prompts.project_playbooks(include_archived=True) if p.stem == 'active']) == 1
+    assert library.resolve('active')['content'] == '# Current revision'
+    assert library.resolve('old-draft')['content'] == '# An archived draft'
+    assert 'old-draft' not in {item['id'] for item in library.catalog()}
+    with pytest.raises(ValueError, match='offered for this research input'):
+        library.validate_new_design({'playbook_data': 'old-draft'})
+
+
+def test_legacy_study_uses_explicit_installation_profile_without_changing_its_record(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setenv('MEMSTARA_INPUTS_DIR', str(tmp_path))
+    dataset = '/data/study.csv'
+    (tmp_path / 'app-selection.json').write_text(json.dumps({'dataset_skill_profiles': {dataset: 'hiv'}}))
+    record = {'configuration': {'dataset_path': dataset}}
+    assert corpus_profile(record) == 'hiv'
+    assert record == {'configuration': {'dataset_path': dataset}}
+    assert corpus_profile({'configuration': {'dataset_path': '/other/study.csv'}}) == 'general'
+    assert corpus_profile({'configuration': {'dataset_path': dataset, 'skill_profile': 'general'}}) == 'general'

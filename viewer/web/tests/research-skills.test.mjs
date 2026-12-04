@@ -10,23 +10,26 @@ for(const id of ['hiv','heart'])test(`registered ${id} hides Random even when an
  const scope=corpusSkillBindings.research[id],form={research_input_id:id};
  const expected=corpusSkillBindings.profiles[scope].hypothesis.filter(id=>id!=='random_features');
  assert(!compatibleResearchSkill({stage:'hypothesis',id:'random_features'},form));
- assert.equal(expected.length,id==='hiv'?4:3);
+ assert.equal(expected.length,4);
  for(const skill of expected)assert(compatibleResearchSkill({stage:'hypothesis',id:skill},form));
  const other=corpusSkillBindings.profiles[id==='hiv'?'heart_failure':'hiv'].hypothesis.slice(0,3);
- for(const skill of [...other,'hypothesis_general'])assert(compatibleResearchSkill({stage:'hypothesis',id:skill},form));
+ for(const skill of [...other,'hypothesis_general'])assert(!compatibleResearchSkill({stage:'hypothesis',id:skill},form));
+ for(const skill of corpusSkillBindings.report_skills){
+  assert.equal(compatibleResearchSkill({stage:'report',id:skill},form),corpusSkillBindings.profiles[scope].report.includes(skill));
+ }
  assert(compatibleResearchSkill({stage:'interpreter',id:'shared-shap'},form));
 });
 test('source switch maps hypotheses while replacing retired Explanation choices',()=>{
  const current={research_input_id:'hiv',playbook_hypothesis:'addiction-psychiatric-substance-use-v2-AI',playbook_explanation:'shared-hiv',combination_skills:{hypothesis:['addiction-psychiatric-substance-use-v2-AI','random_features'],data:['data_training_heavy'],ml:['ml_xgboost'],interpreter:['shared-shap'],report:['shared-hiv']}};
  const reset=resetResearchSkills(current,{research_input_id:'heart'});
- assert.deepEqual(reset.combination_skills.hypothesis,current.combination_skills.hypothesis.slice(0,1));
- assert.deepEqual(reset.combination_skills.report,['shared-hiv']);
- assert.equal(reset.playbook_explanation,'shared-hiv');
+ assert.deepEqual(reset.combination_skills.hypothesis,['heart-failure-all-categories']);
+ assert.deepEqual(reset.combination_skills.report,['report_general']);
+ assert.equal(reset.playbook_explanation,'report_general');
  assert.deepEqual(reset.combination_skills.ml,['ml_xgboost']);
  assert.deepEqual(reset.combination_skills.data,['data_training_heavy']);
  assert.deepEqual(reset.combination_skills.interpreter,['shared-shap']);
  assert.deepEqual(current.combination_skills.hypothesis,['addiction-psychiatric-substance-use-v2-AI','random_features']);
- assert.equal(reset.playbook_hypothesis,current.playbook_hypothesis);
+ assert.equal(reset.playbook_hypothesis,'heart-failure-all-categories');
  assert.equal(reset.skill,'');assert.deepEqual(reset.baseline_columns,[]);
  const returned=resetResearchSkills({...current,...reset,research_input_id:'heart'},{research_input_id:'hiv'});
  assert.deepEqual(returned.combination_skills.hypothesis,corpusSkillBindings.profiles.hiv.hypothesis.slice(0,1));
@@ -40,11 +43,12 @@ test('selecting the same corpus preserves the specialty and removes Random witho
  reset.combination_skills.hypothesis.push('changed');
  assert.equal(current.combination_skills.hypothesis.length,2);
 });
-test('unknown corpus and LLM-only mode offer general skills without disease-name inference',()=>{
- for(const form of [{research_input_id:'unknown-hiv-name'},{research_input_id:'hiv',knowledge_mode:'llm_only'}]){
+test('unprofiled inputs use general skills and registered profiles also apply to LLM-only studies',()=>{
+ for(const form of [{research_input_id:'unknown-hiv-name'},{knowledge_mode:'llm_only'}]){
   assert(compatibleResearchSkill({stage:'hypothesis',id:'hypothesis_general'},form));
-  assert(!compatibleResearchSkill({stage:'hypothesis',id:'addiction-psychiatric'},form));
+  assert(!compatibleResearchSkill({stage:'hypothesis',id:'sdoh-v2-AI'},form));
  }
+ assert(compatibleResearchSkill({stage:'hypothesis',id:'sdoh-v2-AI'},{research_input_id:'hiv',knowledge_mode:'llm_only'}));
 });
 
 test('registered user Hypothesis skills remain available across source changes',()=>{
@@ -63,14 +67,14 @@ test('registered user Hypothesis skills remain available across source changes',
  assert(compatibleResearchSkill({id:'user-report-test',stage:'report'},{research_input_id:'heart'}));
 });
 
-test('an additional server-approved V3 is selectable without changing saved V2 choices',()=>{
- const id='hiv-okf-whole-graph-v3';
+test('a newly enabled study skill is offered only in its declared profile',()=>{
+ const id='new-study-skill';
  const expanded=structuredClone(corpusSkillBindings);
  expanded.profiles.hiv.hypothesis.push(id);
  setCorpusSkillBindings(expanded);
  try {
   assert(compatibleResearchSkill({id,stage:'hypothesis'},{research_input_id:'hiv'}));
-  assert(compatibleResearchSkill({id,stage:'hypothesis'},{research_input_id:'heart'}));
+  assert(!compatibleResearchSkill({id,stage:'hypothesis'},{research_input_id:'heart'}));
   const current={research_input_id:'hiv',playbook_hypothesis:'hiv-all-domains-v2-AI',
    combination_skills:{hypothesis:['hiv-all-domains-v2-AI'],report:['shared-hiv']}};
   const reset=resetResearchSkills(current,{research_input_id:'hiv'});

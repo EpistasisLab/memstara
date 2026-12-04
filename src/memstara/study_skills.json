@@ -90,8 +90,7 @@
         "random_features"
       ],
       "report": [
-        "shared-heart-failure-cardiovascular",
-        "shared-heart-failure-comorbidity"
+        "report_general"
       ]
     },
     "general": {

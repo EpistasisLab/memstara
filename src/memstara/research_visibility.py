@@ -20,7 +20,7 @@ def selection_policy(inputs=None):
     if not path.exists():
         return {"register_bundled_demo": True, "hidden_research_ids": []}
     value = json.loads(path.read_text())
-    if not isinstance(value, dict) or set(value) - {"register_bundled_demo", "hidden_research_ids", "allowed_sources", "new_experiment_knowledge_path", "new_experiment_knowledge_mode"}:
+    if not isinstance(value, dict) or set(value) - {"register_bundled_demo", "hidden_research_ids", "allowed_sources", "new_experiment_knowledge_path", "new_experiment_knowledge_mode", "dataset_skill_profiles"}:
         raise ValueError("Invalid app research selection configuration")
     enabled = value.get("register_bundled_demo", True)
     hidden = value.get("hidden_research_ids", [])
@@ -51,7 +51,15 @@ def selection_policy(inputs=None):
         from memstara.knowledge_sources.exploration_sources import provider_for
         if not pinned or not provider_for({"knowledge_mode": mode}).external:
             raise ValueError("A pinned knowledge format requires an external source and its folder")
-    return {"new_experiment_knowledge_mode": mode, "new_experiment_knowledge_path": pinned, "register_bundled_demo": enabled, "hidden_research_ids": hidden, "allowed_sources": sources}
+    profiles = value.get("dataset_skill_profiles", {})
+    from memstara.study_skills import CATALOG
+
+    if not isinstance(profiles, dict) or any(
+        not Path(dataset).is_absolute() or not isinstance(scope, str) or scope not in CATALOG["profiles"]
+        for dataset, scope in profiles.items()
+    ):
+        raise ValueError("Dataset skill profiles must map absolute dataset paths to registered skill profiles")
+    return {"new_experiment_knowledge_mode": mode, "new_experiment_knowledge_path": pinned, "register_bundled_demo": enabled, "hidden_research_ids": hidden, "allowed_sources": sources, "dataset_skill_profiles": profiles}
 
 
 def visible_records(records, inputs=None):

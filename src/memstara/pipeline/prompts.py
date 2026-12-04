@@ -113,21 +113,28 @@ ROLE_FOLDERS = {
 }
 
 
-def project_playbooks():
-    """Discover each project skill in its role directory; specialist IDs use their own registry."""
+def project_playbooks(*, include_archived=False):
+    """Discover active skills first, with archive-only IDs available for saved runs."""
     from memstara.control.catalog import SPECIALIST_SKILLS
 
     specialists = {filename for filename, _, _ in SPECIALIST_SKILLS.values()}
     for stage, folder in ROLE_FOLDERS.items():
         skills_dir = AGENT_GUIDANCE_DIR / folder / "skills"
+        active = {}
+        archived = {}
         for path in sorted(skills_dir.rglob("*.md")):
-            if {"originals", "v3"} & set(path.relative_to(skills_dir).parts[:-1]):
+            folders = set(path.relative_to(skills_dir).parts[:-1])
+            if {"originals", "v3"} & folders or path.name in specialists or path.name.endswith("_KR.md"):
                 continue
-            # A previous version may be kept under the same filename for audit.
-            # Only the active HIV file should supply that skill to the catalog.
-            if path.parent.name == "archived_skills" and (path.parent.parent / path.name).is_file():
-                continue
-            if path.name not in specialists and not path.name.endswith("_KR.md"):
+            if {"not_used", "archived_skills"} & folders:
+                if include_archived:
+                    archived.setdefault(path.stem, path)
+            else:
+                active.setdefault(path.stem, path)
+        for path in active.values():
+            yield stage, path
+        for name, path in archived.items():
+            if name not in active:
                 yield stage, path
 
 
@@ -260,7 +267,7 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
         else:
             if not item:
                 raise FileNotFoundError(f"Unknown skill: {playbook}; available: {playbook_names()}")
-            book = next(path for stage, path in project_playbooks()
+            book = next(path for stage, path in project_playbooks(include_archived=True)
                         if stage == item["stage"] and path.stem == item["id"])
             _, text = _read(book)
             if not text:

@@ -29,14 +29,14 @@ try {
  await dialog.getByRole('button',{name:'Next',exact:true}).click();
  const hivHyp=dialog.getByRole('combobox',{name:'Hypothesis skill',exact:true});
  assert.deepEqual((await hivHyp.locator('option').evaluateAll(options=>options.map(o=>o.value).filter(Boolean))).sort(),corpusSkillBindings.profiles.hiv.hypothesis.filter(id=>id!=='random_features').sort());
- await hivHyp.selectOption('hiv-psychiatric-or-substance-use');
+ await hivHyp.selectOption('sdoh-v2-AI');
  await dialog.getByRole('button',{name:'Back',exact:true}).click();
  await dialog.getByText('Change dataset',{exact:false}).click();
  await dialog.getByRole('button',{name:'Use heart',exact:true}).click();
  await dialog.getByRole('checkbox',{name:/Use .* for this pipeline/}).check();
  await dialog.getByRole('button',{name:'Next',exact:true}).click();
  const hyp=dialog.getByRole('combobox',{name:'Hypothesis skill',exact:true});
- assert.equal(await hyp.inputValue(),'heart-failure-cardiovascular');
+ assert.equal(await hyp.inputValue(),'heart-failure-all-categories');
  assert.deepEqual((await hyp.locator('option').evaluateAll(options=>options.map(o=>o.value).filter(Boolean))).sort(),corpusSkillBindings.profiles.heart_failure.hypothesis.filter(id=>id!=='random_features').sort());
  for(const id of corpusSkillBindings.profiles.hiv.hypothesis)assert.equal(await hyp.locator(`option[value="${id}"]`).count(),0);
  await dialog.getByRole('button',{name:'Next',exact:true}).click();
@@ -47,8 +47,8 @@ try {
  await dialog.getByRole('button',{name:'Next',exact:true}).click();
  await dialog.getByRole('button',{name:'Next',exact:true}).click();
  const report=dialog.getByRole('combobox',{name:'Explanation skill',exact:true});
- assert.equal(await report.inputValue(),'shared-hiv');
- assert.deepEqual((await report.locator('option').evaluateAll(options=>options.map(o=>o.value).filter(Boolean))).sort(),['shared-addiction','shared-hiv']);
+ assert.equal(await report.inputValue(),'report_general');
+ assert.deepEqual((await report.locator('option').evaluateAll(options=>options.map(o=>o.value).filter(Boolean))).sort(),['report_general']);
  assert.equal(await report.locator('option[value="shared-heart-failure-cardiovascular"]').count(),0);
  console.log('HIV and HeartFailure hide Random even with an older server catalog; switching updates target and skills; source-bound skill menus remain compatible. Mocked HTTP, no execution.');
 } finally {await browser.close();}

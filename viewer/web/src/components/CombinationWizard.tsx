@@ -34,15 +34,16 @@ export default function CombinationWizard(){
  const [name,setName]=useState('');const [uploading,setUploading]=useState(false);const [reviewed,setReviewed]=useState(false);
  useEffect(()=>{void loadPlaybooks();void loadSkills();},[loadPlaybooks,loadSkills]);
  const requested=draft.combination_skills??{};
- const defaults:Partial<Record<PlaybookStage,string>>={report:researchSkillProfile(draft).report[0],ml:'ml_logistic_regression',data:'data_training_heavy',interpreter:'shared-shap'};
+ const profile=researchSkillProfile(draft);
+ const defaults:Partial<Record<PlaybookStage,string>>={hypothesis:profile.hypothesis[0],report:profile.report[0],ml:'ml_logistic_regression',data:'data_training_heavy',interpreter:'shared-shap'};
  const selected=Object.fromEntries(PLAYBOOK_STAGES.map(stage=>{
-  if(requested[stage]!==undefined)return [stage,requested[stage]];
   const available=catalog.filter(s=>s.stage===stage&&s.id!=='random_features'&&compatibleResearchSkill(s,draft));
-  const fallback=available.find(s=>s.id===(stage==='hypothesis'?'heart-failure-all-categories':defaults[stage]))??available[0];
+  if(requested[stage]!==undefined)return [stage,requested[stage].filter(id=>available.some(s=>s.id===id))];
+  const fallback=available.find(s=>s.id===defaults[stage])??available[0];
   return [stage,fallback?[fallback.id]:[]];
  })) as Partial<Record<PlaybookStage,string[]>>;
  const hypothesisDefault=catalog.filter(s=>s.stage==='hypothesis'&&compatibleResearchSkill(s,draft));
- const defaultHypothesis=hypothesisDefault.find(s=>s.id==='heart-failure-all-categories')??hypothesisDefault[0];
+ const defaultHypothesis=hypothesisDefault.find(s=>s.id===defaults.hypothesis)??hypothesisDefault[0];
  const effectiveSelected={...selected,hypothesis:selected.hypothesis?.length?selected.hypothesis:defaultHypothesis?[defaultHypothesis.id]:[]};
  for(const stage of ['interpreter','report'] as const){
   if(!selected[stage]?.length){

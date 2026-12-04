@@ -19,13 +19,13 @@ export const corpusSkillBindings={
     "heart_failure": {
       "label": "HeartFailure knowledge corpus",
       "hypothesis": [
+        "heart-failure-all-categories",
         "heart-failure-cardiovascular",
         "heart-failure-metabolic-renal",
         "heart-failure-lifestyle-social"
       ],
       "report": [
-        "shared-heart-failure-cardiovascular",
-        "shared-heart-failure-comorbidity"
+        "report_general"
       ]
     },
     "general": {
@@ -37,7 +37,7 @@ export const corpusSkillBindings={
     }
   },
   "report_skills": ["shared-hiv", "shared-addiction", "report_general"],
-  "default": "hiv",
+  "default": "general",
   "research": {
     "hiv": "hiv",
     "heart": "heart_failure"
