@@ -1,5 +1,5 @@
 # This test imports local code from ../src/memstara/paths.py and ../src/memstara/combinations.py.
-# Cases include "twenty four combinations three rows repeat exactly" and "blind factors count
+# Cases include "twenty four combinations three rows repeat exactly" and "exploration factors count
 # replicates and keep turns separate".
 # Some cases replace catalog.resolve and service.WORKSPACE with test doubles; follow those
 # substitutions when interpreting the assertions.
@@ -330,7 +330,7 @@ def test_pipeline_first_workspace_launch_and_retry_preserve_order(skills, monkey
         PipelineWorkspace.configuration({**config, 'combination_execution_order': 'unsupported'})
 
 
-def test_blind_factors_count_replicates_and_keep_turns_separate(tmp_path, monkeypatch):
+def test_exploration_factors_count_replicates_and_keep_turns_separate(tmp_path, monkeypatch):
     import json
     from unittest.mock import AsyncMock
 
@@ -340,7 +340,7 @@ def test_blind_factors_count_replicates_and_keep_turns_separate(tmp_path, monkey
     def write(name, value):
         (tmp_path / name).write_text(json.dumps(value))
 
-    write("config.json", {"run_tag": "blind", "hypothesis_policy": {"mode": "matcher_no_feedback"}})
+    write("config.json", {"run_tag": "exploration", "hypothesis_policy": {"mode": "matcher_no_feedback"}})
     rows = []
     for replicate, (turns, task, reason) in enumerate(
         [(4, 1, "agent_finished"), (3, None, "no_features"), (2, None, ""), (0, None, "")], 1
@@ -364,4 +364,4 @@ def test_blind_factors_count_replicates_and_keep_turns_separate(tmp_path, monkey
         assert agent["called"] and agent["investigated"]
         assert (agent["calls"], agent["completed"], agent["exploration_model_turns"]) == (3, 2, 9)
         assert len(summary["explorations"]) == 4
-    assert db.fetch.await_args.args[1:] == ("standalone:blind", "C01", "blind")
+    assert db.fetch.await_args.args[1:] == ("standalone:exploration", "C01", "exploration")

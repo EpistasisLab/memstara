@@ -94,8 +94,8 @@ def retry_instructions(plan, wave, writer):
 # in ../../../tests/test_question_repair.py.
 async def preflight_mapping(contract, plan):
     """Candidate existence is necessary, never sufficient, for clinical equivalence."""
-    from memstara.pipeline.question_isolation import enabled as blind_enabled
-    if blind_enabled(plan):
+    from memstara.pipeline.question_isolation import enabled as question_isolation_enabled
+    if question_isolation_enabled(plan):
         # No CSV validation, matcher output, or availability feedback may return
         # to the writer. The answering stage validates real columns later.
         return None

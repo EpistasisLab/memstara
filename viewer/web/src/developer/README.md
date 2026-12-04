@@ -234,7 +234,7 @@ Replicate. It does not show the file explorer until the user opens advanced code
 exploration. Play/Pause, Restart, Previous/Next and numbered steps explain inputs,
 processing, outputs, instruction composition, tools and saved artifacts. The
 knowledge-condition switch changes the lesson only; it makes no API requests.
-Question generation is CSV-blind under the documented source-first policy, while
+Question generation excludes CSV columns under the documented source-first policy, while
 both knowledge conditions can use the matcher during feature mapping.
 
 Animation is explanatory, never live status or measured timing. Playback stops

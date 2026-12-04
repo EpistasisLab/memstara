@@ -1,8 +1,8 @@
 # To trace how this module is used, follow its import in ../control/retry.py and
-# hypothesis_exploration.py.
+# okf_exploration.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_source_extraction.py and
 # ../../../tests/test_okf_bundle_surface.py.
-"""Source-local discovery sessions share the matcher, but never a model transcript."""
+"""Reading policies and session state for literature, graph paths and predictions in OKF."""
 import json
 
 VERSION = "independent_sources_v1"
@@ -26,6 +26,29 @@ SEARCH = {
     "predicted_edges": "okf_search_link_predictions",
 }
 OUTCOME_EVIDENCE = ("directly_reported", "indirect", "inconclusive_or_null", "not_established")
+
+
+def freeze_reading_policy(state):
+    """Enable only the source-specific discovery options supported by this OKF bundle."""
+    from memstara.corpus_skills import okf_source_path
+    from memstara.pipeline.graph_path_assessment import VERSION as review_version
+
+    policy = state["hypothesis_policy"]
+    policy.update(okf_topic_search=True, concept_path_citations=True,
+                  concept_path_review=review_version, prediction_edge_search=True)
+    paths = [okf_source_path(name) for name in state.get("knowledge_hashes", {})]
+    if any(name.startswith("addiction-kb/predictions/edges/") and not name.endswith("/index.md") for name in paths):
+        policy.update(prediction_leads=PREDICTION_LEADS, prediction_lead_review="selected_row_v1",
+                      prediction_edge_review="search_and_review_v1")
+    if any(name.startswith("addiction-kb/") and not name.startswith("addiction-kb/predictions/") for name in paths):
+        from memstara.pipeline.source_extraction import VERSION as extraction_version
+
+        policy.update(existing_graph_review=GRAPH_COMPARISON, recover_graph_alternative=True,
+                      source_candidate_extraction=extraction_version)
+    if any(name.startswith(("hiv-suppression/", "addiction-kb/")) for name in paths):
+        policy.update(source_specific_search=True, random_read=PER_SOURCE, source_discovery=PER_SOURCE,
+                      source_followup=TYPED_READ, candidate_retention=EXPLORATORY,
+                      concept_label_policy=AGENT_LABEL, read_each_before_registration=True)
 
 
 # For a worked input to begin(), see
@@ -54,7 +77,7 @@ def begin(state, system, plan, group, turns):
 
 # For a worked input to record_followup(), see
 # test_graph_document_and_row_results_both_remain_openable in
-# ../../../tests/test_concept_path_review.py.
+# ../../../tests/test_graph_path_assessment.py.
 def record_followup(progress, name, result):
     """Track source-specific search hits and subsequent successful reads across checkpoints."""
     if "error" in result:

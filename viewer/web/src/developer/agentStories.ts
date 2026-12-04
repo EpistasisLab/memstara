@@ -338,7 +338,7 @@ export const scenarios:Scenario[] = [
   {
     "id": "normal",
     "name": "One complete investigation",
-    "caption": "Historical question-based workflow. Current dataset runs use concept exploration and a separate final feature review.",
+    "caption": "Historical question-based workflow. Current dataset runs use concept exploration and a separate final feature selection.",
     "steps": [
       {
         "id": "normal-1",

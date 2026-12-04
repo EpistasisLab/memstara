@@ -76,7 +76,8 @@ def okf_source_path(relative: str) -> str:
 
 
 INDEX_PROFILES = {
-    # Integrated AddictionKB graph and the 199-paper HIV suppression library.
+    # Current and earlier integrated AddictionKB and HIV literature bundles.
+    "1929724527e8c1d2a0b56e2c9c06ce645a925a7dadf36232b584a19bdf554832": "hiv",
     "897e27251867f83e7bdf128572e2a5f7f3b07048285836e737c65f88fd8201d4": "hiv",
     "e0aa5d5d48c9bad1c6ab7ababff962c7c6cc872b482ed7e48369b68ea1caf43d": "hiv",
     "03870e18517df87d0d38f32f0484bc9dbefa1b83f7c5a7d096ed73b9904a0c1e": "hiv",

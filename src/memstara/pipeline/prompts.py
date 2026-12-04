@@ -202,7 +202,7 @@ BOARD_FOLDERS = {
     "exploration_instruction": "hypothesis_agent",
     "exploration_instruction_no_knowledge": "hypothesis_agent",
     "data": "data_agent",
-    "final_feature_review": "hypothesis_agent",
+    "final_feature_selection": "hypothesis_agent",
     "interpreter": "interpreter_agent",
     "ml": "ml_agent",
     "report": "explanation_agent",

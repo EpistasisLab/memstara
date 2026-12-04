@@ -55,8 +55,8 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
 
     resolved = {}
     from memstara.pipeline.question_isolation import VERSION as question_input_version
-    blind_questions = previous is None or previous.get("question_input_policy") == question_input_version
-    from memstara.pipeline.concept_evidence_review import frozen_layout
+    use_isolated_question_inputs = previous is None or previous.get("question_input_policy") == question_input_version
+    from memstara.pipeline.archived_concept_assessment import frozen_layout
     # Keep an existing snapshot byte-compatible when resuming an archived run.
     semantic_review = frozen_layout(previous or {})
     if semantic_review:
@@ -257,7 +257,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
         state["ml_reference_documents"] = previous["ml_reference_documents"]
     if bindings:
         state["skill_bindings"] = bindings
-    if blind_questions:
+    if use_isolated_question_inputs:
         state["question_input_policy"] = question_input_version
     if semantic_review:
         state[semantic_review.policy_key] = semantic_review.version

@@ -4,7 +4,7 @@
 # remain openable".
 import pytest
 
-from memstara.pipeline.concept_path_review import PREVIOUS_VERSION, VERSION, validate_review
+from memstara.pipeline.graph_path_assessment import PREVIOUS_VERSION, VERSION, validate_path_decision
 
 offered = {"packet": {("graph", "one"), ("graph", "two"), ("graph", "three")}}
 used = [{"packet_id": "packet", "source_id": "graph", "path_id": "one"}]
@@ -16,25 +16,25 @@ def review(ids=(), declaration="reviewed", reason="Different measurement"):
 
 
 def test_partial_grouped_and_explicit_no_review():
-    assert validate_review(review(["two"]), used, offered, version=VERSION)["unconfirmed_count"] == 1
-    assert validate_review(review(["two", "three"]), used, offered, version=VERSION)["unconfirmed_count"] == 0
+    assert validate_path_decision(review(["two"]), used, offered, version=VERSION)["unconfirmed_count"] == 1
+    assert validate_path_decision(review(["two", "three"]), used, offered, version=VERSION)["unconfirmed_count"] == 0
     none = review(declaration="none_reviewed")
-    assert validate_review(none, [], offered, version=PREVIOUS_VERSION)["status"] == "none_reviewed"
+    assert validate_path_decision(none, [], offered, version=PREVIOUS_VERSION)["status"] == "none_reviewed"
     with pytest.raises(ValueError, match="Assess a visible graph row"):
-        validate_review(none, [], offered, version=VERSION)
-    assert validate_review(none, [], {}, version=VERSION)["status"] == "no_paths_offered"
+        validate_path_decision(none, [], offered, version=VERSION)
+    assert validate_path_decision(none, [], {}, version=VERSION)["status"] == "no_paths_offered"
 
 
 @pytest.mark.parametrize("decision", [review(["one"]), review(["missing"]), review(["two", "two"]),
                                        review(["two"], reason=" "), review(declaration="none_reviewed")])
 def test_invalid_or_contradictory_declaration(decision):
     with pytest.raises(ValueError):
-        validate_review(decision, used, offered, version=VERSION)
+        validate_path_decision(decision, used, offered, version=VERSION)
 
 
 def test_review_inventory_ends_before_the_proposal_turn():
     import json
-    from memstara.pipeline.concept_path_review import offered_paths
+    from memstara.pipeline.graph_path_assessment import offered_paths
 
     def turn(name, identifier):
         return {"role": "assistant", "tool_calls": [{"id": identifier, "function": {"name": name}}]}
@@ -53,7 +53,7 @@ def test_review_inventory_ends_before_the_proposal_turn():
 
 def test_resumed_exploration_uses_frozen_submission_schema():
     from types import SimpleNamespace
-    from memstara.pipeline.hypothesis_exploration import exploration_tools
+    from memstara.pipeline.okf_exploration import exploration_tools
     from memstara.pipeline.experiment_policy import freeze
 
     old_policy = {"concept_registration_tool": "register_concepts", "concept_path_citations": True}
@@ -71,7 +71,7 @@ def test_resumed_exploration_uses_frozen_submission_schema():
 
 
 def test_prediction_review_checks_visible_hits_without_forcing_citation():
-    from memstara.pipeline.concept_path_review import prediction_review_gap
+    from memstara.pipeline.graph_path_assessment import missing_prediction_evidence
     import json
 
     def call(name):
@@ -82,21 +82,21 @@ def test_prediction_review_checks_visible_hits_without_forcing_citation():
 
     search, browse = "okf_search_prediction_edges", "okf_browse"
     decide = call("register_concepts")
-    assert "Search prediction" in prediction_review_gap([decide])
-    assert "Search prediction" in prediction_review_gap([call(search), reply(search, {"error": "retry"}), decide])
-    assert not prediction_review_gap([call(search), reply(search, {"total": 0, "hits": []}), decide])
-    assert "Search prediction" in prediction_review_gap([call(search), reply(search, {"total": 10, "hits": []}), decide])
+    assert "Search prediction" in missing_prediction_evidence([decide])
+    assert "Search prediction" in missing_prediction_evidence([call(search), reply(search, {"error": "retry"}), decide])
+    assert not missing_prediction_evidence([call(search), reply(search, {"total": 0, "hits": []}), decide])
+    assert "Search prediction" in missing_prediction_evidence([call(search), reply(search, {"total": 10, "hits": []}), decide])
     hit = {"source_id": "graph", "path_id": "line-20"}
     history = [call(search), reply(search, {"total": 1, "hits": [hit]})]
-    assert "Open a returned" in prediction_review_gap([*history, decide])
+    assert "Open a returned" in missing_prediction_evidence([*history, decide])
     history.extend([call(browse), reply(browse, {"packet_id": "packet", "documents": [
         {"id": "graph", "visible_paths": [{"path_id": "line-20"}]}]})])
     history.append(decide)
-    assert not prediction_review_gap(history)
+    assert not missing_prediction_evidence(history)
     for origin in [{"path_citations": [hit]}, {"path_review": {"excluded": [
             {"source_id": "graph", "path_ids": ["line-20"], "reason": "Different exposure"}]}}]:
-        assert not prediction_review_gap(history, [origin])
-    assert "Assess a returned" in prediction_review_gap(history, [{"path_citations": []}])
+        assert not missing_prediction_evidence(history, [origin])
+    assert "Assess a returned" in missing_prediction_evidence(history, [{"path_citations": []}])
 
 
 def test_prediction_review_only_for_new_runs_with_prediction_tables():

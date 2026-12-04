@@ -18,10 +18,10 @@ async def test_resume_and_replicate_isolation(database, tmp_path):
     a = await register_concept(database, run, 10, 0, "A", "reason", evidence)
     b = await register_concept(database, run, 10, 1, "B", "reason", evidence)
     other_a = await register_concept(database, other, 10, 0, "A", "reason", evidence)
-    score = 0.7123456789012345
+    score = 0.9123456789012345
     await complete_matches(database, run, a, {"X": score})
-    await complete_matches(database, run, b, {"X": 0.7})
-    await complete_matches(database, other, other_a, {"X": 0.8})
+    await complete_matches(database, run, b, {"X": 0.85})
+    await complete_matches(database, other, other_a, {"X": 0.88})
     await database.execute("UPDATE memstara_hypothesis_explorations SET model_turns=4 WHERE exploration_id=$1", run)
 
     await blackboard.create()
@@ -42,7 +42,7 @@ async def test_resume_and_replicate_isolation(database, tmp_path):
                FROM memstara_hypothesis_concepts JOIN memstara_hypothesis_feature_matches USING (concept_id)
                ORDER BY concept_id"""
         )
-        assert list(map(tuple, rows)) == [(run, a, "X", score), (run, b, "X", 0.7), (other, other_a, "X", 0.8)]
+        assert list(map(tuple, rows)) == [(run, a, "X", score), (run, b, "X", 0.85), (other, other_a, "X", 0.88)]
     finally:
         await resumed.close()
 
@@ -51,7 +51,7 @@ async def test_failed_write_and_completed_empty_result(database, tmp_path):
     run = await open_exploration(database, "run", tmp_path, None, 1)
     concept = await register_concept(database, run, 5, 0, "A", "reason", [])
     with pytest.raises(asyncpg.CheckViolationError):
-        await complete_matches(database, run, concept, {"valid": 0.75, "invalid": 0.69})
+        await complete_matches(database, run, concept, {"valid": 0.85, "invalid": 0.849999})
     status = "SELECT status FROM memstara_hypothesis_concepts WHERE concept_id=$1"
     assert await database.fetchval(status, concept) == "pending"
     assert await database.fetchval("SELECT count(*) FROM memstara_hypothesis_feature_matches") == 0
@@ -84,7 +84,7 @@ async def test_propose_questions_registers_only_within_assigned_exploration(data
     from memstara.pipeline.okf_concept_origin import VERSION, save_packet
 
     plan = {"run_tag": "run", "trials": 1, "y_column": "Y",
-            "question_input_policy": "dataset_blind_questions_v1", "question_concept_origin_policy": VERSION,
+            "question_input_policy": "isolated_question_inputs_v1", "question_concept_origin_policy": VERSION,
             "hypothesis_policy": {"version": "knowledge_only_v1", "mode": "matcher_no_feedback",
                                   "question_contract": "fixed_target_v1"}}
     config = tmp_path / "config.json"

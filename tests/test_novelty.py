@@ -88,7 +88,7 @@ def test_run_read_attribution_persists_and_does_not_cross_runs(tmp_path):
 
 def test_real_corpus_annotations_are_conservative():
     from memstara.mcp_servers.okf import _parse_concept_file
-    root = Path('resources/knowledge/hiv')
+    root = Path('resources/knowledge/hiv-combined/Addiction-KB-MetaPath')
     if not root.exists():
         pytest.skip('Local corpus is not distributed')
     fields, body = _parse_concept_file(root/'predictions/edges/drugtreatsdisease-p1.md')

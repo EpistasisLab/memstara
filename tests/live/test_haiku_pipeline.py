@@ -410,7 +410,7 @@ def test_real_haiku_pipeline(live_batch, monkeypatch, pytestconfig, study, knowl
                 tag = read(run / "config.json")["run_tag"]
                 if study != "heart_random":
                     sessions = await connection.fetch(
-                        "SELECT model_turns, resume_state, data_task_id, final_feature_review "
+                        "SELECT model_turns, resume_state, data_task_id, final_feature_selection "
                         "FROM memstara_hypothesis_explorations WHERE run_tag=$1", tag)
                     assert len(sessions) == loops
                     for session in sessions:
@@ -422,8 +422,8 @@ def test_real_haiku_pipeline(live_batch, monkeypatch, pytestconfig, study, knowl
                         else:
                             assert all(not c["function"]["name"].startswith("okf_") for m in history
                                        for c in m.get("tool_calls", []))
-                        if session["final_feature_review"]:
-                            review = json.loads(session["final_feature_review"])
+                        if session["final_feature_selection"]:
+                            review = json.loads(session["final_feature_selection"])
                             assert review["columns"] and set(review["columns"]) <= set(review["input"]["candidates"])
                 rows = await connection.fetch(
                     "SELECT trial, auc, interpretation, evaluation FROM memstara_results WHERE run_tag=$1", tag)

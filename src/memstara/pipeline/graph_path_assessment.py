@@ -1,8 +1,8 @@
-# To trace how this module is used, follow its import in hypothesis_exploration.py and
+# To trace how this module is used, follow its import in okf_exploration.py and
 # experiment_policy.py.
-# For concrete inputs and expected outcomes, see ../../../tests/test_concept_path_review.py and
+# For concrete inputs and expected outcomes, see ../../../tests/test_graph_path_assessment.py and
 # ../../../tests/test_okf_bundle_surface.py.
-"""Per-concept review of graph paths returned to the hypothesis writer."""
+"""Per-concept accounting of cited and excluded graph paths returned to the hypothesis writer."""
 import json
 
 PREVIOUS_VERSION = "concept_path_review_v1"
@@ -23,7 +23,7 @@ GRAPH_EXPLORATION = (
 
 
 # For a worked input to offered_paths(), see test_review_inventory_ends_before_the_proposal_turn
-# in ../../../tests/test_concept_path_review.py.
+# in ../../../tests/test_graph_path_assessment.py.
 def offered_paths(messages):
     """Index successful browse replies visible before the current assistant turn."""
     offered = {}
@@ -45,12 +45,12 @@ def offered_paths(messages):
     return offered
 
 
-# For a worked input to validate_review(), see test_invalid_or_contradictory_declaration in
-# ../../../tests/test_concept_path_review.py.
-def validate_review(review, used, offered, *, version):
-    if not isinstance(review, dict) or review.get("declaration") not in ("reviewed", "none_reviewed"):
+# For a worked input to validate_path_decision(), see test_invalid_or_contradictory_declaration in
+# ../../../tests/test_graph_path_assessment.py.
+def validate_path_decision(decision, used, offered, *, version):
+    if not isinstance(decision, dict) or decision.get("declaration") not in ("reviewed", "none_reviewed"):
         raise ValueError("Declare reviewed or none_reviewed for each concept")
-    groups = review.get("excluded")
+    groups = decision.get("excluded")
     if not isinstance(groups, list):
         raise ValueError("Supply excluded path groups, or []")
     accounted = set()
@@ -77,22 +77,22 @@ def validate_review(review, used, offered, *, version):
                 raise ValueError("A path may be used or excluded only once per concept")
             accounted.add(key)
         excluded.append(dict(packet_id=packet, source_id=source, path_ids=ids, reason=reason.strip()))
-    reviewed = review["declaration"] == "reviewed"
+    reviewed = decision["declaration"] == "reviewed"
     if reviewed != bool(accounted):
         raise ValueError("Declare reviewed only with cited or excluded paths; otherwise declare none_reviewed")
     available = set().union(*offered.values())
     if version == VERSION and available and not reviewed:
         raise ValueError("Assess a visible graph row for this concept. Cite it if used or record its path ID and exclusion reason.")
-    return {"version": version, "declaration": review["declaration"], "excluded": excluded,
+    return {"version": version, "declaration": decision["declaration"], "excluded": excluded,
             "offered_packets": sorted(offered), "offered_count": len(available),
-            "status": review["declaration"] if available else "no_paths_offered",
+            "status": decision["declaration"] if available else "no_paths_offered",
             "unconfirmed_count": len(available - accounted) if reviewed else 0}
 
 
-# For a worked input to prediction_review_gap(), see
+# For a worked input to missing_prediction_evidence(), see
 # test_prediction_review_checks_visible_hits_without_forcing_citation in
-# ../../../tests/test_concept_path_review.py.
-def prediction_review_gap(messages, origins=()):
+# ../../../tests/test_graph_path_assessment.py.
+def missing_prediction_evidence(messages, origins=()):
     """Check completed searches and reads visible before this decision."""
     searched = False
     hits = set()

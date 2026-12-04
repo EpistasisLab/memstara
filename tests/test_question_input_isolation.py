@@ -91,7 +91,7 @@ def test_concept_only_question_roundtrip_and_no_matcher_preflight(monkeypatch):
 
 @pytest.mark.parametrize('field', ['proposed_mapping', 'columns', 'feature_mapping'])
 def test_question_cannot_submit_column_mapping(field):
-    with pytest.raises(ValueError, match='dataset-blind'):
+    with pytest.raises(ValueError, match='no dataset access'):
         qc.make_contract({**ITEM, field: [{'column': 'PRIVATE_CSV_COLUMN'}]}, plan())
 
 

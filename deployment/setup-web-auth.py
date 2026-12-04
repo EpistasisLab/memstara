@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import secrets
+import argparse
 
 
 def configure(username, password, root=None):
@@ -38,4 +40,12 @@ def configure(username, password, root=None):
 
 
 if __name__ == "__main__":
-    configure(input("Username [memstara]: ").strip() or "memstara", getpass.getpass("Password: "))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--initialize", type=Path, metavar="DIRECTORY")
+    first_login = parser.parse_args().initialize
+    if first_login is None:
+        configure(input("Username [memstara]: ").strip() or "memstara", getpass.getpass("Password: "))
+    else:
+        if any((first_login / name).exists() for name in ("htpasswd", "client.json")):
+            parser.error("Initial setup requires an empty credential pair.")
+        configure("memstara", secrets.token_urlsafe(32), first_login)

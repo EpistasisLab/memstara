@@ -1,6 +1,6 @@
 # This test imports local code from ../src/memstara/paths.py and
 # ../src/memstara/control/request.py.
-# Cases include "an empty body is the default run" and "okf dataset automatically uses blind
+# Cases include "an empty body is the default run" and "okf dataset automatically uses concept-feature
 # matcher".
 """What the control service will accept as a request to start a run."""
 
@@ -370,7 +370,7 @@ def test_server_owned_retry_metadata_reaches_driver():
     got = flags(build_argv({"waves": 10, "_retry_from_loop": 6,
                             "_retry_source_run": "original-run",
                             "_retry_experiment_policy": {"hypothesis_policy": {
-                                "mode": "matcher_no_feedback", "no_knowledge_matching": "blind_v1"}}}, OFFERED))
+                                "mode": "matcher_no_feedback", "no_knowledge_matching": "concept_feature_matching_v1"}}}, OFFERED))
     assert got["--start-loop"] == "6"
     assert got["--waves"] == "10"
     assert got["--retry-source-run"] == "original-run"
@@ -380,7 +380,7 @@ def test_custom_explanation_length_reaches_cli():
     assert flags(build_argv({'explanation_words': 375}, OFFERED))['--explanation-words'] == '375'
 
 
-def test_okf_dataset_automatically_uses_blind_matcher():
+def test_okf_dataset_automatically_uses_concept_feature_matcher():
     for body in ({}, {"hypothesis_mode": "legacy"}):
         assert flags(build_argv(body, OFFERED))["--hypothesis-mode"] == "matcher_no_feedback"
     assert flags(build_argv({"hypothesis_mode": "matcher_no_feedback"}, OFFERED))["--hypothesis-mode"] == "matcher_no_feedback"

@@ -1,5 +1,5 @@
 # To trace how this module is used, follow its import in ../control/retry.py and
-# hypothesis_exploration.py.
+# okf_exploration.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_source_extraction.py.
 """Extract predictor concepts from verified reading receipts before feature matching."""
 import json
@@ -90,9 +90,9 @@ async def collect(conn, run, state, plan, wave, ask, save, make_tool, wait):
             for i, receipt in enumerate(rows, start=1):
                 pooled.append(dict(receipt, collection=group, source_ref=f"{group}/{i}"))
         groups = {"all": pooled}
-    reviews = state.setdefault("source_candidate_extraction", {})
+    source_results = state.setdefault("source_candidate_extraction", {})
     for source, receipts in groups.items():
-        record = reviews.setdefault(source, {})
+        record = source_results.setdefault(source, {})
         if record.get("status") in ("completed", "no_readable_evidence", "invalid_submission"):
             continue
         if not receipts:
@@ -149,4 +149,4 @@ async def collect(conn, run, state, plan, wave, ask, save, make_tool, wait):
             result = await register_proposals(conn, scoped, wave, str(run["registration_writer"]), proposals)
             record.update(result, status="completed", no_candidate_reason=reason, proposed=len(proposals))
             await save(conn, run["exploration_id"], state)
-    return [cid for r in reviews.values() for accepted in r["registered"] for cid in accepted["concept_ids"]]
+    return [cid for r in source_results.values() for accepted in r["registered"] for cid in accepted["concept_ids"]]

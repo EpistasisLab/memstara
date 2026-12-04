@@ -8,10 +8,10 @@ traces and generated caches belong in `outputs/`, not in this directory.
 | `datasets/hiv/dataset.csv` | Supplied HIV study dataset |
 | `datasets/heart-failure/dataset.csv` | Supplied HeartFailure dataset |
 | `datasets/active/dataset.csv` | Exact previously configured analysis dataset, when distinct from the supplied dataset |
-| `knowledge/hiv/` | Existing HIV study OKF corpus; entry point `index.md` |
+| `knowledge/hiv-combined/` | Existing HIV study OKF corpus; entry point `index.md` |
 | `knowledge/heart-failure/` | HeartFailure OKF corpus; entry point `index.md` |
 | `knowledge/heart-failure-charter.yaml` | Supplied HeartFailure corpus scope specification |
-| `knowledge/hiv-suppression/` | Separate HIV suppression corpus, without an implied dataset binding |
+| `knowledge/hiv-combined/HIV-Suppression-Literature/hiv-suppression/` | Separate HIV suppression corpus, without an implied dataset binding |
 | `manifests/materials.local.json` | Local source paths and copy hashes |
 | `manifests/sources.local.json` | Local dataset/corpus path inventory |
 

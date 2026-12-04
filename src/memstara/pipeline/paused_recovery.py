@@ -13,7 +13,7 @@ import re
 import os
 from pathlib import Path
 
-from memstara.pipeline.concept_evidence_review import is_review_stage
+from memstara.pipeline.archived_concept_assessment import is_archived_assessment_stage
 
 VERSION = "durable_paused_agents_v1"
 TOOLS = frozenset(
@@ -72,7 +72,7 @@ def metadata(root, args, kwargs, phase):
     }
     record["safe"] = bool(
         re.fullmatch(r"(question[\d-]*|(?:concept-evidence-review|question-review)-\d+|hypothesis\d*|data#?\d*|ml#?\d*|interpret(?:er)?#?\d*|report)", stage)
-        and (not is_review_stage(stage) or not tools)
+        and (not is_archived_assessment_stage(stage) or not tools)
         and set(tools) <= TOOLS
         and record["config_hash"]
         and record["run_tag"]

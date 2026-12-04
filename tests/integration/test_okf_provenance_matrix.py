@@ -18,7 +18,7 @@ from memstara.mcp_servers import okf
 from memstara.pipeline.hypothesis_exploration import explore
 from memstara.pipeline.experiment_policy import freeze
 from memstara.pipeline.okf_concept_origin import VERSION
-from memstara.pipeline.question_isolation import VERSION as BLIND_INPUT
+from memstara.pipeline.question_isolation import VERSION as ISOLATED_INPUT
 
 pytestmark = pytest.mark.integration
 
@@ -94,7 +94,7 @@ async def test_okf_provenance_matrix(database, tmp_path, monkeypatch, case):
             "evaluation": {}, "feature_context": {"features": [{"column": FEATURE}]},
             "prompts": {"board/hypothesis_exploration:": {"system_prompt": "Trace source evidence."}},
             "hypothesis_policy": {"question_contract": "fixed_target_v1"},
-            "question_input_policy": BLIND_INPUT, "question_concept_origin_policy": VERSION,
+            "question_input_policy": ISOLATED_INPUT, "question_concept_origin_policy": VERSION,
             "path_reporting_policy": path_reporting.VERSION}
     if case.action == "two_columns":
         plan["feature_context"]["features"].append({"column": SECOND_FEATURE})
@@ -205,7 +205,7 @@ async def test_okf_provenance_matrix(database, tmp_path, monkeypatch, case):
         assert candidates == ([FEATURE, SECOND_FEATURE] if case.action == "two_columns" else [FEATURE])
         return tool_call("submit_final_features", {"columns": [] if case.action == "decline" else candidates})
 
-    task = await explore(database, tmp_path, plan, 0, 0, ask=ask, read_okf=browse, score=score, select_features=select)
+    task = await explore(database, tmp_path, plan, 0, 0, ask=ask, read_source=browse, score=score, select_features=select)
     records = await database.fetch("SELECT concept_id, okf_evidence FROM memstara_hypothesis_concepts ORDER BY concept_id")
     origins = [json.loads(r["okf_evidence"]) for r in records]
     matches = await database.fetch("SELECT concept_id, feature_name FROM memstara_hypothesis_feature_matches ORDER BY concept_id, feature_name")
@@ -264,7 +264,7 @@ async def test_okf_provenance_matrix(database, tmp_path, monkeypatch, case):
                          ids=["typed-rows", "unused-row", "unresolved-row-handoff", "registration-after-missing-decisions", "search-and-open", "empty-searches", "incomplete", "one-per-source", "frozen-combined", "frozen-independent"])
 async def test_discovery_without_outcome_evidence(database, tmp_path, monkeypatch, pooled):
     from memstara.pipeline import source_discovery
-    from memstara.pipeline.hypothesis_exploration import exploration_tools
+    from memstara.pipeline.okf_exploration import exploration_tools
 
     sources = {"literature": LITERATURE, "existing_graph": OBSERVED, "predicted_edges": PREDICTED}
     kinds = {"literature": "Literature Evidence", "existing_graph": "Metapath Evidence",
@@ -286,9 +286,14 @@ async def test_discovery_without_outcome_evidence(database, tmp_path, monkeypatc
             "prompts": {"board/hypothesis_exploration:": {"system_prompt": "Discover candidate concepts."}},
             "hypothesis_policy": {"question_contract": "fixed_target_v1"},
             "knowledge_hashes": {src + ".md": "test" for src in sources.values()},
-            "question_input_policy": BLIND_INPUT, "question_concept_origin_policy": VERSION}
+            "question_input_policy": ISOLATED_INPUT, "question_concept_origin_policy": VERSION}
     freeze(plan, SimpleNamespace())
     assert plan["hypothesis_policy"]["random_read"] == source_discovery.PER_SOURCE
+    # This matrix replays the direct register_concepts protocol. Later policies add
+    # separate row comparisons and a final extraction call with a different tool schema.
+    for key in ("source_candidate_extraction", "existing_graph_review", "recover_graph_alternative",
+                "prediction_leads", "prediction_lead_review"):
+        plan["hypothesis_policy"].pop(key, None)
     typed = pooled in {"typed", "typed-unused", "typed-unresolved", "typed-final-decision"}
     followup = typed or pooled in {"followup", "no_hits", "incomplete"}
     if followup and not typed:
@@ -435,7 +440,7 @@ async def test_discovery_without_outcome_evidence(database, tmp_path, monkeypatc
         assert json.loads(messages[-1]["content"])["candidates"] == [FEATURE]
         return tool_call("submit_final_features", {"columns": [FEATURE]})
 
-    task = await explore(database, tmp_path, plan, 0, 0, ask=ask, read_okf=read,
+    task = await explore(database, tmp_path, plan, 0, 0, ask=ask, read_source=read,
                          score=lambda concept, allowed: {FEATURE: 0.95}, select_features=select)
     if followup:
         record = await database.fetchrow("SELECT stop_reason, resume_state FROM memstara_hypothesis_explorations")

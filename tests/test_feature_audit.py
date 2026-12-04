@@ -448,7 +448,7 @@ def test_assesses_actual_skill_concept_and_feature(tmp_path, skill, concept, col
 
 
 @pytest.mark.parametrize("score", [0.91, None])
-def test_blind_comparison_records_operands_without_inventing_paths(tmp_path, score):
+def test_concept_match_comparison_records_operands_without_inventing_paths(tmp_path, score):
     root, config, result = fixture(tmp_path)
     config["feature_context"] = {"features": [{"column": "age", "meaning": "age in years"}]}
     ev = result["evaluation"]

@@ -1,7 +1,7 @@
 # To trace how this module is used, follow its import in core.py and board.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_selection_search.py and
 # ../../../tests/test_okf_concept_origin.py.
-"""Dataset-blind question generation; mapping belongs to the answering stage."""
+"""Question generation without dataset access; mapping belongs to the answering stage."""
 
 import json
 
@@ -33,7 +33,7 @@ def instructions(plan):
 
 
 # For a worked input to generate(), see test_final_submission_is_verified_before_reporting_empty
-# in ../../../tests/test_dataset_blind_questions.py.
+# in ../../../tests/test_question_input_isolation.py.
 async def generate(board, registry, agents, by_stage, *, run_tag, wave, want,
                    excluded_question_ids=frozenset(), writer=None):
     """Do not forward any dataset-bearing context or repair text into this stage."""
@@ -75,7 +75,7 @@ async def generate(board, registry, agents, by_stage, *, run_tag, wave, want,
             book = selected[slot]
             definition = frozen.get(f"board/question:{book}")
             if not definition:
-                raise ValueError("Missing frozen dataset-blind question prompt; start a new execution")
+                raise ValueError("Missing frozen question prompt for isolated inputs; start a new execution")
             agent = await _ensure_agent(
                 f"memstara-question-{run_tag}-{wave}-{key}", **definition,
                 model_config=ModelConfig(**for_stage(plan.get("stage_models") or deployment_profiles(), "question")),

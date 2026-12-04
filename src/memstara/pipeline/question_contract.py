@@ -122,15 +122,15 @@ def make_contract(item, plan):
     from memstara.pipeline.feature_selection import context, scoped
 
     from memstara.pipeline.stage_contracts import hypothesis_mode
-    blind_matching = hypothesis_mode(plan, item.get("origin_wave", 0)) == "matcher_no_feedback"
-    selection = None if blind_matching else context(plan, item.get("origin_wave"))
+    uses_controller_matching = hypothesis_mode(plan, item.get("origin_wave", 0)) == "matcher_no_feedback"
+    selection = None if uses_controller_matching else context(plan, item.get("origin_wave"))
     random_selection = selection is not None and selection["mode"] == "random"
-    if not blind_matching:
+    if not uses_controller_matching:
         plan = scoped(plan, item.get("origin_wave", 0))
     from memstara.pipeline.hybrid import selected as hybrid_selected, contract_metadata
 
     hybrid = None
-    if not blind_matching and not plan.get("no_knowledge_condition") and hybrid_selected(plan, item.get("origin_wave", 0)):
+    if not uses_controller_matching and not plan.get("no_knowledge_condition") and hybrid_selected(plan, item.get("origin_wave", 0)):
         hybrid = contract_metadata(plan, item.get("origin_wave", 0), item.get("proposed_mapping"))
     target = plan.get("y_column")
     if not isinstance(target, str) or not target or item.get("target", target) != target:
@@ -251,10 +251,10 @@ def make_contract(item, plan):
         contract["evidence_exception_policy"] = "record_and_proceed_v3"
     if item.get("text") not in (None, "", question_text(contract)):
         raise ValueError("Omit free-text questions; the server binds the predictor concepts to the fixed target")
-    from memstara.pipeline.question_isolation import enabled as blind_enabled
-    if blind_enabled(plan):
+    from memstara.pipeline.question_isolation import enabled as question_isolation_enabled
+    if question_isolation_enabled(plan):
         if item.get("proposed_mapping") or item.get("columns") or item.get("feature_mapping"):
-            raise ValueError("Question generation is dataset-blind; submit concepts without CSV mappings")
+            raise ValueError("Question generation has no dataset access; submit concepts without CSV mappings")
         contract["question_input_policy"] = plan["question_input_policy"]
     elif plan.get("question_feasibility_policy") == "explicit_columns_v1" and not random_selection:
         mapping = item.get("proposed_mapping")

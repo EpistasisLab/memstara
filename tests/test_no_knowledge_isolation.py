@@ -1,6 +1,6 @@
 # This test imports local code from ../src/memstara/paths.py and
 # ../src/memstara/pipeline/board.py.
-# Cases include "scope is per scheduled condition and does not mutate frozen plan" and "blind no
+# Cases include "scope is per scheduled condition and does not mutate frozen plan" and "no
 # knowledge rejects okf reads before dispatch".
 # Some cases replace bb._pipeline_run and board.require_ownership with test doubles; follow those
 # substitutions when interpreting the assertions.
@@ -51,7 +51,7 @@ def test_scope_is_per_scheduled_condition_and_does_not_mutate_frozen_plan(monkey
     assert hypothesis_mode(p, 0) == "legacy"
     assert hypothesis_mode(p, 1) == "matcher_no_feedback"
     assert nk.scope(p, 1) is p and p == before
-    p["hypothesis_policy"]["no_knowledge_matching"] = "blind_v1"
+    p["hypothesis_policy"]["no_knowledge_matching"] = "concept_feature_matching_v1"
     assert hypothesis_mode(p, 0) == hypothesis_mode(p, 1) == "matcher_no_feedback"
     assert hypothesis_mode(nk.scope(p, 0), 0) == "matcher_no_feedback"
     from memstara.pipeline.iteration_learning import enabled
@@ -149,11 +149,14 @@ def test_actual_agent_execution_receives_only_control_tools_and_no_corpus_metada
     assert entry['question_input_policy'] == QUESTION_VERSION
 
 
-async def test_blind_no_knowledge_rejects_okf_reads_before_dispatch():
-    from memstara.pipeline.hypothesis_exploration import dispatch, GENERAL_KNOWLEDGE_TOOLS
-    assert {t["function"]["name"] for t in GENERAL_KNOWLEDGE_TOOLS} == {"register_concepts"}
+async def test_no_knowledge_rejects_okf_reads_before_dispatch():
+    from memstara.pipeline.exploration_sources import discovery_session
     reader = AsyncMock()
+    plan = {"no_knowledge_condition": True, "hypothesis_policy": {"concept_registration_tool": "register_concepts"}}
+    session = discovery_session(None, {"exploration_id": 1, "resume_state": "{}"}, plan, 0, "", "", None, None,
+                                read_source=reader)
+    assert {t["function"]["name"] for t in session.tools(plan)} == {"register_concepts"}
     for name in ("okf_list_domains", "okf_search", "okf_search_prediction_edges", "okf_browse", "match_concept", "lookup_predictor_catalog"):
-        answer = await dispatch(None, {}, {"no_knowledge_condition": True}, 0, name, {}, reader)
+        answer = await session.dispatch(None, {}, plan, 0, name, {})
         assert "error" in answer
     reader.assert_not_awaited()

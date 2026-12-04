@@ -1,6 +1,6 @@
 # This test imports local code from ../../src/memstara/blackboard.py and
 # ../../src/memstara/pipeline/core.py.
-# Cases include "receipt is blind and handoff is idempotent" and "forced okf prediction reaches
+# Cases include "receipt omits dataset columns and handoff is idempotent" and "forced okf prediction reaches
 # selected column".
 # Some cases replace okf._bundle_root and core._ensure_agent with test doubles; follow those
 # substitutions when interpreting the assertions.
@@ -16,7 +16,7 @@ import pytest
 from memstara import blackboard
 from memstara.mcp_servers.data import slice_columns
 from memstara.pipeline.hypothesis_exploration import ExplorationInterrupted, explore
-from memstara.pipeline.blind_matching import accepted_scores
+from memstara.pipeline.concept_feature_matching import accepted_scores
 from memstara.pipeline.okf_concept_origin import VERSION, save_packet
 
 pytestmark = pytest.mark.integration
@@ -48,7 +48,7 @@ def scenario(tmp_path, monkeypatch):
         "config_hash": "fixture",
         "comparison_policy": {"baseline_columns": []},
         "prompts": {"board/hypothesis_exploration:": {"system_prompt": "Read evidence."}},
-        "question_input_policy": "dataset_blind_questions_v1",
+        "question_input_policy": "isolated_question_inputs_v1",
         "question_concept_origin_policy": VERSION,
         "feature_context": {"features": [{"column": name} for name in ("second", "first")]},
         "hypothesis_policy": {
@@ -83,7 +83,7 @@ def scenario(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("condition", ["okf", "no_knowledge_skill", "llm_only"])
 @pytest.mark.parametrize("match_count", [0, 1, 2])
-async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, scenario, match_count, condition):
+async def test_receipt_omits_dataset_columns_and_handoff_is_idempotent(database, tmp_path, scenario, match_count, condition):
     general = condition != "okf"
     plan, proposal = scenario
     from memstara.pipeline import no_knowledge
@@ -101,7 +101,7 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
     plan["prompts"][f"board/hypothesis_exploration:{skill}"] = definition
     if general:
         plan.update(no_knowledge_isolation=no_knowledge.VERSION)
-        plan["hypothesis_policy"]["no_knowledge_matching"] = "blind_v1"
+        plan["hypothesis_policy"]["no_knowledge_matching"] = "concept_feature_matching_v1"
         proposal = {"predictor_concepts": proposal["predictor_concepts"], "rationale": "General knowledge of symptoms"}
     (tmp_path / "config.json").write_text(json.dumps(plan))
     from memstara.pipeline.experiment_policy import freeze
@@ -110,7 +110,7 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
     async def choose(scoped, messages, *, tools):
         review_calls.append(messages)
         assert definition["skill_body"] in messages[0]["content"]
-        assert messages[0]["content"].endswith(plan["hypothesis_policy"]["final_feature_review"]["prompt"])
+        assert messages[0]["content"].endswith(plan["hypothesis_policy"]["final_feature_selection"]["prompt"])
         assert bool(scoped.get("no_knowledge_condition")) == general
         assert [tool["function"]["name"] for tool in tools] == ["submit_final_features"]
         data = json.loads(messages[-1]["content"])
@@ -153,7 +153,7 @@ async def test_receipt_is_blind_and_handoff_is_idempotent(database, tmp_path, sc
         return dict(list({"first": 0.85, "second": 0.92}.items())[:match_count])
 
     async def run(conn):
-        return await explore(conn, tmp_path, plan, 0, 0, ask=ask, read_okf=browse, score=score, select_features=choose)
+        return await explore(conn, tmp_path, plan, 0, 0, ask=ask, read_source=browse, score=score, select_features=choose)
 
     second = await asyncpg.connect(blackboard.dsn())
     try:
@@ -232,7 +232,7 @@ async def test_final_turn_and_technical_error_recovery(database, tmp_path, scena
         await explore(database, tmp_path, plan, 0, 0, ask=ask, score=fail)
     assert len(attempts) == 3
     assert await database.fetchval("SELECT count(*) FROM memstara_blackboard") == 0
-    assert await explore(database, tmp_path, plan, 0, 0, ask=ask, score=lambda c, a: {"first": 0.73})
+    assert await explore(database, tmp_path, plan, 0, 0, ask=ask, score=lambda c, a: {"first": 0.85})
     row = await database.fetchrow("SELECT * FROM memstara_hypothesis_explorations")
     assert row["exploration_id"] == eid and row["model_turns"] == 15 and row["stop_reason"] == "turn_limit"
     assert len(json.loads(row["error_history"])) == 3
@@ -256,13 +256,18 @@ def test_unrounded_scores_and_full_scope():
     assert len(accepted_scores(matcher, "symptom", allowed, limit=None)) == 118
 
 
-async def test_source_to_matcher_and_interrupted_model_turn(database, tmp_path, scenario, monkeypatch):
+@pytest.mark.parametrize("saved_minimum", [None, 0.70, 0.99])
+async def test_source_to_matcher_and_interrupted_model_turn(database, tmp_path, scenario, monkeypatch, saved_minimum):
     from memstara.mcp_servers import okf
     from memstara.matcher.service import VerifiedMatcher
     from memstara.matcher.catalog import build_catalog
     import numpy as np
 
     plan, proposal = scenario
+    if saved_minimum is None:
+        plan["hypothesis_policy"].pop("minimum_cosine_similarity", None)
+    else:
+        plan["hypothesis_policy"]["minimum_cosine_similarity"] = saved_minimum
     bundle = tmp_path / "bundle"
     doc = bundle / "symptoms" / "study.md"
     doc.parent.mkdir(parents=True)
@@ -271,7 +276,7 @@ async def test_source_to_matcher_and_interrupted_model_turn(database, tmp_path, 
     monkeypatch.delenv("MEMSTARA_OKF_FIELDS", raising=False)
     matcher = VerifiedMatcher(
         build_catalog(["second", "first", "Y"], "Y"),
-        np.eye(2),
+        np.array([[0.9, (1 - 0.9**2)**0.5], [0.8, 0.6]]),
         encoder=lambda strings: np.array([[1.0, 0.0]] * len(strings)),
     )
 
@@ -295,7 +300,8 @@ async def test_source_to_matcher_and_interrupted_model_turn(database, tmp_path, 
             return call("propose_questions", {"questions": [proposal]})
         return {"role": "assistant", "content": "Done"}
 
-    kwargs = dict(ask=ask, read_okf=read, score=lambda c, allowed: accepted_scores(matcher, c, allowed))
+    monkeypatch.setattr("memstara.matcher.service.get_matcher", lambda: matcher)
+    kwargs = dict(ask=ask, read_source=read)
     with pytest.raises(asyncio.CancelledError):
         await explore(database, tmp_path, plan, 0, 0, **kwargs)
     task = await explore(database, tmp_path, plan, 0, 0, **kwargs)
@@ -316,7 +322,7 @@ async def test_frozen_reviewer_is_skipped_at_handoff(database, tmp_path, scenari
             return call("propose_questions", {"questions": [proposal]})
         return {"role": "assistant", "content": "Finished."}
 
-    task = await explore(database, tmp_path, plan, 0, 0, ask=ask, score=lambda c, a: {"first": 0.75})
+    task = await explore(database, tmp_path, plan, 0, 0, ask=ask, score=lambda c, a: {"first": 0.85})
     assert task
     assert not (tmp_path / "concept_evidence_review").exists()
 
@@ -337,7 +343,7 @@ async def test_transient_and_permanent_errors(database, tmp_path, scenario, succ
             raise ValueError("Catalog mismatch")
         if len(attempts) == 1:
             raise ConnectionError("Interrupted")
-        return {"first": 0.75} if concept == "Fatigue" else {}
+        return {"first": 0.85} if concept == "Fatigue" else {}
 
     if succeeds:
         assert await explore(database, tmp_path, plan, 0, 0, ask=ask, score=score)
@@ -396,7 +402,7 @@ async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypa
         )
 
     monkeypatch.setattr(llm_service, "_acompletion", completion)
-    task = await explore(database, tmp_path, plan, 0, 0, score=lambda c, a: {"second": 0.72})
+    task = await explore(database, tmp_path, plan, 0, 0, score=lambda c, a: {"second": 0.85})
     assert task and len(requests) == 4
     assert (
         len(
@@ -410,12 +416,12 @@ async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypa
 
 @pytest.mark.parametrize(("disconnects", "after_commit"), [(1, False), (3, False), (1, True)])
 async def test_database_reconnect_at_match_save(database, tmp_path, scenario, monkeypatch, disconnects, after_commit):
-    from memstara.pipeline import blind_matching
+    from memstara.pipeline import concept_feature_matching
     from memstara.pipeline.hypothesis_exploration import explore_wave
 
     plan, proposal = scenario
     plan["trials"] = 2
-    complete = blind_matching.complete_matches
+    complete = concept_feature_matching.complete_matches
     remaining = disconnects
 
     async def interrupted_save(conn, eid, concept, scores):
@@ -432,8 +438,8 @@ async def test_database_reconnect_at_match_save(database, tmp_path, scenario, mo
             return call("propose_questions", {"questions": [proposal]})
         return {"role": "assistant", "content": "Finished"}
 
-    monkeypatch.setattr(blind_matching, "complete_matches", interrupted_save)
-    options = dict(ask=ask, score=lambda c, allowed: {"first": 0.75})
+    monkeypatch.setattr(concept_feature_matching, "complete_matches", interrupted_save)
+    options = dict(ask=ask, score=lambda c, allowed: {"first": 0.85})
 
     def connect():
         return asyncpg.connect(blackboard.dsn())
@@ -503,7 +509,7 @@ async def test_replicate_isolation_at_external_boundaries(database, tmp_path, sc
             return call("propose_questions", {"questions": [proposal]})
         return {"role": "assistant", "content": "Finished"}
 
-    options = dict(ask=ask, read_okf=read_okf, score=lambda c, allowed: {"first": 0.75})
+    options = dict(ask=ask, read_source=read_okf, score=lambda c, allowed: {"first": 0.85})
     result = await explore_wave(connect, tmp_path, plan, 0, [0, 1], **options)
     assert connections == 2 and 1 in result.tasks
     if failure == "okf":
@@ -518,7 +524,7 @@ async def test_replicate_isolation_at_external_boundaries(database, tmp_path, sc
 
 
 async def test_rejected_arguments_get_a_user_turn_before_recovery(database, tmp_path, scenario):
-    from memstara.pipeline.hypothesis_exploration import REJECTED_TOOL_ARGUMENTS
+    from memstara.pipeline.exploration_session import REJECTED_TOOL_ARGUMENTS
 
     plan, proposal = scenario
     visits = 0
@@ -535,7 +541,7 @@ async def test_rejected_arguments_get_a_user_turn_before_recovery(database, tmp_
             return call("propose_questions", {"questions": [proposal]})
         return {"role": "assistant", "content": "Done"}
 
-    options = dict(ask=ask, score=lambda concept, allowed: {"first": 0.8})
+    options = dict(ask=ask, score=lambda concept, allowed: {"first": 0.85})
     with pytest.raises(asyncio.CancelledError):
         await explore(database, tmp_path, plan, 0, 0, **options)
     assert await explore(database, tmp_path, plan, 0, 0, **options)
@@ -544,7 +550,7 @@ async def test_rejected_arguments_get_a_user_turn_before_recovery(database, tmp_
 
 @pytest.mark.parametrize("count", [1, 64, 65, 530])
 async def test_matched_feature_sampling_at_handoff(database, scenario, tmp_path, count):
-    from memstara.pipeline.blind_matching import handoff, verify_task
+    from memstara.pipeline.concept_feature_matching import handoff, verify_task
     from memstara.pipeline.hypothesis_storage import open_exploration, register_concept, complete_matches
 
     plan, proposal = scenario
@@ -603,7 +609,7 @@ async def test_no_proposal_requires_resolution(database, tmp_path, scenario, end
 
     result = await explore_wave(
         lambda: asyncpg.connect(blackboard.dsn()), tmp_path, plan, 0, [0],
-        ask=ask, score=lambda concept, allowed: {"first": 0.8},
+        ask=ask, score=lambda concept, allowed: {"first": 0.85},
     )
     if ending == "recover":
         assert result.tasks[0] and not result.no_task_reasons and calls == 3
@@ -658,8 +664,8 @@ async def test_top_five_matches_per_concept_reach_final_review(database, scenari
 
 
 @pytest.mark.parametrize("count,selected_count", [(0, 0), (1, 0), (64, 2), (65, 65), (100, 1)])
-async def test_final_review_controls_data_handoff(database, scenario, tmp_path, count, selected_count):
-    from memstara.pipeline.blind_matching import verify_task
+async def test_final_selection_controls_data_handoff(database, scenario, tmp_path, count, selected_count):
+    from memstara.pipeline.concept_feature_matching import verify_task
     from memstara.pipeline.experiment_policy import freeze
     from memstara.pipeline.hypothesis_storage import open_exploration, register_concept, complete_matches
 
@@ -710,7 +716,7 @@ async def test_final_review_controls_data_handoff(database, scenario, tmp_path, 
     assert evidence == ["Semantic matcher; hypothesis agent final selection", mapping["concept"],
                         mapping["column"], mapping["similarity_score"], 0.85]
     assert len(evaluation["feature_mapping"]) == len(selected) * 2
-    assert evaluation["final_feature_review"] == {"candidate_count": count, "selected_count": selected_count}
+    assert evaluation["final_feature_selection"] == {"candidate_count": count, "selected_count": selected_count}
     await verify_task(database, row, evaluation, plan, task)
     with pytest.raises(ValueError, match="predictors differ"):
         await verify_task(database, {**row, "columns": []}, evaluation, plan, task)
@@ -720,7 +726,7 @@ async def test_final_review_controls_data_handoff(database, scenario, tmp_path, 
     (["unknown"], "outside the 1 supplied candidates"), (["first", "first"], "repeats feature"),
     (["Y"], "prediction target"), ("first", "must be an array"), ([3], "received int"),
 ])
-async def test_review_failure_and_resume_after_saved_decision(database, scenario, tmp_path, monkeypatch, invalid, expected):
+async def test_selection_failure_and_resume_after_saved_decision(database, scenario, tmp_path, monkeypatch, invalid, expected):
     from memstara.pipeline import hypothesis_exploration
     from memstara.pipeline.experiment_policy import freeze
     from memstara.pipeline.hypothesis_storage import open_exploration, register_concept, complete_matches
@@ -747,8 +753,8 @@ async def test_review_failure_and_resume_after_saved_decision(database, scenario
     with pytest.raises(ExplorationInterrupted) as error:
         await run()
     assert expected in str(error.value)
-    assert error.value.stage == "final_feature_review"
-    assert await database.fetchval("SELECT final_feature_review FROM memstara_hypothesis_explorations") is None
+    assert error.value.stage == "final_feature_selection"
+    assert await database.fetchval("SELECT final_feature_selection FROM memstara_hypothesis_explorations") is None
     assert await database.fetchval("SELECT count(*) FROM memstara_blackboard") == 0
     with monkeypatch.context() as patch:
         patch.setattr(hypothesis_exploration, "handoff", interrupt)
@@ -758,9 +764,9 @@ async def test_review_failure_and_resume_after_saved_decision(database, scenario
     assert await database.fetchval("SELECT count(*) FROM memstara_blackboard") == 1
 
 
-def test_review_budget_counts_complete_messages_and_tool_schema(monkeypatch):
+def test_selection_budget_counts_complete_messages_and_tool_schema(monkeypatch):
     import litellm
-    from memstara.pipeline.final_feature_review import check_input_size, ReviewInputTooLarge
+    from memstara.pipeline.final_feature_selection import check_input_size, SelectionInputTooLarge
     from memstara.pipeline.hypothesis_exploration import FINAL_FEATURE_TOOL
 
     messages = [{"role": "user", "content": "all candidates"}]
@@ -773,7 +779,7 @@ def test_review_budget_counts_complete_messages_and_tool_schema(monkeypatch):
         return 11
 
     monkeypatch.setattr(litellm, "token_counter", count)
-    with pytest.raises(ReviewInputTooLarge):
+    with pytest.raises(SelectionInputTooLarge):
         check_input_size(model, messages, tools)
 
 
@@ -850,7 +856,7 @@ async def test_forced_okf_prediction_reaches_selected_column(database, scenario,
         assert json.loads(messages[-1]["content"])["candidates"] == [column]
         return call("submit_final_features", {"columns": [column]})
 
-    task = await explore(database, tmp_path, plan, 0, 0, ask=ask, read_okf=browse,
+    task = await explore(database, tmp_path, plan, 0, 0, ask=ask, read_source=browse,
                          score=replay_match, select_features=select)
     if citation_mode == "invalid_id":
         assert task is None
@@ -875,7 +881,7 @@ async def test_forced_okf_prediction_reaches_selected_column(database, scenario,
 async def test_multi_source_candidate_is_one_stored_concept(database, scenario, tmp_path):
     from unittest.mock import AsyncMock
     from memstara.pipeline import source_discovery as sd, source_extraction as extraction
-    from memstara.pipeline.hypothesis_exploration import tool
+    from memstara.pipeline.exploration_session import tool
     from memstara.pipeline.hypothesis_storage import complete_matches, open_exploration
 
     plan, _ = scenario

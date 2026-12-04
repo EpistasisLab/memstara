@@ -1,4 +1,4 @@
-# To trace how this module is used, follow its import in blind_matching.py and
+# To trace how this module is used, follow its import in concept_feature_matching.py and
 # hypothesis_exploration.py.
 # For concrete inputs and expected outcomes, see
 # ../../../tests/integration/test_hypothesis_exploration_postgres.py and
@@ -105,7 +105,7 @@ async def register_proposals(conn, plan, wave, writer, proposals):
         if not belongs:
             raise ValueError("Proposal wave differs from the assigned exploration")
         if plan.get("hypothesis_policy", {}).get("concept_path_review") and not plan.get("no_knowledge_condition"):
-            from memstara.pipeline.concept_path_review import offered_paths
+            from memstara.pipeline.graph_path_assessment import offered_paths
 
             state = json.loads(run["resume_state"])
             messages = state.get("messages", [])[state.get("source_start", 0):]
@@ -137,9 +137,9 @@ async def register_proposals(conn, plan, wave, writer, proposals):
                         contract["concept_origins"] = validate_origins(item, plan)
                     origins = contract["concept_origins"]
                     if not plan.get("_discovery_group") and plan.get("hypothesis_policy", {}).get("prediction_edge_review"):
-                        from memstara.pipeline.concept_path_review import prediction_review_gap
+                        from memstara.pipeline.graph_path_assessment import missing_prediction_evidence
 
-                        gap = prediction_review_gap(messages, origins)
+                        gap = missing_prediction_evidence(messages, origins)
                         if gap:
                             raise ValueError(gap)
                     cited = [source for o in origins for source in (o, *o.get("additional_sources", []))]
@@ -174,4 +174,6 @@ async def register_proposals(conn, plan, wave, writer, proposals):
             for position, (name, origin) in enumerate(zip(contract["predictor_concepts"], origins, strict=True)):
                 ids.append(await register_concept(conn, run["exploration_id"], qid, position, name, contract["rationale"], origin))
             accepted.append({"proposal_index": index, "question_id": qid, "concept_ids": ids})
+    # The caller receives registration IDs and rejection reasons. Later, process_pending()
+    # in concept_feature_matching.py reads the saved concept names for this exploration.
     return {"registered": accepted, "rejected": rejected}

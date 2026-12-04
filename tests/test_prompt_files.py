@@ -27,7 +27,7 @@ from memstara.pipeline.prompts import load_prompt, playbook_names, project_playb
 AGENTS = [
     "board/hypothesis", "board/data", "board/ml", "board/interpreter",
     "board/exploration_instruction",
-    "board/final_feature_review", "board/report",
+    "board/final_feature_selection", "board/report",
     "board/exploration_instruction_no_knowledge",
 ]
 

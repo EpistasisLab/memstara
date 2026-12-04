@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 @dataclass(frozen=True)
-class ReviewLayout:
+class ArchivedAssessmentLayout:
     name: str
     prompt: str
     file_prefix: str
@@ -23,8 +23,8 @@ class ReviewLayout:
         return Path(self.name) / f"{self.file_prefix}-{question_id}.json"
 
 
-CURRENT = ReviewLayout("concept_evidence_review", "board/concept_evidence_review", "review", "concept-evidence-review")
-LEGACY = ReviewLayout("question_semantic_review", "board/question_review", "question", "question-review")
+CURRENT = ArchivedAssessmentLayout("concept_evidence_review", "board/concept_evidence_review", "review", "concept-evidence-review")
+LEGACY = ArchivedAssessmentLayout("question_semantic_review", "board/question_review", "question", "question-review")
 VERSION = CURRENT.version
 
 
@@ -35,7 +35,7 @@ def frozen_layout(plan):
     return None
 
 
-def is_review_stage(stage):
+def is_archived_assessment_stage(stage):
     return stage.startswith(("concept-evidence-review-", "question-review-"))
 
 

@@ -151,7 +151,7 @@ def validate(item, plan):
                 origin.update(discovery_source=group, outcome_evidence_status=status,
                               discovery_packets=sorted({packet, *(ref["packet_id"] for ref in refs)}))
             elif plan["hypothesis_policy"].get("concept_path_review"):
-                from memstara.pipeline.concept_path_review import validate_review
+                from memstara.pipeline.graph_path_assessment import validate_path_decision
 
                 offered = plan.get("offered_review_paths", {})
                 if plan.get("_revalidate_saved_review"):
@@ -166,7 +166,7 @@ def validate(item, plan):
                         }
                 if packet not in offered:
                     raise ValueError("Concept origin was not offered to this writer before submission")
-                origin["path_review"] = validate_review(
+                origin["path_review"] = validate_path_decision(
                     entry.get("path_review"), origin["path_citations"], offered,
                     version=plan["hypothesis_policy"]["concept_path_review"],
                 )

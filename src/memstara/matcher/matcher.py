@@ -63,7 +63,7 @@ Four generalizations of the port, each covering a defect measured in FE_Demo2:
 **Structure only, never patient statistics** (§6.7.1, §13). Everything this module
 reads off the catalog — `feature_name`, `feature_type`, source column, encode kind,
 family membership — is structure. No prevalence, no coverage, no distribution. That
-line is what lets a data-blind agent use this tool at all.
+line is what lets a agent without dataset access use this tool at all.
 """
 
 from __future__ import annotations

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from memstara.pipeline import concept_evidence_review as review
+from memstara.pipeline import archived_concept_assessment as review
 
 
 @pytest.mark.parametrize("relative_path", [

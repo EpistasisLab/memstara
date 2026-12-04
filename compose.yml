@@ -2,11 +2,12 @@
 # Only the web entry point is published, on all host IPv4 interfaces.
 name: memstara-app
 
+x-runtime-build: &runtime-build
+  context: .
+  dockerfile: deployment/Dockerfile
+  target: runtime
+
 x-runtime: &runtime
-  build:
-    context: .
-    dockerfile: deployment/Dockerfile
-    target: runtime
   volumes:
     - control-settings:/settings:ro
     - type: bind
@@ -15,7 +16,6 @@ x-runtime: &runtime
       read_only: true
       bind: {create_host_path: false}
     - ./resources/datasets/hiv:/app/resources/datasets/hiv:ro
-    - ./resources/knowledge/hiv:/app/resources/knowledge/hiv:ro
     - ./resources/knowledge/hiv-combined:/app/resources/knowledge/hiv-combined:ro
     - type: bind
       bind:
@@ -120,6 +120,7 @@ services:
 
   initialize:
     <<: *runtime
+    build: *runtime-build
     command: ["python", "/app/deployment/initialize.py"]
     depends_on:
       board: {condition: service_healthy}
@@ -137,6 +138,8 @@ services:
 
   control:
     <<: *runtime
+    build: *runtime-build
+    image: &control-image "${COMPOSE_PROJECT_NAME}-control"
     environment:
       MEMSTARA_PUBLIC_ORIGIN: "http://10.226.8.205:${MEMSTARA_WEB_PORT:-5173}"
     depends_on:
@@ -152,6 +155,9 @@ services:
 
   pr-evidence:
     <<: *runtime
+    # The watcher runs a different command from the same locally built application image.
+    image: *control-image
+    pull_policy: never
     command: ["python", "/app/deployment/backfill-pr-evidence.py", "--watch", "--interval", "60"]
     restart: unless-stopped
 

@@ -4,6 +4,6 @@
   "new_experiment_knowledge_path": "/app/resources/knowledge/hiv-combined",
   "allowed_sources": {
     "dataset_path": "/app/resources/datasets/hiv/ecoxai_dataset_2.5pct_no_PHI.csv",
-    "knowledge_path": ["/app/resources/knowledge/hiv", "/app/resources/knowledge/hiv-combined"]
+    "knowledge_path": ["/app/resources/knowledge/hiv-combined"]
   }
 }

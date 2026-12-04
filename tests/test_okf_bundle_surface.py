@@ -255,7 +255,7 @@ def test_source_first_browse_is_paged_and_has_no_concept_query(bundle, monkeypat
 
 def test_hypothesis_topic_search_to_citable_read(bundle, monkeypatch, tmp_path):
     import asyncio
-    from memstara.pipeline.hypothesis_exploration import dispatch
+    from memstara.pipeline.okf_exploration import dispatch
     from memstara.pipeline.okf_concept_origin import VERSION, validate
 
     plan = {"run_tag": "search-test", "question_concept_origin_policy": VERSION,
@@ -383,8 +383,8 @@ def test_prediction_endpoint_search_returns_browsable_row(bundle, monkeypatch):
 
 
 def test_source_specific_search_separates_identically_titled_documents(bundle, monkeypatch):
-    from memstara.pipeline.hypothesis_exploration import exploration_tools
-    from memstara.pipeline.concept_path_review import VERSION
+    from memstara.pipeline.okf_exploration import exploration_tools
+    from memstara.pipeline.graph_path_assessment import VERSION
 
     paper = "papers/paper"
     graph = "addiction-kb/mechanisms/graph"
@@ -611,3 +611,25 @@ def test_graph_search_paginates_different_schemas_without_losing_rows(bundle, mo
     second = page(first["next_offset"], True)
     assert first["total"] == 4 and second["next_offset"] is None
     assert sorted(keys(first) + keys(second)) == sorted(keys(page(0, False)) + keys(page(2, False)))
+
+
+async def test_default_read_connection_follows_the_frozen_source(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from motoro.services import mcp_service
+    from memstara.pipeline.exploration_sources import discovery_session
+
+    server = AsyncMock(return_value=SimpleNamespace(id="bundle-server"))
+    forward = AsyncMock(return_value=(False, '{"total": 2}'))
+    monkeypatch.setattr(mcp_service, "get_server_by_name", server)
+    monkeypatch.setattr(mcp_service, "call_server_tool", forward)
+    run = {"exploration_id": 1, "resume_state": "{}"}
+    plan = {"knowledge_mode": "okf", "hypothesis_policy": {}}
+    registry = object()
+    session = discovery_session(None, run, plan, 0, "", "", None, None, registry=registry)
+    assert await session.dispatch(None, run, plan, 0, "okf_list_domains", {}) == {"total": 2}
+    server.assert_awaited_once_with("okf")
+    forward.assert_awaited_once_with("bundle-server", "okf_list_domains", {}, registry=registry)
+
+    with pytest.raises(ValueError, match="Unsupported discovery source"):
+        discovery_session(None, run, {**plan, "knowledge_mode": "unknown"}, 0, "", "", None, None)

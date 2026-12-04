@@ -61,6 +61,10 @@ connection check makes a small request that your provider may charge for.
 ./start.sh
 ```
 
+On a fresh installation, the script builds the application image for both the
+controller and the precision-recall service. It also creates a browser login.
+Read the username and generated password locally in `.memstara/web-auth/client.json`.
+
 Open **http://127.0.0.1:5173/**, or the URL printed by the script if you changed
 `MEMSTARA_WEB_PORT` in `.env`. The first build may take several minutes.
 After the ready message, you can close the terminal.

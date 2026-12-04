@@ -263,7 +263,7 @@ def stage_of(worker_key: str) -> str:
 # The caller supplies the servers and names allowed for a role. The returned definitions are the
 # tools the worker can actually request.
 # For a worked input to tools_for(), see test_mapping_stage_still_has_catalog in
-# ../../../tests/test_dataset_blind_questions.py.
+# ../../../tests/test_question_input_isolation.py.
 def tools_for(
     registry: Any,
     servers: set[str],
@@ -303,7 +303,7 @@ def tools_for(
 
     allowed = only | optional_tools(active_plan(), candidate=bool({"propose_questions", "create_task"} & only))
     result = [t for t in picked if t.get("tool_name") in allowed]
-    from memstara.pipeline.question_isolation import enabled as blind_enabled, tools_for as blind_tools
-    if "propose_questions" in only and blind_enabled(active_plan()):
-        result = blind_tools(result, active_plan())
+    from memstara.pipeline.question_isolation import enabled as question_isolation_enabled, tools_for as question_tools_for
+    if "propose_questions" in only and question_isolation_enabled(active_plan()):
+        result = question_tools_for(result, active_plan())
     return result

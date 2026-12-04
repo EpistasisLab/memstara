@@ -154,9 +154,9 @@ A separate tracked HeartFailure copy is included in `examples/heart-failure/`; u
 
 | Study | Local dataset | Local knowledge root |
 |---|---|---|
-| HIV | `resources/datasets/hiv/dataset.csv` | `resources/knowledge/hiv/` |
+| HIV | `resources/datasets/hiv/dataset.csv` | `resources/knowledge/hiv-combined/` |
 | Heart failure | `resources/datasets/heart-failure/dataset.csv` | `resources/knowledge/heart-failure/` |
-| Alternate HIV suppression corpus | No implied dataset binding | `resources/knowledge/hiv-suppression/` |
+| Alternate HIV suppression corpus | No implied dataset binding | `resources/knowledge/hiv-combined/HIV-Suppression-Literature/hiv-suppression/` |
 
 `resources/manifests/sources.local.json` inventories these paths; it is not a completed research
 contract. `resources/manifests/materials.local.json` records source-to-copy hashes. If a deployment

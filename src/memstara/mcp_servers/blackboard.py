@@ -299,7 +299,7 @@ async def create_task(
                 from memstara.pipeline.evidence_review import final_review
                 evidence_review = final_review(snapshot, os.environ.get("MEMSTARA_RUN_CONFIG", ""), trial,
                                                feature_mapping, perspective, path_uses)
-                from memstara.pipeline.concept_evidence_review import task_review
+                from memstara.pipeline.archived_concept_assessment import task_review
                 semantic_review = task_review(os.environ.get("MEMSTARA_RUN_CONFIG", ""), question_id, run_tag)
                 task_id = await conn.fetchval(
                     """
@@ -863,7 +863,7 @@ async def submit_result(
                         if isinstance(payload, str):
                             payload = json.loads(payload)
                         if payload.get("exploration_id"):
-                            from memstara.pipeline.blind_matching import verify_task
+                            from memstara.pipeline.concept_feature_matching import verify_task
                             await verify_task(conn, cur, payload, plan, branch["source_task_id"] if branch else task_id)
                         else:
                             contract = validate_saved(payload.get("question_contract"), cur["perspective"], plan)
@@ -1355,7 +1355,7 @@ def get_feature_evidence(reference: str, feature: str | None = None) -> str:
         return json.dumps({"error": str(exc) if isinstance(exc, ValueError) else "Feature evidence unavailable"})
 
 
-# For a worked input to read_results(), see test_receipt_is_blind_and_handoff_is_idempotent in
+# For a worked input to read_results(), see test_receipt_omits_dataset_columns_and_handoff_is_idempotent in
 # ../../../tests/integration/test_hypothesis_exploration_postgres.py.
 @mcp.tool()
 async def read_results(

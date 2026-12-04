@@ -86,3 +86,35 @@ async def test_upgrade_lock_timeout_is_bounded_and_retry_succeeds(database):
             await asyncio.wait_for(blackboard.create(), timeout=12)
         assert await database.fetchval('SELECT count(*) FROM memstara_blackboard') == 0
     await blackboard.create()
+
+
+async def test_final_selection_survives_column_rename(database):
+    await database.execute("ALTER TABLE memstara_hypothesis_explorations "
+                           "RENAME COLUMN final_feature_selection TO final_feature_review")
+    decision = {"columns": ["age"], "input": {"candidates": ["age", "height"]}}
+    eid = await database.fetchval(
+        "INSERT INTO memstara_hypothesis_explorations "
+        "(experiment_id, combination_id, run_tag, pipeline_number, replicate, final_feature_review) "
+        "VALUES ('upgrade', 'one', 'test', 1, 1, $1) RETURNING exploration_id", json.dumps(decision))
+    await blackboard.create()
+    await blackboard.create()
+    saved = await database.fetchval("SELECT final_feature_selection FROM memstara_hypothesis_explorations "
+                                    "WHERE exploration_id=$1", eid)
+    assert json.loads(saved) == decision
+
+
+async def test_cosine_upgrade_preserves_history_and_enforces_floor_on_new_matches(database, tmp_path):
+    from memstara.pipeline.hypothesis_storage import open_exploration, register_concept
+
+    eid = await open_exploration(database, "upgrade", tmp_path, None, 1)
+    cid = await register_concept(database, eid, 1, 0, "Age", "reason", [])
+    table = "memstara_hypothesis_feature_matches"
+    await database.execute(f"ALTER TABLE {table} DROP CONSTRAINT hypothesis_match_minimum_cosine")
+    insert = f"INSERT INTO {table} (concept_id, feature_name, cosine_similarity) VALUES ($1,$2,$3)"
+    await database.execute(insert, cid, "historical", 0.75)
+    await blackboard.create()
+    await blackboard.create()
+    with pytest.raises(asyncpg.CheckViolationError):
+        await database.execute(insert, cid, "below", 0.849999)
+    await database.execute(insert, cid, "boundary", 0.85)
+    assert await database.fetchval(f"SELECT count(*) FROM {table} WHERE concept_id=$1", cid) == 2

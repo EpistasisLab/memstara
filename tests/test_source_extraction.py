@@ -1,4 +1,4 @@
-# This test imports local code from ../src/memstara/pipeline/blind_matching.py and
+# This test imports local code from ../src/memstara/pipeline/concept_feature_matching.py and
 # ../src/memstara/pipeline/source_discovery.py.
 # Cases include "collect every source and replay without reregistering" and "graph decision 400 is
 # audited and allows source extraction".
@@ -9,8 +9,8 @@ import json
 from contextlib import nullcontext
 from unittest.mock import AsyncMock, Mock
 
-from memstara.pipeline import blind_matching, source_extraction as extraction
-from memstara.pipeline.hypothesis_exploration import tool
+from memstara.pipeline import concept_feature_matching, source_extraction as extraction
+from memstara.pipeline.exploration_session import tool
 
 
 def test_collect_every_source_and_replay_without_reregistering(monkeypatch):
@@ -85,8 +85,8 @@ def test_same_label_two_origins_scored_once_both_receive_matches(monkeypatch):
     monkeypatch.setattr(asyncio, "to_thread", inline)
     score = Mock(return_value={"feature": 0.91})
     save = AsyncMock()
-    monkeypatch.setattr(blind_matching, "complete_matches", save)
-    assert asyncio.run(blind_matching.process_pending(conn, 10, {"feature"}, score=score))
+    monkeypatch.setattr(concept_feature_matching, "complete_matches", save)
+    assert asyncio.run(concept_feature_matching.process_pending(conn, 10, {"feature"}, score=score))
     score.assert_called_once_with("shared", {"feature"})
     assert [call.args[2:] for call in save.await_args_list] == [(1, {"feature": 0.91}), (2, {"feature": 0.91})]
 
@@ -115,7 +115,7 @@ def test_bad_source_submission_preserves_other_sources_and_continues(monkeypatch
 
 
 def test_search_gaps_are_offered_before_prediction_choice():
-    from memstara.pipeline import hypothesis_exploration as ex, source_discovery as sd
+    from memstara.pipeline import okf_exploration as ex, source_discovery as sd
     gaps = [{"collection": k, "pending_tool": v} for k, v in sd.SEARCH.items()]
     plan = {"_discovery_group": "all", "_draw_number": 1, "_registration_gaps": gaps,
             "_lead_review": {"status": "choose_row", "rows": [{"source_id": "p", "path_id": "line-1"}]},
@@ -132,13 +132,13 @@ def test_search_gaps_are_offered_before_prediction_choice():
 
 
 def test_graph_decision_400_is_audited_and_allows_source_extraction():
-    from memstara.pipeline import hypothesis_exploration as ex
+    from memstara.pipeline import okf_exploration as ex
     class BadRequest(Exception):
         status_code = 400
     s = {"messages": [{"role": "user", "content": "{}"}]}
     conn = AsyncMock()
-    turns = asyncio.run(ex.process_model_turn(conn, 1, s, 15,
+    turns = asyncio.run(ex.request_graph_path_decision(conn, 1, s, 15,
         {"hypothesis_policy": {"source_candidate_extraction": extraction.VERSION}},
-        AsyncMock(side_effect=BadRequest()), graph_decision=True))
+        AsyncMock(side_effect=BadRequest())))
     assert turns == 15 and s["graph_decision_requested"]
     assert s["graph_decision_error"]["http_status"] == 400

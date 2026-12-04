@@ -16,6 +16,8 @@ from collections.abc import AsyncIterator
 
 import asyncpg  # the async PostgreSQL driver
 
+from memstara.pipeline.experiment_policy import MATCH_COSINE_MINIMUM
+
 # Every state a task can be in.
 #
 # Claims increment `attempts`; the pipeline retries recoverable stage failures.
@@ -367,8 +369,19 @@ CREATE TABLE IF NOT EXISTS memstara_hypothesis_explorations (
     UNIQUE (experiment_id, combination_id, run_tag, pipeline_number, replicate)
 );
 
+-- Preserve completed decisions when upgrading a database with the original column name.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_attribute
+               WHERE attrelid = 'memstara_hypothesis_explorations'::regclass
+                 AND attname = 'final_feature_review' AND NOT attisdropped) THEN
+        ALTER TABLE memstara_hypothesis_explorations
+            RENAME COLUMN final_feature_review TO final_feature_selection;
+    END IF;
+END $$;
+
 ALTER TABLE memstara_hypothesis_explorations ADD COLUMN IF NOT EXISTS
-    final_feature_review JSONB;
+    final_feature_selection JSONB;
 ALTER TABLE memstara_hypothesis_explorations ADD COLUMN IF NOT EXISTS
     registration_writer UUID NOT NULL DEFAULT gen_random_uuid();
 ALTER TABLE memstara_hypothesis_explorations ADD COLUMN IF NOT EXISTS
@@ -393,9 +406,21 @@ ALTER TABLE memstara_hypothesis_concepts ADD COLUMN IF NOT EXISTS match_requeste
 CREATE TABLE IF NOT EXISTS memstara_hypothesis_feature_matches (
     concept_id BIGINT NOT NULL REFERENCES memstara_hypothesis_concepts,
     feature_name TEXT NOT NULL,
-    cosine_similarity DOUBLE PRECISION NOT NULL CHECK (cosine_similarity >= 0.7 AND cosine_similarity < 'Infinity'),
+    cosine_similarity DOUBLE PRECISION NOT NULL CONSTRAINT hypothesis_match_minimum_cosine
+        CHECK (cosine_similarity >= {MATCH_COSINE_MINIMUM} AND cosine_similarity < 'Infinity'),
     PRIMARY KEY (concept_id, feature_name)
 );
+
+-- Enforce the same floor on future writes to older databases, preserving historical results.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM pg_constraint
+                   WHERE conrelid='memstara_hypothesis_feature_matches'::regclass
+                     AND conname='hypothesis_match_minimum_cosine') THEN
+        ALTER TABLE memstara_hypothesis_feature_matches ADD CONSTRAINT hypothesis_match_minimum_cosine
+            CHECK (cosine_similarity >= {MATCH_COSINE_MINIMUM} AND cosine_similarity < 'Infinity') NOT VALID;
+    END IF;
+END $$;
 """
 
 #: The table names this file is responsible for. --drop shows this list when it asks.

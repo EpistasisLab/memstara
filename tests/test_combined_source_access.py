@@ -1,6 +1,6 @@
 # This test imports local code from ../src/memstara/research_visibility.py.
-# Cases include "combined and original allowed other sources blocked" and "deployed pin limits new
-# runs and preserves historical access".
+# Cases include "combined and original allowed other sources blocked" and "deployed policy uses only
+# the combined HIV corpus".
 """Allow both saved HIV corpora without broadening access to other sources."""
 import json
 
@@ -36,7 +36,7 @@ def test_invalid_knowledge_allowlist_rejected(tmp_path, paths):
         selection_policy(tmp_path)
 
 
-def test_deployed_pin_limits_new_runs_and_preserves_historical_access(tmp_path):
+def test_deployed_policy_uses_only_the_combined_hiv_corpus(tmp_path):
     from pathlib import Path
     from memstara.research_visibility import require_new_knowledge, visible_records
 
@@ -47,7 +47,9 @@ def test_deployed_pin_limits_new_runs_and_preserves_historical_access(tmp_path):
     assert Path(combined).name == "hiv-combined"
     config = {"dataset_path": policy["allowed_sources"]["dataset_path"], "knowledge_path": combined}
     legacy = {**config, "knowledge_path": "/app/resources/knowledge/hiv"}
-    require_source_access(legacy, tmp_path)
+    require_source_access(config, tmp_path)
+    with pytest.raises(ValueError, match="not permitted"):
+        require_source_access(legacy, tmp_path)
     require_new_knowledge(config, policy)
     require_new_knowledge({"knowledge_mode": "llm_only"}, policy)
     with pytest.raises(ValueError, match="hiv-combined"):

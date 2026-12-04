@@ -50,8 +50,9 @@ fi
 # Browser authentication is required for static pages and both proxied APIs.
 # Credentials stay in the ignored installation directory, outside image layers.
 # Configure once (or rotate) with: python3 deployment/setup-web-auth.py
-if [ ! -f .memstara/web-auth/htpasswd ] || [ ! -f .memstara/web-auth/client.json ]; then
-    echo "Configure browser login first: python3 deployment/setup-web-auth.py" >&2
+if { [ -e .memstara/web-auth/htpasswd ] || [ -e .memstara/web-auth/client.json ]; } &&
+   { [ ! -f .memstara/web-auth/htpasswd ] || [ ! -f .memstara/web-auth/client.json ]; }; then
+    echo "Incomplete saved browser credentials. Restore the pair or rotate with deployment/setup-web-auth.py." >&2
     exit 1
 fi
 if [ "$reset_execution_history" = true ]; then
@@ -103,6 +104,12 @@ fi
 # Keep the preparer image identifier for a possible later port-conflict retry.
 unset MEMSTARA_WEB_PORT
 preparer_image=$(cat "$bootstrap_image")
+if [ ! -f .memstara/web-auth/client.json ]; then
+    docker run --rm --user "$(id -u):$(id -g)" \
+        --mount "type=bind,source=$(pwd),target=/project" "$preparer_image" \
+        python /app/deployment/setup-web-auth.py --initialize /project/.memstara/web-auth
+    echo "First login: open .memstara/web-auth/client.json locally for your username and generated password."
+fi
 if ! sh deployment/select-web-port.sh "$preparer_image"; then
     echo "Could not select a web port. Existing application services were not restarted." >&2
     exit 1

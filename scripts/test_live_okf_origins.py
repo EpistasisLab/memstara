@@ -66,7 +66,7 @@ async def main():
     os.environ["AGENTIC_OKF_BUNDLE_DIR"] = str(corpus)
     from memstara import blackboard, path_reporting
     from memstara.pipeline.hypothesis_exploration import explore
-    from memstara.pipeline.concept_path_review import VERSION
+    from memstara.pipeline.graph_path_assessment import VERSION
     from memstara.mcp_servers import okf
 
     plan.update(run_tag=tag, trials=1, knowledge_path=str(corpus))
@@ -91,7 +91,7 @@ async def main():
             return json.loads(getattr(okf, name)(**args))
         print("START", case, flush=True)
         reasons = {}
-        task = await explore(conn, root, plan, 0, 0, read_okf=read, no_task_reasons=reasons)
+        task = await explore(conn, root, plan, 0, 0, read_source=read, no_task_reasons=reasons)
         exp = await conn.fetchrow("select * from memstara_hypothesis_explorations where run_tag=$1", tag)
         records = await conn.fetch("select * from memstara_hypothesis_concepts where exploration_id=$1 order by concept_id", exp["exploration_id"])
         matches = await conn.fetch("""select m.* from memstara_hypothesis_feature_matches m

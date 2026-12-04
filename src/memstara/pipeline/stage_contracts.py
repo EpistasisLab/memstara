@@ -9,10 +9,10 @@ Historical names/worker IDs are compatibility identifiers, never migration targe
 from dataclasses import dataclass
 import re
 
-from memstara.pipeline.concept_evidence_review import is_review_stage
+from memstara.pipeline.archived_concept_assessment import is_archived_assessment_stage
 
 VERSION = "board_stage_contracts_v1"
-QUESTION_INPUT_POLICY = "dataset_blind_questions_v1"
+QUESTION_INPUT_POLICY = "isolated_question_inputs_v1"
 
 
 @dataclass(frozen=True)
@@ -81,7 +81,7 @@ LEGACY_QUESTION_TOOLS = CONTRACTS["question"].tools | {"read_question_catalog"}
 
 
 def stage_key(stage):
-    if is_review_stage(stage) or stage in ("concept_evidence_review", "question_review"):
+    if is_archived_assessment_stage(stage) or stage in ("concept_evidence_review", "question_review"):
         return "concept_evidence_review"
     match = re.fullmatch(r"(question|hypothesis|data|ml|interpret(?:er)?|report)(?:[#0-9-].*)?", stage)
     if not match:
@@ -99,7 +99,7 @@ def new_hypothesis_mode(knowledge_mode, data_mode):
 
 def require_dataset_exploration(policy):
     """Reject frozen runs which would dispatch the retired question writer."""
-    if policy.get("mode") != "matcher_no_feedback" or policy.get("no_knowledge_matching") != "blind_v1":
+    if policy.get("mode") != "matcher_no_feedback" or policy.get("no_knowledge_matching") != "concept_feature_matching_v1":
         raise ValueError("The legacy dataset question writer is retired. Start a new dataset experiment.")
 
 
@@ -110,7 +110,7 @@ def hypothesis_mode(plan, wave):
     from memstara.pipeline.no_knowledge import selected
 
     if selected(plan, wave):
-        return mode if plan["hypothesis_policy"].get("no_knowledge_matching") == "blind_v1" else "legacy"
+        return mode if plan["hypothesis_policy"].get("no_knowledge_matching") == "concept_feature_matching_v1" else "legacy"
     return "legacy" if no_external_knowledge(plan) else mode
 
 

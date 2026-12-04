@@ -30,7 +30,7 @@ def test_worker_compatibility_and_readable_inventory():
     assert len(json.loads(json.dumps(contracts.describe()))['stages']) == 7
 
 
-@pytest.mark.parametrize('mode', ['legacy','blind','no_okf'])
+@pytest.mark.parametrize('mode', ['legacy','isolated','no_okf'])
 @pytest.mark.parametrize('report_only,no_curator', [(False,False),(True,False),(False,True)])
 def test_provisioned_tools_satisfy_shared_startup_requirements(monkeypatch,tmp_path,mode,report_only,no_curator):
     plan = {} if mode=='legacy' else {'question_input_policy':contracts.QUESTION_INPUT_POLICY}

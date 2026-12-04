@@ -1,4 +1,4 @@
-# To trace how this module is used, follow its import in llm.py and hypothesis_exploration.py.
+# To trace how this module is used, follow its import in llm.py and exploration_session.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_motoro_transport_contract.py.
 """Temporary Motoro transport compatibility boundary, not an execution engine.
 

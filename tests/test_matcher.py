@@ -211,7 +211,7 @@ def test_candidates_carry_structure_only(fake_encoder) -> None:
     """The payload is name, type, score — never a patient statistic (§6.7.1, §13).
 
     A prevalence or a coverage count riding along here would put a distribution
-    in front of every data-blind agent in the roster, which is the leakage the
+    in front of every agent without dataset access in the roster, which is the leakage the
     binding-level invariant exists to prevent.
     """
     m = _matcher(LAB_ENTRIES, fake_encoder)

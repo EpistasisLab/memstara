@@ -26,7 +26,7 @@ The ML and interpreter agents use the same [instructions for claiming and submit
 Keep the stage and execution mode fixed, then imagine switching skills. A rule that every eligible skill must follow belongs in `instructions/`. A judgment or method that depends on the chosen skill belongs in `skills/`. The controller supplies the scheduled skill when it builds the stage prompt.
 
 - **Same stage, different skill.** Switching from psychiatric and substance-use exploration to immunology and medication keeps `exploration_instruction.md` in place. Both skills follow the same registration procedure. The selected skill guides which relationships to investigate in the material.
-- **Same skill, different stage.** In Experiment 36, Pipeline 1, Rep 1, the psychiatric and substance-use skill guided both exploration (7 concepts) and final selection (8 of 20 unique candidates). The controller ran the matcher between those stages. The final review instructions define when selection begins and which names are eligible. The skill’s **Selecting features** section guides which eligible names best represent the domain concepts. It takes effect when the candidate list arrives.
+- **Same skill, different stage.** In Experiment 36, Pipeline 1, Rep 1, the psychiatric and substance-use skill guided both exploration (7 concepts) and final selection (8 of 20 unique candidates). The controller ran the matcher between those stages. The final selection instructions define when selection begins and which names are eligible. The skill’s **Selecting features** section guides which eligible names best represent the domain concepts. It takes effect when the candidate list arrives.
 
 English Markdown supplies runtime text. Korean translations and Word review copies are for readers.
 
@@ -34,7 +34,7 @@ English Markdown supplies runtime text. Korean translations and Word review copi
 
 | Role | Instructions: shared procedure | Skills: selected method or perspective | Reason for the split |
 |---|---|---|---|
-| Hypothesis | Register concepts during exploration. Select columns from matcher candidates during final review. | Psychiatric skills emphasize diagnoses and comorbidities. Immunology and medication skills emphasize immune measurements and drug interactions. | Domains share the registration and selection procedure. The same domain perspective applies across both stages of a run. |
+| Hypothesis | Register concepts during exploration. Select columns from matcher candidates during final selection. | Psychiatric skills emphasize diagnoses and comorbidities. Immunology and medication skills emphasize immune measurements and drug interactions. | Domains share the registration and selection procedure. The same domain perspective applies across both stages of a run. |
 | Data | Claim the saved columns and submit one split plan per replicate in a two-way run. | Choose a 70/30, 50/50 or user-defined train/test ratio. | Changing the allocation preserves the selected columns and submission fields. |
 | ML | Train the designated model on the prepared split and record its evaluation and results. | Explicit model skills choose allowed settings. An empty ML choice uses server-fixed logistic regression. | Experiments vary the estimator and who sets its parameters while keeping a common handoff to interpretation. |
 | Interpretation | Read the saved ML results and submit the full interpretation in the interpretation field. | SHAP explains feature contributions. LIME explains behavior around individual predictions. | Either method must attach its output to the same task. |
@@ -52,7 +52,7 @@ The last column describes Experiment 36, Pipeline 1, Rep 1. Other choices remain
 |---|---|---|
 | [instructions/exploration_instruction.md](hypothesis_agent/instructions/exploration_instruction.md) | When the run uses OKF, read source material and register concepts with evidence before seeing matched columns. | Used |
 | [instructions/exploration_instruction_no_knowledge.md](hypothesis_agent/instructions/exploration_instruction_no_knowledge.md) | In model-knowledge-only exploration, register concepts from general knowledge without OKF retrieval. | Other mode |
-| [instructions/final_feature_review.md](hypothesis_agent/instructions/final_feature_review.md) | After matching, choose only from the supplied unique names, using the same domain skill. | Used |
+| [instructions/final_feature_selection.md](hypothesis_agent/instructions/final_feature_selection.md) | After matching, choose only from the supplied unique names, using the same domain skill. | Used |
 | [skills/hiv/addiction-psychiatric-substance-use-v2-AI.md](hypothesis_agent/skills/hiv/addiction-psychiatric-substance-use-v2-AI.md) | In HIV designs this is the first corpus default when the hypothesis choice is empty. Focus on psychiatric and substance-use concepts. | Selected |
 | [skills/hiv/sdoh-v2-AI.md](hypothesis_agent/skills/hiv/sdoh-v2-AI.md) | Select to investigate housing, social support or access to care and identify proxy measurements. | Other choice |
 | [skills/hiv/hiv-all-domains-v2-AI.md](hypothesis_agent/skills/hiv/hiv-all-domains-v2-AI.md) | Select to follow evidence across any HIV predictor domain, including a single domain if appropriate. | Other choice |
@@ -115,7 +115,7 @@ The last column describes Experiment 36, Pipeline 1, Rep 1. Other choices remain
 | A skill's research perspective or model-specific procedure | The role's `skills/` directory | Runs that select the skill. For example, the logistic regression procedure lives in [ml_logistic_regression.md](ml_agent/skills/ml_logistic_regression.md). |
 | A stage's procedure or submission instructions | The role's `instructions/` directory | Calls that use the template. The role tables show when each template applies. |
 | Tool documentation for the ML agent | [ML references](ml_agent/references/) | ML calls configured to use that reference. The hypothesis stage retrieves clinical evidence separately through OKF. |
-| The hypothesis matcher's score threshold or candidate limit per concept | [Experiment policy](../pipeline/experiment_policy.py) and [matching code](../pipeline/blind_matching.py) | Settings saved for new experiments and candidates returned by the matcher. The [final review code](../pipeline/final_feature_review.py) builds the input for final selection. |
+| The hypothesis matcher's score threshold or candidate limit per concept | [Experiment policy](../pipeline/experiment_policy.py) and [matching code](../pipeline/concept_feature_matching.py) | Settings saved for new experiments and candidates returned by the matcher. The [final selection code](../pipeline/final_feature_selection.py) builds the input for final selection. |
 
 ## Follow one ML call
 
@@ -131,8 +131,8 @@ In `matcher_no_feedback`, the hypothesis agent proposes predictor concepts for t
 
 ## Feature selection
 
-1. **Candidate retrieval.** For each concept, new `matcher_no_feedback` experiments keep up to five eligible columns with the highest cosine similarity scores at or above 0.85. See the [experiment policy](../pipeline/experiment_policy.py) for the settings and the [matcher](../pipeline/blind_matching.py) for their application.
-2. **Final selection.** The final review code merges column names matched across concepts, removes duplicates, and supplies the candidates in dataset order. The input fields are `objective`, `target`, `hypothesis_skill`, and `candidates`. The hypothesis agent applies its original skill and final selection instructions to choose the columns it needs. The number selected can vary. [Final review code](../pipeline/final_feature_review.py) · [Selection instructions](hypothesis_agent/instructions/final_feature_review.md)
+1. **Candidate retrieval.** For each concept, new `matcher_no_feedback` experiments keep up to five eligible columns with the highest cosine similarity scores at or above 0.85. See the [experiment policy](../pipeline/experiment_policy.py) for the settings and the [matcher](../pipeline/concept_feature_matching.py) for their application.
+2. **Final selection.** The final selection code merges column names matched across concepts, removes duplicates, and supplies the candidates in dataset order. The input fields are `objective`, `target`, `hypothesis_skill`, and `candidates`. The hypothesis agent applies its original skill and final selection instructions to choose the columns it needs. The number selected can vary. [Final selection code](../pipeline/final_feature_selection.py) · [Selection instructions](hypothesis_agent/instructions/final_feature_selection.md)
 
 ## ML references
 

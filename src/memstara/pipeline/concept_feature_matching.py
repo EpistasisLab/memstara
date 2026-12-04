@@ -1,8 +1,10 @@
 # To trace how this module is used, follow its import in hypothesis_exploration.py and
-# final_feature_review.py.
+# final_feature_selection.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_source_extraction.py and
 # ../../../tests/integration/test_hypothesis_exploration_postgres.py.
 """Controller-owned matching and atomic handoff for one hypothesis exploration."""
+
+from memstara.pipeline.experiment_policy import final_selection_record
 
 import asyncio
 import json
@@ -17,17 +19,17 @@ from memstara.pipeline.experiment_policy import MATCH_COSINE_MINIMUM, MAX_MATCHE
 from memstara.pipeline.hypothesis_storage import complete_matches
 
 
-def accepted_scores(matcher, concept, allowed, *, minimum=MATCH_COSINE_MINIMUM, limit=MAX_MATCHES_PER_CONCEPT):
+def accepted_scores(matcher, concept, allowed, *, limit=MAX_MATCHES_PER_CONCEPT):
     (result,) = matcher.match_many([concept], top_k=max(1, len(matcher.entries)))
     # VerifiedMatcher ranks by descending raw cosine, then ascending feature name.
-    eligible = (m for m in result.matches if m.feature_name in allowed and m.similarity >= minimum)
+    eligible = (m for m in result.matches if m.feature_name in allowed and m.similarity >= MATCH_COSINE_MINIMUM)
     return {m.feature_name: m.similarity for m in islice(eligible, limit)}
 
 
-def score_concept(concept, allowed, *, minimum=MATCH_COSINE_MINIMUM, limit=MAX_MATCHES_PER_CONCEPT):
+def score_concept(concept, allowed, *, limit=MAX_MATCHES_PER_CONCEPT):
     from memstara.matcher.service import get_matcher
 
-    return accepted_scores(get_matcher(), concept, allowed, minimum=minimum, limit=limit)
+    return accepted_scores(get_matcher(), concept, allowed, limit=limit)
 
 
 # When tracing stored results from record_error(), check memstara_hypothesis_concepts,
@@ -85,6 +87,9 @@ async def process_pending(conn, exploration, allowed, *, score=score_concept, re
                 if name not in score_cache:
                     score_cache[name] = await asyncio.to_thread(score, name, allowed)
                 scores = score_cache[name]
+                # scores maps candidate column names to cosine scores for this one concept.
+                # hypothesis_storage.complete_matches() saves those pairs under cid. After all
+                # pending concepts finish, explore() continues in final_feature_selection.py.
                 await complete_matches(conn, exploration, cid, scores)
                 break
             except Exception as exc:
@@ -130,7 +135,7 @@ def select_matched_columns(names, plan, trial):
     }
 
 
-def reviewed_columns(decision, names, plan):
+def validate_selected_columns(decision, names, plan):
     columns = decision.get("columns")
     if not isinstance(columns, list):
         raise ValueError(f"Final selection columns must be an array, received {type(columns).__name__}")
@@ -178,8 +183,8 @@ async def handoff(conn, exploration, plan, trial):
             """SELECT c.question_id,c.concept_id,c.concept_name,c.rationale,c.okf_evidence,
                 m.feature_name,m.cosine_similarity FROM memstara_hypothesis_concepts c
                 JOIN memstara_hypothesis_feature_matches m USING(concept_id)
-                WHERE c.exploration_id=$1 ORDER BY c.concept_id,m.feature_name""",
-            exploration,
+                WHERE c.exploration_id=$1 AND m.cosine_similarity >= $2 ORDER BY c.concept_id,m.feature_name""",
+            exploration, MATCH_COSINE_MINIMUM,
         )
         if not rows:
             await conn.execute(
@@ -195,11 +200,11 @@ async def handoff(conn, exploration, plan, trial):
         names = {row["feature_name"] for row in rows}
         draw = None
         decision = None
-        if plan["hypothesis_policy"].get("final_feature_review"):
-            if run["final_feature_review"] is None:
+        if final_selection_record(plan["hypothesis_policy"]):
+            if run["final_feature_selection"] is None:
                 raise ValueError("Missing final hypothesis agent selection")
-            decision = json.loads(run["final_feature_review"])
-            columns = reviewed_columns(decision, names, plan)
+            decision = json.loads(run["final_feature_selection"])
+            columns = validate_selected_columns(decision, names, plan)
             if not columns:
                 await conn.execute(
                     "UPDATE memstara_hypothesis_explorations SET stop_reason='no_features_selected', "
@@ -236,7 +241,7 @@ async def handoff(conn, exploration, plan, trial):
             plan=plan["evaluation"],
             config_hash=plan.get("config_hash"),
             skills=task_books(plan, trial),
-            hypothesis_policy=plan["hypothesis_policy"],
+            hypothesis_policy={**plan["hypothesis_policy"], "minimum_cosine_similarity": MATCH_COSINE_MINIMUM},
             exploration_id=exploration,
             feature_mapping=mappings,
             origin_wave=trial // plan["trials"],
@@ -245,11 +250,13 @@ async def handoff(conn, exploration, plan, trial):
         from memstara.pipeline.feature_selection import validate
 
         if decision is not None:
-            evaluation["final_feature_review"] = {"candidate_count": len(names), "selected_count": len(columns)}
+            evaluation["final_feature_selection"] = {"candidate_count": len(names), "selected_count": len(columns)}
         if draw is not None:
             evaluation["matched_feature_draw"] = draw
         if selection := validate(columns, plan, trial):
             evaluation["feature_selection"] = selection
+        # The Data task carries the unique selected columns and their individual concept links
+        # in evaluation["feature_mapping"]. Its task ID travels back to board.run() via explore_wave().
         target = plan["y_column"]
         task = await conn.fetchval(
             """INSERT INTO memstara_blackboard
@@ -273,11 +280,11 @@ async def handoff(conn, exploration, plan, trial):
         return task
 
 
-# For a worked input to verify_task(), see test_final_review_controls_data_handoff in
+# For a worked input to verify_task(), see test_final_selection_controls_data_handoff in
 # ../../../tests/integration/test_hypothesis_exploration_postgres.py.
 async def verify_task(conn, task, evaluation, plan, source_task):
     row = await conn.fetchrow(
-        """SELECT run_tag, replicate, pipeline_number, final_feature_review FROM memstara_hypothesis_explorations
+        """SELECT run_tag, replicate, pipeline_number, final_feature_selection FROM memstara_hypothesis_explorations
         WHERE exploration_id=$1 AND data_task_id=$2 AND exploration_finished""",
         evaluation["exploration_id"],
         source_task,
@@ -286,15 +293,15 @@ async def verify_task(conn, task, evaluation, plan, source_task):
         raise ValueError("Task does not belong to the frozen matcher exploration")
     matches = await conn.fetch(
         """SELECT DISTINCT feature_name FROM memstara_hypothesis_feature_matches
-        JOIN memstara_hypothesis_concepts USING(concept_id) WHERE exploration_id=$1""",
-        evaluation["exploration_id"],
+        JOIN memstara_hypothesis_concepts USING(concept_id) WHERE exploration_id=$1 AND cosine_similarity >= $2""",
+        evaluation["exploration_id"], MATCH_COSINE_MINIMUM,
     )
     names = {r["feature_name"] for r in matches}
     draw = None
-    if plan["hypothesis_policy"].get("final_feature_review"):
-        if row["final_feature_review"] is None:
+    if final_selection_record(plan["hypothesis_policy"]):
+        if row["final_feature_selection"] is None:
             raise ValueError("Missing final hypothesis agent selection")
-        expected = reviewed_columns(json.loads(row["final_feature_review"]), names, plan)
+        expected = validate_selected_columns(json.loads(row["final_feature_selection"]), names, plan)
     else:
         expected, draw = select_matched_columns(names, plan, task["trial"])
     if evaluation.get("matched_feature_draw") != draw:

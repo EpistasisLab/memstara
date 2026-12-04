@@ -1,10 +1,12 @@
 # To trace how this module is used, follow its import in hypothesis_exploration.py and
-# final_feature_review.py.
+# final_feature_selection.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_empty_selection.py.
 """Link an empty final selection to its matched concepts without changing the model input."""
 
 import json
 import re
+
+from memstara.pipeline.experiment_policy import MATCH_COSINE_MINIMUM
 
 CATEGORIES = ("complementary_measurement", "outside_hypothesis", "insufficient_context", "other")
 
@@ -28,9 +30,9 @@ async def audit(conn, exploration, notes=()):
         """SELECT c.concept_id,c.concept_name,c.rationale,c.okf_evidence,
                   m.feature_name,m.cosine_similarity
            FROM memstara_hypothesis_concepts c
-           LEFT JOIN memstara_hypothesis_feature_matches m USING(concept_id)
+           LEFT JOIN memstara_hypothesis_feature_matches m ON m.concept_id=c.concept_id AND m.cosine_similarity >= $2
            WHERE c.exploration_id=$1 ORDER BY c.concept_id,m.cosine_similarity DESC,m.feature_name""",
-        exploration,
+        exploration, MATCH_COSINE_MINIMUM,
     )
     names = {r["feature_name"] for r in rows if r["feature_name"] is not None}
     reasons = {}
@@ -59,5 +61,5 @@ async def audit(conn, exploration, notes=()):
         if row["feature_name"] is not None:
             concept["matches"].append({"column": row["feature_name"], "similarity": row["cosine_similarity"],
                                        "label_comparison": label_comparison(row["concept_name"], row["feature_name"])})
-    return {"concepts": list(concepts.values()), "candidate_reviews": reasons,
+    return {"concepts": list(concepts.values()), "candidate_exclusion_reasons": reasons,
             "without_individual_reason": sorted(names - reasons.keys()), "invalid_notes": invalid}

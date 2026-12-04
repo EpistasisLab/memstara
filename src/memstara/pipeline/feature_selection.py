@@ -3,6 +3,8 @@
 # ../../../tests/test_selection_search.py.
 """Frozen original-column selection policy for web All Combinations runs."""
 
+from memstara.pipeline.experiment_policy import final_selection_record
+
 import hashlib
 import json
 import random
@@ -67,8 +69,8 @@ def context(plan, wave):
         mode, sampling = "matcher_no_feedback", "cosine_threshold"
         minimum, maximum = 1, len(pool)
         limit = plan["hypothesis_policy"].get("uniform_subset_on_overflow")
-        if plan["hypothesis_policy"].get("final_feature_review"):
-            sampling = "cosine_threshold_then_hypothesis_review"
+        if final_selection_record(plan["hypothesis_policy"]):
+            sampling = "cosine_threshold_then_hypothesis_selection"
         elif limit is not None:
             maximum = min(limit, maximum)
             sampling = "cosine_threshold_then_uniform_subset_on_overflow"

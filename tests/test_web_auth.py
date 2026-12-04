@@ -8,12 +8,27 @@ import runpy
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener, ProxyHandler
 
 import pytest
+
+
+def test_initial_login_is_generated_once(tmp_path):
+    script = Path(__file__).resolve().parents[1] / "deployment/setup-web-auth.py"
+    command = [sys.executable, str(script), "--initialize", str(tmp_path)]
+    first = subprocess.run(command, capture_output=True, text=True, check=True)
+    saved = (tmp_path / "client.json").read_bytes()
+    login = json.loads(saved)
+    assert login["username"] == "memstara"
+    assert len(login["password"]) >= 32
+    assert login["password"] not in first.stdout + first.stderr
+    assert (tmp_path / "htpasswd").read_text().startswith("memstara:")
+    assert subprocess.run(command, capture_output=True).returncode != 0
+    assert (tmp_path / "client.json").read_bytes() == saved
 
 
 def test_nginx_protects_pages_assets_and_backends(tmp_path):

@@ -497,7 +497,7 @@ class PipelineWorkspace:
                                         "retry_graph_recovery", "retry_source_extraction"),
                     graph_recovery=mode in ("retry_graph_recovery", "retry_source_extraction"),
                     source_extraction=mode == "retry_source_extraction",
-                    updated_feature_review=mode == "retry_empty_feature_selections",
+                    updated_feature_selection=mode == "retry_empty_feature_selections",
                     updated_data_skills=mode == "retry_updated_data_skills",
                     updated_skills=mode == "retry_updated_skills",
                 )

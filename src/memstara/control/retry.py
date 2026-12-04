@@ -13,7 +13,7 @@ from typing import Any
 # earlier execution when tracing a recovered replicate.
 # For a worked input to configuration_for_retry(), see
 # test_retry_preserves_frozen_explanation_length in ../../../tests/test_failed_loop_retry.py.
-def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=False, updated_skills=False, updated_data_skills=False, updated_feature_review=False, graph_recovery=False, source_extraction=False):
+def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=False, updated_skills=False, updated_data_skills=False, updated_feature_selection=False, graph_recovery=False, source_extraction=False):
     if updated_data_skills and (not incomplete or updated_skills):
         raise ValueError("Updated data skills require a selective data-only retry")
     root = Path(record["run_dir"])
@@ -44,14 +44,14 @@ def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=Fa
     selection = None
     if incomplete:
         if (failure.get("status") not in ("failed", "interrupted", "cancelled", "incomplete", "completed_with_skips")
-                and not (updated_feature_review and failure.get("status") == "completed")):
+                and not (updated_feature_selection and failure.get("status") == "completed")):
             raise ValueError("No unfinished execution is available for selective retry")
         if not frozen.get("combination_plan") or frozen["combination_plan"]["total_loops"] != end:
             raise ValueError("Selective retry requires the original complete combination schedule")
         from memstara.pipeline.retry_selection import pending_loops
 
         selection = pending_loops(outcomes, end, saved)
-        if updated_feature_review:
+        if updated_feature_selection:
             from memstara.pipeline.exploration import report_block_reason
             selection = [i for i in selection if report_block_reason(
                 outcomes.get(str(i), {}), i, saved.get("trials", 1)
@@ -128,12 +128,14 @@ def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=Fa
             from memstara.pipeline.source_extraction import VERSION
 
             policy["source_candidate_extraction"] = VERSION
-    if updated_feature_review:
+    if updated_feature_selection:
         from memstara.pipeline.prompts import load_prompt
-        review = result["_retry_experiment_policy"].get("hypothesis_policy", {}).get("final_feature_review")
-        if not isinstance(review, dict) or review.get("version") != "hypothesis_agent_v1":
-            raise ValueError("This execution has no compatible final feature review")
-        review["prompt"] = load_prompt("board/final_feature_review")["system_prompt"]
+        from memstara.pipeline.experiment_policy import final_selection_record
+
+        selection = final_selection_record(result["_retry_experiment_policy"].get("hypothesis_policy", {}))
+        if not isinstance(selection, dict) or selection.get("version") != "hypothesis_agent_v1":
+            raise ValueError("This execution has no compatible final feature selection")
+        selection["prompt"] = load_prompt("board/final_feature_selection")["system_prompt"]
     plan = frozen.get("combination_plan")
     if plan:
         from memstara.combinations import validate_plan

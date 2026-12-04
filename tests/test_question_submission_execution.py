@@ -97,7 +97,7 @@ async def test_mixed_submission_and_final_routes_to_actual_motoro_act(
 @pytest.mark.asyncio
 @pytest.mark.parametrize('restart', [False, True])
 async def test_generation_rounds_do_not_reuse_unpersisted_completed_answers(tmp_path, monkeypatch, restart):
-    from test_dataset_blind_questions import plan
+    from test_question_input_isolation import plan
     from test_paused_recovery import frozen
     from memstara.pipeline import board, core, question_regeneration as regen
     from memstara.pipeline.checkpoint import Checkpoint, current_phase

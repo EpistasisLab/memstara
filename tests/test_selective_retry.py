@@ -109,16 +109,17 @@ def test_request_passes_server_owned_selection(monkeypatch):
     with pytest.raises(ValueError, match="legacy dataset question writer is retired"):
         build_argv(request, [])
     request["_retry_experiment_policy"] = {
-        "hypothesis_policy": {"mode": "matcher_no_feedback", "no_knowledge_matching": "blind_v1"}
+        "hypothesis_policy": {"mode": "matcher_no_feedback", "no_knowledge_matching": "concept_feature_matching_v1"}
     }
     argv = build_argv(request, [])
     assert json.loads(argv[argv.index("--retry-loops") + 1]) == [2, 4]
     assert argv[argv.index("--start-loop") + 1] == "2"
 
 
-def test_retry_empty_selections_after_report_rebuild(source, tmp_path):
+@pytest.mark.parametrize("saved_key", ["final_feature_selection", "final_feature_review"])
+def test_retry_empty_selections_after_report_rebuild(source, tmp_path, saved_key):
     record, config, frozen = source
-    frozen["hypothesis_policy"] = {"final_feature_review": {"version": "hypothesis_agent_v1", "prompt": "old"}}
+    frozen["hypothesis_policy"] = {saved_key: {"version": "hypothesis_agent_v1", "prompt": "old"}}
     (tmp_path / "config.json").write_text(json.dumps(frozen))
     (tmp_path / "pipeline_status.json").write_text('{"status":"completed"}')
     (tmp_path / "iteration_outcomes.json").write_text(json.dumps({
@@ -127,10 +128,12 @@ def test_retry_empty_selections_after_report_rebuild(source, tmp_path):
         "35": {"outcome": "blocked", "reason_code": "insufficient_evidence"},
         "36": {"outcome": "completed"},
     }))
-    retry = configuration_for_retry(record, config, "p", incomplete=True, updated_feature_review=True)
+    retry = configuration_for_retry(record, config, "p", incomplete=True, updated_feature_selection=True)
     assert retry["_retry_loops"] == [33, 34]
     assert retry["_retry_from_loop"] == 33
     assert retry["_retry_seed_schedule"]["seed_schedule"] == frozen["seed_schedule"]
-    review = retry["_retry_experiment_policy"]["hypothesis_policy"]["final_feature_review"]
-    assert "At final selection" in review["prompt"]
+    selection = retry["_retry_experiment_policy"]["hypothesis_policy"][saved_key]
+    from memstara.pipeline.prompts import load_prompt
+
+    assert selection["prompt"] == load_prompt("board/final_feature_selection")["system_prompt"]
     assert json.loads((tmp_path / "config.json").read_text()) == frozen

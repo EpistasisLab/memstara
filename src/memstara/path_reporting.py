@@ -126,7 +126,7 @@ def task_provenance(refs, config_path, *, run_tag, trial, question_id, path_uses
     return result
 
 
-# For a worked input to handoff(), see test_receipt_is_blind_and_handoff_is_idempotent in
+# For a worked input to handoff(), see test_receipt_omits_dataset_columns_and_handoff_is_idempotent in
 # ../../tests/integration/test_hypothesis_exploration_postgres.py.
 def handoff(plan, task):
     if not enabled(plan):

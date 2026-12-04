@@ -114,9 +114,12 @@ from motoro.services.mcp_service import (
     update_server,
 )
 
+# The CLI uses this output root when the caller supplies no run directory.
 OUT_DIR = DEFAULT_OUTPUT_DIR
 
 # These workers claim tasks from the shared PostgreSQL queue.
+# Only these roles claim ready rows. Hypothesis seeds the work; Explanation reads results after
+# analysis.
 CLAIMING_STAGES = ("data", "ml", "interpreter")
 
 # How long to wait when every remaining task is in progress and none is stale yet.
@@ -139,9 +142,11 @@ STAGE_TASK_TYPE = {"data": "data", "ml": "ml", "interpreter": "interpret"}
 # They go out on stdout. That is fine because this is the parent process — what the MCP
 # protocol travels over is the children's stdout.
 
+# Pair stage start and finish messages by display number. Elapsed times use the monotonic clock.
 _STEP_STARTED: dict[str, float] = {}
 
 
+# Console helpers format progress for the operator. Follow the board reads below to inspect actual task state.
 def step(number: str, title: str, detail: str = "") -> None:
     """Mark the start of a stage boldly.
 
@@ -182,6 +187,7 @@ def _redacted_dsn() -> str:
 
 # For a worked input to check_environment(), see
 # test_preparation_failure_is_recorded_before_agents in ../../../tests/test_predictor_cache.py.
+# region Startup checks and MCP connections
 async def check_environment(
     provider: str = "",
     y_column: str = "",
@@ -215,6 +221,7 @@ async def check_environment(
     #
     #   MOTORO_DATABASE_URL  : core's  — the people's role descriptions and run history (5453)
     #   MEMSTARA_DATABASE_URL : ours    — the board and the finished drawer              (5463)
+    # Check only inputs used by this execution mode. A proposal run and a dataset run have different prerequisites.
     for name, hint in (
         ("AGENTIC_OKF_BUNDLE_DIR", "the knowledge source folder"),
         ("MEMSTARA_DATASET_PATH", "the dataset csv"),
@@ -241,6 +248,7 @@ async def check_environment(
     # tool error inside an agent, which reads like a prompt problem — and then the wrong
     # place gets fixed.
     try:
+        # Open and close a real board connection here so a bad database configuration surfaces before agent startup.
         conn = await asyncpg.connect(dsn())
         await conn.close()
     except Exception as e:  # noqa: BLE001 - any failure to reach it is the same problem
@@ -277,10 +285,12 @@ async def check_environment(
 
     # Fresh registered inputs and legacy CSV runs share the same semantic-index
     # lifecycle. Repair derived artifacts BEFORE requiring their readiness.
+    # Matcher preparation is conditional on a usable dataset and successful prerequisite checks.
     if prepare_matcher and use_data and not problems:
         from memstara.predictor_cache import ensure
         from memstara.pipeline.checkpoint import atomic_json
 
+        # Publish setup progress while the matcher cache is being checked or built.
         def preparation_status(status, message):
             print(message, flush=True)
             if run_dir is not None:
@@ -292,10 +302,12 @@ async def check_environment(
                         progress = {}
                 except (OSError, ValueError):
                     progress = {}
+                # Keep the other progress fields when replacing the preparation status.
                 atomic_json(progress_path, {**progress, "preparation": {"status": status, "message": message}})
 
         preparation_status("running", "Preparing predictor search for the selected dataset.")
         try:
+            # The receipt records what cache preparation actually did for the selected dataset.
             receipt = ensure()
         except Exception as exc:
             message = f"Predictor search preparation failed ({type(exc).__name__}): {exc}"
@@ -304,10 +316,8 @@ async def check_environment(
             return problems
         preparation_status("completed", f"Predictor search ready ({receipt['action']}).")
 
-    # Question generation calls the semantic matcher before any data/ML stage.
-    # Verify its cohort catalog and embedding stamps here, before spending LLM
-    # calls on hypotheses that cannot be mapped. This is header/hash metadata
-    # validation only; it does not load the embedding model or rebuild artifacts.
+    # Discovery registers concepts first. The controller later matches them to columns.
+    # Verify catalog and embedding metadata now so a stale index is caught before discovery.
     if use_data and dataset and Path(dataset).is_file():
         try:
             from memstara.matcher import config as matcher_config
@@ -316,12 +326,14 @@ async def check_environment(
             from memstara.matcher.service import build_run_config, current_fingerprint
 
             matcher_run_config = build_run_config()
+            # Compare the current dataset and matcher configuration with the saved catalog.
             fingerprint = current_fingerprint(matcher_run_config)
             stale_catalog = verify_catalog(matcher_config.CATALOG_JSON, fingerprint)
             if stale_catalog:
                 problems.append("Predictor-mapping cache is not ready: " + stale_catalog)
             else:
                 entries = load_catalog(matcher_config.CATALOG_JSON)
+                # A valid catalog can still have outdated vectors. Check the texts in catalog order.
                 stale_embeddings = embeddings_stale(
                     matcher_config.CATALOG_JSON,
                     match_texts=[entry.match_text for entry in entries],
@@ -342,6 +354,7 @@ async def check_environment(
 # For a worked input to setup_tools(), see
 # test_ablation_never_hydrates_persisted_knowledge_servers in
 # ../../../tests/test_board_ablation.py.
+# This is the controller-side connection setup. To debug the body of an MCP tool, attach to its server process.
 async def setup_tools() -> MCPServerRegistry:
     """Connect the five tool servers, including the board.
 
@@ -400,6 +413,7 @@ async def setup_tools() -> MCPServerRegistry:
                 if entry is None or entry.error:
                     raise RuntimeError(f"Ablation MCP startup failed: {name}")
             return registry
+        # The normal path reconciles server definitions first, then connects them to this process's registry.
         for name, command in launch_table():
             existing = await get_server_by_name(name)  # already registered in core's DB?
             if existing is None:
@@ -418,6 +432,7 @@ async def setup_tools() -> MCPServerRegistry:
             # the rest allow is better for finding out what is broken.
             print(f"!! MCP reconnect failed: {failed}", file=sys.stderr)
         return registry
+    # Clean up partially connected servers if startup fails before the registry can be returned to run().
     except BaseException:
         # Cancellation during startup still owns partially opened tool sessions.
         try:
@@ -425,6 +440,7 @@ async def setup_tools() -> MCPServerRegistry:
         except Exception:
             pass  # Preserve the original startup/ownership failure.
         raise
+# endregion
 
 
 # Collects the agents called in this run, in the order they were called.
@@ -448,14 +464,17 @@ _CURRENT_FLAVORS: ContextVar[dict | None] = ContextVar("memstara_flavors", defau
 _EXECUTION_GATE = None
 
 
+# region Motoro worker calls and execution records
 async def call_agent(*args, **kwargs):
     from memstara.pipeline.repair_state import attempt_context
+    # A repair call carries the failed attempt alongside the original task input.
     if attempt := attempt_context.get():
         if len(args) > 1:
             args = (args[0], json.dumps({"task_input": args[1], "repair_attempt": attempt}), *args[2:])
         else:
             kwargs["prompt"] = json.dumps({"task_input": kwargs.get("prompt", ""), "repair_attempt": attempt})
     try:
+        # The gate, when present, controls when this process may start the Motoro call.
         if _EXECUTION_GATE is None:
             return await _call_agent_uncontrolled(*args, **kwargs)
         return await _EXECUTION_GATE.call(_call_agent_uncontrolled, *args, **kwargs)
@@ -506,9 +525,10 @@ async def _call_agent_uncontrolled(
     from memstara.pipeline.hybrid import BASE_CALL
     from memstara.pipeline.ablation import enabled
 
+    # Inspect prepared here to see the stage-specific input and the tool list handed to Motoro.
     prepared = prepare_call(stage, prompt, tools, active_plan(), _CURRENT_LOOP.get())
     plan, prompt, tools = prepared.plan, prepared.prompt, prepared.tools
-    blind_question, semantic_review = prepared.dataset_blind, prepared.semantic_review
+    isolate_question_inputs, semantic_review = prepared.isolated_question_inputs, prepared.semantic_review
 
     from memstara.stage_models import call_overrides
 
@@ -540,19 +560,20 @@ async def _call_agent_uncontrolled(
         "knowledge_condition": "no_okf" if enabled(plan) else "okf",
         "instruction_layers": list(prepared.instruction_layers),
     }
+    # Associate this specific call with the combination, repetition and agent selected for the wave.
     flavors = _CURRENT_FLAVORS.get()
     if flavors:
         entry["generation_skill"] = next((a for a in flavors["agents"] if a.get("stage") == "hypothesis"), None)
         entry["combination"] = flavors["combination"]
         entry["repetition"] = flavors["repetition"]
         entry["skill"] = next((a for a in flavors["agents"] if a.get("agent_id") == str(agent_id)), None)
-        if blind_question and entry["generation_skill"]:
-            entry["skill"] = {**entry["generation_skill"], "agent_id": str(agent_id), "phase": "dataset_blind_question"}
-    if blind_question:
+        if isolate_question_inputs and entry["generation_skill"]:
+            entry["skill"] = {**entry["generation_skill"], "agent_id": str(agent_id), "phase": "isolated_question"}
+    if isolate_question_inputs:
         entry["question_input_policy"] = plan["question_input_policy"]
         entry["dataset_access"] = "none"
     if semantic_review:
-        from memstara.pipeline.concept_evidence_review import frozen_layout
+        from memstara.pipeline.archived_concept_assessment import frozen_layout
         layout = frozen_layout(plan)
         if layout:
             entry[layout.policy_key] = layout.version
@@ -590,7 +611,7 @@ async def _call_agent_uncontrolled(
             from memstara.pipeline.llm import PipelineLLMService
 
             # This is the Motoro runner path for a board worker. For individual model turns
-            # during hypothesis exploration, see hypothesis_exploration.model_turn().
+            # during hypothesis exploration, see exploration_session.model_turn().
             result = await execute_run(
                 run_id=run.id,
                 registry=registry,
@@ -605,6 +626,7 @@ async def _call_agent_uncontrolled(
             stop_execution(_TRACE_DIR.parent if _TRACE_DIR else None, stage, _CURRENT_LOOP.get(), exc)
         raise
     finally:
+        # Restore the caller's context even on cancellation so later traces keep their own loop identity.
         call_loop.reset(loop_token)
         if context_token is not None:
             call_context.reset(context_token)
@@ -615,6 +637,7 @@ async def _call_agent_uncontrolled(
         entry["error"] = str(result.error)
     write_execution_manifest(entry)
     # Latch immediately, before trace reads or another worker can start a new request.
+    # A returned Motoro run still has a status and an error field. Check both before treating its output as complete.
     if result.error or result.status != "completed":
         stop_execution(
             _TRACE_DIR.parent if _TRACE_DIR else None, stage, _CURRENT_LOOP.get(), result.error or result.status
@@ -650,6 +673,7 @@ async def _call_agent_uncontrolled(
         from memstara.experiment_registry import record_metrics
 
         save_call(_TRACE_DIR.parent, entry)
+        # Time trace export and registry synchronization separately from the agent call.
         record_metrics(
             _TRACE_DIR.parent,
             {
@@ -663,6 +687,8 @@ async def _call_agent_uncontrolled(
         )
 
     from memstara.pipeline.call_policy import response_text
+    # Return two values to the caller: the stage output as text and the record used for audit and
+    # recovery.
     return response_text(result.output, stage), entry
 
 
@@ -707,6 +733,7 @@ def write_execution_manifest(call=None) -> None:
         ),
         encoding="utf-8",
     )
+    # Publish the completed manifest with a rename so a concurrent reader sees a whole JSON document.
     temporary.replace(root / "execution.json")
     from memstara.execution_journal import save_call
     from memstara.artifact_changes import changed
@@ -714,11 +741,13 @@ def write_execution_manifest(call=None) -> None:
     changed(root / "execution.json")
     if call is not None:
         save_call(root, call)
+# endregion
 
 
 # For a worked input to settle_finished_workers(), see
 # test_finished_data_worker_without_submission_requeues_not_fabricates in
 # ../../../tests/test_board_read_recovery.py.
+# region Worker recovery | Reconcile unfinished board tasks
 async def settle_finished_workers(
     registry: MCPServerRegistry,
     run_tag: str,
@@ -726,8 +755,11 @@ async def settle_finished_workers(
     interpretation_outputs: dict[str, tuple] | None = None,
 ) -> None:
     """Reconcile only returned workers; other pipeline paths may still be running."""
+    # Read the board again after the worker returns. Its last tool call may already have advanced the task.
     refreshed = await board_state(registry, run_tag, state_only=True)
     for task in refreshed.get("tasks", []):
+        # Restrict reconciliation to workers that just finished; other workers may still be
+        # processing their rows.
         if finished_workers is not None and task.get("claimed_by") not in finished_workers:
             continue
         if task["status"] == "in_progress" and task["task_type"] == "interpret":
@@ -743,6 +775,8 @@ async def settle_finished_workers(
                     for t in refreshed.get("tasks", [])
                     if t.get("claimed_by") == worker and t.get("status") == "in_progress"
                 ]
+                # Attach a returned narrative only when it is complete and there is exactly one
+                # possible task for this worker.
                 if (
                     output
                     and len(owned) == 1
@@ -754,8 +788,11 @@ async def settle_finished_workers(
                         "submit_result",
                         {"task_id": task["task_id"], "worker": worker, "interpretation": output[0]},
                     )
+                    # A successful submission commits the returned interpretation. Skip the retry path for this task.
                     if saved.get("ok"):
                         note(f"Controller saved the returned interpretation for task {task['task_id']}.")
+                        # Record which agent run produced the narrative the controller submitted on
+                        # its behalf.
                         if _TRACE_DIR:
                             with (_TRACE_DIR.parent / "controller_handoffs.jsonl").open("a") as audit:
                                 audit.write(
@@ -772,6 +809,7 @@ async def settle_finished_workers(
                         continue
                     if saved.get("error"):
                         raise RuntimeError("Returned interpretation could not be committed safely")
+                # If there is no usable final submission, ask the board whether the saved ML result supports recovery.
                 recovered = await call_board_tool(
                     registry,
                     "recover_interpretation",
@@ -782,6 +820,7 @@ async def settle_finished_workers(
                 if recovered.get("ok"):
                     note(f"Interpretation task {task['task_id']} will retry once using the saved ML result.")
                     continue
+        # For a finished Data worker, try the saved-data recovery path before finalizing the unfinished task.
         if finished_workers is not None and task["status"] == "in_progress" and task["task_type"] == "data":
             recovered = await call_board_tool(
                 registry, "recover_data_handoff", {"task_id": task["task_id"], "worker": task.get("claimed_by", "")}
@@ -791,6 +830,8 @@ async def settle_finished_workers(
             if recovered.get("ok"):
                 note(f"Data task {task['task_id']} returned without submission; retrying the handoff.")
                 continue
+        # A Data or Interpretation task still claimed here has exhausted the recovery branches above.
+        # Record the missing handoff.
         if task["status"] == "in_progress" and task["task_type"] in ("data", "interpret"):
             finalized = await call_board_tool(
                 registry,
@@ -803,10 +844,13 @@ async def settle_finished_workers(
                     "execution_failed": True,
                 },
             )
+        # An ML call may exit after training. Let the board check the recorded result before deciding its task status.
         if task["task_type"] == "ml" and task["status"] == "in_progress":
             finalized = await call_board_tool(
                 registry, "submit_result", {"task_id": task["task_id"], "worker": task.get("claimed_by", "")}
             )
+            # If the board cannot finalize from the measured ML result, submit an explicit failed
+            # outcome for this claim.
             if finalized.get("error"):
                 finalized = await call_board_tool(
                     registry,
@@ -822,18 +866,23 @@ async def settle_finished_workers(
             if finalized.get("status") == "failed":
                 note(f"ML task {task['task_id']} failed: {finalized.get('reason', 'evaluation failed')}")
         if task["status"] == "in_progress" and task["task_type"] in ("data", "ml", "interpret"):
+            # An unacknowledged finalization leaves ownership uncertain. Stop before dispatching
+            # another worker.
             if finalized.get("error") or not finalized.get("ok"):
                 raise RuntimeError("Could not reconcile a finished worker with its task state")
+# endregion
 
 
 # For a worked input to call_report(), see test_report_dispatch_and_saved_status in
 # ../../../tests/test_specialist_explanation.py.
+# region Explanation | Generate and save reports
 async def call_report(*args, **kwargs) -> tuple[str, dict[str, Any]]:
     """Run a scoped specialist when frozen; preserve historical report behavior."""
     from memstara.evaluation import active_plan
     from memstara.specialist_explanation import execute
 
     plan = active_plan() or {}
+    # The saved policy selects the reporting path: scoped reports, the default call, or specialist explanation.
     if not plan.get("specialist_explanation_policy"):
         if plan.get("run_tag") and _TRACE_DIR is not None:
             from memstara.report_inputs import execute as execute_scoped_report
@@ -886,8 +935,10 @@ async def _call_report_default(*args, **kwargs) -> tuple[str, dict[str, Any]]:
             raise
         except Exception as exc:
             text, entry = "", {"status": "failed", "error": type(exc).__name__}
+        # A completed call needs nonempty text before length refinement can produce the report.
         if entry.get("status") == "completed" and text.strip():
 
+            # A length revision receives the draft and assessment; the revision call below has an empty tool list.
             async def revise(previous, assessment):
                 prompt = json.dumps({
                     "report_input": args[1],
@@ -904,6 +955,7 @@ async def _call_report_default(*args, **kwargs) -> tuple[str, dict[str, Any]]:
 
 def save_report(run_dir: Path, text: str, entry: dict[str, Any]) -> bool:
     """An empty or failed agent response must never become a successful report."""
+    # Keep the status record even for a failed report. Only publish report.md when usable text exists.
     complete = entry.get("status") == "completed" and bool(text.strip())
     status = {
         "status": "completed" if complete else "failed",
@@ -920,6 +972,7 @@ def save_report(run_dir: Path, text: str, entry: dict[str, Any]) -> bool:
         temporary.write_text(text, encoding="utf-8")
         temporary.replace(run_dir / "report.md")
     return complete
+# endregion
 
 
 # The folder the trace files go to. run() sets it when it starts.
@@ -930,6 +983,7 @@ def save_report(run_dir: Path, text: str, entry: dict[str, Any]) -> bool:
 _TRACE_DIR: Path | None = None
 
 
+# region Diagnostics | Export agent calls, tool steps and execution factors
 def _short(value: Any, width: int = 88) -> str:
     """Shorten one value to a single line. Line breaks are laid flat into spaces."""
     s = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
@@ -961,12 +1015,15 @@ async def show_what_agent_did(call: dict[str, Any]) -> None:
 
     try:
         rid = uuid.UUID(call["run_id"])
+        # Use the Motoro run ID to retrieve the ordered steps behind this controller call.
         run = await get_run(rid)
         steps = await get_run_steps(rid)
     except Exception as e:  # noqa: BLE001 - showing it must not block the run
         note(f"(could not read what it did: {type(e).__name__})")
         return
 
+    # Compare the names in Motoro's recorded calls with the actual tool list supplied to this
+    # invocation.
     call["actual_tools"] = [item.get("tool", "") for step in steps for item in _flatten_calls(step.tool_call)]
     call["tool_policy_violations"] = sorted(set(call["actual_tools"]) - set(call.get("allowed_tools", [])))
     tokens = (getattr(run, "token_usage", None) or {}) if run else {}
@@ -983,6 +1040,8 @@ async def show_what_agent_did(call: dict[str, Any]) -> None:
         # side exposes it as `output` — go by the column name and it is an AttributeError.
         out = s.output or {}
 
+        # The console shows the recorded reason-step text only when that field is present in the
+        # returned step.
         if phase == "reason":
             # What it made up its mind to do.
             thought = out.get("thought") if isinstance(out, dict) else None
@@ -993,6 +1052,8 @@ async def show_what_agent_did(call: dict[str, Any]) -> None:
             # If a tool was actually called, show its arguments and result. This is the
             # important part.
             tc = s.tool_call
+            # One action step can batch several tool calls. Print each tool's arguments and result
+            # separately.
             for one in _flatten_calls(tc):
                 server = one.get("server", "?")
                 tool = one.get("tool", "?")
@@ -1001,6 +1062,7 @@ async def show_what_agent_did(call: dict[str, Any]) -> None:
                 print(f"   │  tool    {server}.{tool}({_short(args, 70)})")
                 print(f"   │          → {_short(result, 86)}")
             # A turn that gave only a final answer, with no tool.
+            # A final answer can appear in an action result even when that step has no tool call.
             if not _flatten_calls(tc) and isinstance(out, dict):
                 for r in out.get("results") or []:
                     if r.get("action") == "final_answer":
@@ -1029,6 +1091,7 @@ def _flatten_calls(tool_call: Any) -> list[dict[str, Any]]:
     """
     if not tool_call or tool_call == "null":
         return []
+    # Some stored steps contain JSON text while others already contain a decoded call object.
     if isinstance(tool_call, str):
         try:
             tool_call = json.loads(tool_call)
@@ -1036,6 +1099,8 @@ def _flatten_calls(tool_call: Any) -> list[dict[str, Any]]:
             return []
     if not isinstance(tool_call, dict):
         return []
+    # Motoro can record either a batch of calls or one tool directly. Callers iterate a list in both
+    # cases.
     if "calls" in tool_call:
         return [c for c in tool_call["calls"] if isinstance(c, dict)]
     return [tool_call] if tool_call.get("tool") else []
@@ -1063,6 +1128,7 @@ async def _trace_one(call: dict[str, Any]) -> None:
     if call.get("traced"):
         return
 
+    # The sequence number distinguishes repeated calls to the same stage in this execution.
     stem = f"{call['seq']:02d}_{call['stage']}"
     path = _TRACE_DIR / f"{stem}.txt"
     llm_path = _TRACE_DIR / f"{stem}.llm.txt"
@@ -1071,10 +1137,13 @@ async def _trace_one(call: dict[str, Any]) -> None:
         from memstara.pipeline.request_evidence import write_private
 
         identifier = uuid.UUID(call["run_id"])
+        # The trace associates the controller call with Motoro's persisted run and individual steps.
         run = await get_run(identifier)
         steps = await get_run_steps(identifier)
         if run is None or not steps:
             raise ValueError("Agent step evidence unavailable")
+        # Use the Motoro run UUID for the private step file. The manifest stores its relative path
+        # and verification metadata.
         relative = f"trace/{identifier}.steps.json"
         call["step_evidence"] = {
             "path": relative,
@@ -1107,6 +1176,7 @@ async def _trace_one(call: dict[str, Any]) -> None:
         # far all over again. Call it 6 times and the same content is stacked six deep
         # (261KB, measured). Appended to the trace file above, the body you actually
         # came to read would be buried underneath it.
+        # Read the request bodies buffered for this Motoro run ID; concurrent calls have separate buffers.
         requests = drain_llm_requests(call["run_id"])
         call["llm_requests"] = len(requests)
         if requests:
@@ -1118,9 +1188,12 @@ async def _trace_one(call: dict[str, Any]) -> None:
                 for i, body in enumerate(requests, 1):
                     print(f"\n[{i}/{len(requests)}] " + "-" * 88, file=lf)
                     print(body, file=lf)
+        # Set the export flag after writing the trace so a later pass can skip this call.
         call["traced"] = True
         call["trace_status"] = "exported"
     except Exception as e:  # noqa: BLE001 - a failure to record must not wreck the run
+        # Keep the export outcome on the call record so a missing trace can be distinguished from an
+        # unexecuted stage.
         call["trace_status"] = "unavailable"
         print(f"  trace failed {call['seq']:02d} {call['stage']}: {type(e).__name__}", file=sys.stderr)
     finally:
@@ -1152,6 +1225,7 @@ async def write_traces(run_dir: Path) -> int:
     `run_ids` shape of `todo_rows.json` (src/memstara/trace/run.py:162). The board path is not that
     shape, so `render()`, one layer below, is called directly.
     """
+    # Exploration can produce factor records even when no board-worker calls were recorded.
     if not _CALLS:
         await write_factors(run_dir, [])
         return 0
@@ -1167,6 +1241,7 @@ async def write_traces(run_dir: Path) -> int:
 
     atomic_json(run_dir / "calls_checkpoint.json", _CALLS)
 
+    # Finish any pending per-call exports before writing the aggregate factor summary.
     for call in _CALLS:
         await _trace_one(call)
     await write_factors(run_dir, _CALLS)
@@ -1180,10 +1255,13 @@ async def write_factors(run_dir: Path, calls: list) -> None:
     config_path = run_dir / "config.json"
     config = json.loads(config_path.read_text()) if config_path.exists() else {}
     explorations = []
+    # Matcher-based exploration has its own DB records. Include these when assembling the experiment's role inventory.
     if config.get("hypothesis_policy", {}).get("mode") == "matcher_no_feedback":
         experiment, combination, _ = identity(config, run_dir)
         conn = await asyncpg.connect(dsn())
         try:
+            # Scope persisted explorations by execution identity so another pipeline's model turns do
+            # not enter the counts.
             explorations = [dict(row) for row in await conn.fetch(
                 """SELECT exploration_id, pipeline_number, replicate, model_turns,
                           exploration_finished, stop_reason, technical_error, data_task_id
@@ -1202,6 +1280,7 @@ async def write_factors(run_dir: Path, calls: list) -> None:
     # only a template and must not falsely report that those agents never ran.
     manifests = sorted(run_dir.glob("loop_*_flavors.json"))
     hypothesis_ids = {}
+    # For scheduled combinations, rebuild the roster from the skills and agent IDs used in each loop.
     if manifests:
         roster = {}
         for path in manifests:
@@ -1215,14 +1294,18 @@ async def write_factors(run_dir: Path, calls: list) -> None:
                     "playbook": agent["id"],
                     "skill_hash": agent["hash"],
                 }
+    # Link each exploration to the hypothesis agent assigned to that pipeline and repetition.
     for row in explorations:
         row["agent_id"] = (hypothesis_ids[row["pipeline_number"], row["replicate"]]
                            if manifests else roster["hypothesis"]["agent_id"])
     factors = []
     for key, agent in roster.items():
+        # Underscore-prefixed roster entries contain run metadata; only agent entries contribute
+        # factors.
         if key.startswith("_"):
             continue
         actual = [c for c in calls if c.get("agent_id") == agent.get("agent_id")]
+        # Count exploration sessions with model turns alongside ordinary Motoro worker invocations.
         attempted = [e for e in explorations if e["agent_id"] == agent.get("agent_id") and e["model_turns"]]
         count = len(actual) + len(attempted)
         factors.append(
@@ -1244,10 +1327,13 @@ async def write_factors(run_dir: Path, calls: list) -> None:
         )
     atomic_json(run_dir / "factors.json", {"agents": factors, "calls": calls, "explorations": explorations})
     print("Execution factors: " + json.dumps(factors))
+# endregion
 
 
+# region Blackboard | Read task state and call board tools
 def board_tool_text(raw) -> str:
     """Validate transport evidence without exposing the provider's error content."""
+    # For tuple responses the first element is the error flag and the second is the payload.
     if isinstance(raw, tuple):
         if len(raw) != 2 or raw[0] is not False:
             raise RuntimeError("Blackboard tool failed or returned an invalid response envelope")
@@ -1274,6 +1360,7 @@ async def board_state(registry: MCPServerRegistry, run_tag: str, *, state_only=F
     from memstara.pipeline.board_reads import verified_read, BoardReadError
 
     query = {"run_tag": run_tag, **({"state_only": True} if state_only else {})}
+    # Compact scheduler reads can be restricted to this wave; full board reads omit the range.
     bounds = _CURRENT_TRIAL_RANGE.get() if state_only else None
     if bounds is not None:
         query.update(trial_start=bounds[0], trial_end=bounds[1])
@@ -1285,6 +1372,7 @@ async def board_state(registry: MCPServerRegistry, run_tag: str, *, state_only=F
 
     directory = _TRACE_DIR.parent if _TRACE_DIR else None
     try:
+        # The scheduler relies on this verified read to distinguish an empty queue from an unavailable board.
         return await verified_read(
             read_once,
             directory=directory,
@@ -1323,8 +1411,11 @@ def decode_board_state(text: str) -> dict:
         from memstara.pipeline.board_reads import response_error
 
         raise response_error(state)
+    # Both fields come from the same board read. Reject malformed state before the scheduler counts
+    # ready work.
     if not isinstance(state, dict) or not isinstance(state.get("tasks"), list) or type(state.get("count")) is not int:
         raise RuntimeError("Blackboard read failed or returned an invalid task collection")
+    # A count mismatch makes the task list unsuitable for deciding that a wave has finished.
     if state["count"] != len(state["tasks"]):
         raise RuntimeError("Blackboard task count is inconsistent")
     return state
@@ -1339,6 +1430,7 @@ def _matcher_call_failed(result: Any) -> bool:
     """Did this matcher call actually answer, or did it come back an error?"""
     if isinstance(result, dict):
         return "error" in result
+    # A tool refusal can be returned as text, even when the transport itself succeeded.
     if isinstance(result, str):
         # Core refuses a tool outside the run's allowed set with a plain sentence,
         # not JSON — so it survives the parse above untouched and has to be read here.
@@ -1395,6 +1487,7 @@ async def harvest_match_trace(registry: MCPServerRegistry, call: dict[str, Any])
     task_ids: list[int] = []
     refused = 0  # calls that came back an error and were left out
 
+    # Walk the recorded tool calls to associate matcher activity with the tasks claimed during this invocation.
     for s in steps:
         for one in _flatten_calls(s.tool_call):
             tool = one.get("tool") or ""
@@ -1407,6 +1500,8 @@ async def harvest_match_trace(registry: MCPServerRegistry, call: dict[str, Any])
                     result = json.loads(result) if isinstance(result, str) else result
                 except json.JSONDecodeError:
                     pass
+                # Exclude refused calls from evidence attached to a task; return their count
+                # separately.
                 if _matcher_call_failed(result):
                     refused += 1
                     continue
@@ -1427,6 +1522,7 @@ async def harvest_match_trace(registry: MCPServerRegistry, call: dict[str, Any])
                 if isinstance(tid, int):
                     task_ids.append(tid)
 
+    # An attachment needs both a successful matcher call and a task ID returned by create_task.
     if not matcher_calls or not task_ids:
         return 0, refused
 
@@ -1467,6 +1563,7 @@ async def call_board_tool(registry: MCPServerRegistry, tool: str, args: dict[str
     from memstara.pipeline.board_reads import audit, exception_details
 
     directory = _TRACE_DIR.parent if _TRACE_DIR else None
+    # Link this tool dispatch to its audit entries even if the reply cannot be decoded.
     correlation = str(uuid.uuid4())
     operation = {"server": "memstara-blackboard", "tool": tool, "loop": _CURRENT_LOOP.get(), "timeout_seconds": 30}
     operation.update(
@@ -1488,6 +1585,7 @@ async def call_board_tool(registry: MCPServerRegistry, tool: str, args: dict[str
                 raise BoardReadError("InvalidResponse")
             if response.get("error"):
                 raise response_error(response)
+            # Check the expected list for this tool before interpreting its rows as results, questions or tasks.
             collection = {"read_results": "results", "read_questions": "questions", "read_board": "tasks"}[tool]
             if not isinstance(response.get(collection), list):
                 raise BoardReadError("InvalidCollection")
@@ -1519,6 +1617,7 @@ async def call_board_tool(registry: MCPServerRegistry, tool: str, args: dict[str
     began = time.monotonic()
     audit(directory, 1, "tool_started", operation=operation, correlation_id=correlation)
     try:
+        # A state-changing tool gets one dispatch here. Repeating it after an ambiguous reply could repeat the operation.
         async with asyncio.timeout(30):
             raw = await call_server_tool(server.id, tool, args, registry=registry)
         text = board_tool_text(raw)
@@ -1549,10 +1648,12 @@ async def call_board_tool(registry: MCPServerRegistry, tool: str, args: dict[str
         elapsed_seconds=time.monotonic() - began,
     )
     return response
+# endregion
 
 
 # For a worked input to questions_for_wave(), see test_question_failure_cancels_other_writer in
 # ../../../tests/test_pipeline_compatibility.py.
+# region Question bank | Retrieve or generate questions
 async def questions_for_wave(
     registry: MCPServerRegistry,
     agents: dict[str, Any],
@@ -1591,18 +1692,23 @@ async def questions_for_wave(
         tell "investigated something new" from "investigated the same thing again".
     """
 
+    # A caller requesting zero questions can finish immediately without reading the board or invoking
+    # an agent.
     if want <= 0:
         return [], True
 
     from memstara.evaluation import active_plan
-    from memstara.pipeline.question_isolation import enabled as blind_enabled, generate as generate_blind
-    if blind_enabled(active_plan()):
-        return await generate_blind(
+    from memstara.pipeline.question_isolation import enabled as question_isolation_enabled, generate as generate_isolated_questions
+    # This helper handles the question-writing paths. The dataset exploration loop in run() calls explore_matcher_wave().
+    if question_isolation_enabled(active_plan()):
+        return await generate_isolated_questions(
             sys.modules[__name__], registry, agents, by_stage, run_tag=run_tag, wave=wave,
             want=want, excluded_question_ids=excluded_question_ids, writer=writer,
         )
 
     snapshot = active_plan() or {}
+    # Pass the originating run and wave to the writer so its submissions can be retrieved for this
+    # request.
     ask = {"origin_run": run_tag, "origin_wave": wave, "target": snapshot.get("y_column"),
            "objective": snapshot.get("question"), "scope": skill}
     from memstara.pipeline import hybrid, iteration_learning
@@ -1617,6 +1723,7 @@ async def questions_for_wave(
         ) if wave else {"tasks": []}
         if not isinstance(history, dict) or "tasks" not in history or history.get("error"):
             raise RuntimeError("Cannot read prior iteration evidence")
+        # Derive feedback from the retrieved task rows before including it in the next writer input.
         feedback = iteration_learning.summarize(history["tasks"], snapshot, wave)
         iteration_learning.save_feedback(feedback)
         ask["prior_iteration"] = feedback
@@ -1635,10 +1742,13 @@ async def questions_for_wave(
         writers = [(k, agent) for k, agent in agents.items() if k.startswith("hypothesis")]
 
         async def write_one(slot, key, agent):
+            # Split the requested count evenly across writers; the first slots receive the remainder.
             allocation = want // len(writers) + (slot < want % len(writers))
             if not allocation:
                 return
             from memstara.pipeline.question_regeneration import remember_writer, writer_feedback
+            # Each writer receives its own identifier and allocation even when several write
+            # concurrently.
             request = {**ask, "writer": key, "limit": allocation}
             feedback = writer_feedback(key)
             if feedback:
@@ -1659,6 +1769,7 @@ async def questions_for_wave(
                 registry=registry,
                 stage=f"question{wave}-{slot + 1}",
             )
+            # Retain the returned call metadata so later recovery can locate this writer's attempt.
             if isinstance(result, tuple) and len(result) == 2:
                 remember_writer(key, result[0])
 
@@ -1679,10 +1790,12 @@ async def questions_for_wave(
                 and q.get("question_id") not in excluded_question_ids
                 and (writer is None or q.get("writer") == writer)
             ]
+            # Look for questions already recorded for this wave before spending another hypothesis call on the same allocation.
             if fresh:
                 return fresh[:want], False
             if attempt:
                 ask["submission_status"] = "no_persisted_question"
+            # Launch the writers together; each write_one call has its own slot and per-writer limit.
             tasks = [asyncio.create_task(write_one(i, k, a)) for i, (k, a) in enumerate(writers)]
             try:
                 await asyncio.gather(*tasks)
@@ -1693,6 +1806,7 @@ async def questions_for_wave(
                     if not task.done():
                         task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
+        # Query persisted questions after the writers finish to find the IDs available to this wave.
         after = await call_board_tool(
             registry, "read_questions", {"status": "open", "limit": 200, "origin_run": run_tag, "origin_wave": wave}
         )
@@ -1710,6 +1824,7 @@ async def questions_for_wave(
         if fresh:
             return fresh[:want], False
         note("No executable question after two attempts; no fallback or completed iteration is claimed.")
+        # The second pass still yielded no eligible questions. Report an empty result to the caller.
         return [], True
     except PipelineExecutionFailure:
         raise
@@ -1717,10 +1832,12 @@ async def questions_for_wave(
         # Do not hide infrastructure failures as a depleted corpus or restart a
         # mutation when the read-back itself is unavailable.
         raise RuntimeError("Question generation could not be verified") from exc
+# endregion
 
 
 # For a worked input to summarise(), see test_failed_tasks_do_not_keep_retry_loop_alive in
 # ../../../tests/test_v1_configuration.py.
+# region Scheduling inputs | Count ready tasks and resolve skills
 def summarise(tasks: list[dict]) -> tuple[dict[str, int], list[tuple[int, int]]]:
     """Counts per (type, status), and which tasks have actually been retried.
 
@@ -1750,9 +1867,11 @@ def summarise(tasks: list[dict]) -> tuple[dict[str, int], list[tuple[int, int]]]
     counts: dict[str, int] = {}
     retried: list[tuple[int, int]] = []
 
+    # Group task rows by type and status so the scheduler can count ready work independently for each stage.
     for t in tasks:
         status, ttype = t["status"], t["task_type"]
 
+        # Completed and failed rows no longer occupy the ready or in-progress queues.
         if status not in ("ready", "in_progress"):
             continue
 
@@ -1768,6 +1887,7 @@ def summarise(tasks: list[dict]) -> tuple[dict[str, int], list[tuple[int, int]]]
         if extra > 0:
             retried.append((t["task_id"], extra))
 
+    # Return queue sizes for scheduling and individual retry counts for recovery decisions.
     return counts, retried
 
 
@@ -1782,28 +1902,26 @@ def chosen_playbooks(args: argparse.Namespace) -> dict[str, list[str]]:
     """Stage -> the standards this run gave it, in worker order."""
     out: dict[str, list[str]] = {}
     for stage in PLAYBOOK_STAGES:
+        # The public CLI calls the report role explanation; internally its stage key is report.
         field = "playbook_explanation" if stage == "report" else f"playbook_{stage}"
         selected = getattr(args, field, getattr(args, f"playbook_{stage}", ""))
+        # Keep skill order from the CLI because worker-slot assignment can depend on it.
         names = [b.strip() for b in selected.split(",") if b.strip()]
         if names:
             out[stage] = names
     return out
+# endregion
 
 
+# region Hypothesis | Explore concepts and hand selected features to Data
 async def explore_matcher_wave(registry, root, plan, wave, trials, previous_failures):
-    from motoro.services.mcp_service import call_server_tool
     from memstara.pipeline.hypothesis_exploration import explore_wave
 
-    async def read_okf(name, arguments):
-        okf_server = await get_server_by_name("okf")
-        if okf_server is None:
-            raise RuntimeError("OKF server is unavailable")
-        raw = await call_server_tool(okf_server.id, name, arguments, registry=registry)
-        return json.loads(board_tool_text(raw))
-
+    # Enter hypothesis_exploration.py. Its loop opens a DB connection for each trial
+    # and returns the data task IDs and any interruptions to board.run().
     return await explore_wave(
         lambda: asyncpg.connect(dsn()), root, plan, wave, trials,
-        read_okf=read_okf, wait=_EXECUTION_GATE.wait if _EXECUTION_GATE else None,
+        registry=registry, wait=_EXECUTION_GATE.wait if _EXECUTION_GATE else None,
         previous_failures=previous_failures,
     )
 
@@ -1819,6 +1937,8 @@ def record_empty_wave(run_dir, wave, trials, matcher_wave):
         "turn_limit_without_proposal": "Model turn limit reached without a registered proposal.",
         "ended_without_proposal": "No proposal or evidence explanation after completion prompts.",
     }
+    # Start with a reason per trial, then add any more specific details and failures recorded by
+    # exploration.
     reasons = {
         trial: descriptions.get(reason, reason) for trial, reason in matcher_wave.no_task_reasons.items()
     }
@@ -1827,14 +1947,17 @@ def record_empty_wave(run_dir, wave, trials, matcher_wave):
     detail = "; ".join(f"Replicate {trial + 1}: {reason}" for trial, reason in sorted(reasons.items()))
     outcomes = {matcher_wave.no_task_reasons.get(trial) for trial in trials}
     reason_code = None
+    # Assign a shared block reason only when the trials agree and none was interrupted.
     if not matcher_wave.failures and len(outcomes) == 1:
         reason = outcomes.pop()
         if reason in {"insufficient_evidence", "no_features_selected"}:
             reason_code = reason
     record_round(run_dir, wave + 1, "blocked", detail or "Exploration produced no data tasks.",
                  reason_code=reason_code)
+# endregion
 
 
+# region Data, ML and Interpretation | Dispatch ready tasks
 async def run_ready_tasks(
     args, run_dir, registry, wave, trials, wave_plan, agents, by_stage, live_workers, missing_trials,
 ):
@@ -1861,15 +1984,19 @@ async def run_ready_tasks(
         if _EXECUTION_GATE:
             await _EXECUTION_GATE.wait()
         state = await board_state(registry, args.run_tag, state_only=True)
+        # Only tasks from the current wave contribute to its progress display and failure check.
         current_tasks = [t for t in state["tasks"] if t["trial"] in trials]
         from memstara.pipeline.failures import ensure_tasks_not_failed
 
         ensure_tasks_not_failed(run_dir, wave + 1, current_tasks)
+        # This value labels progress. Ready task counts below determine which workers actually start.
         current_stage = live_workers.progress_stage(current_tasks, seed_done=True)
         write_progress(run_dir, wave + 1, current_stage, current_tasks)
         # Observe this run only.
         counts, retried = summarise(state["tasks"])  # status · what came back
 
+        # Collect workers that have returned, then reconcile their claimed tasks before allocating more slots.
+        # region Worker recovery | Settle calls that have returned
         outcomes = await live_workers.completed()
         for _, outcome in outcomes:
             if isinstance(outcome, PipelineExecutionFailure):
@@ -1887,6 +2014,8 @@ async def run_ready_tasks(
                     if stage == "interpreter" and isinstance(outcome, tuple) and len(outcome) == 2
                 },
             )
+        # endregion
+        # Exit only after the board has no pending work and every launched worker has returned.
         if not counts and not live_workers.active:
             done("(5)", f"the board is empty — after {polling_laps} laps")
             break
@@ -1909,6 +2038,7 @@ async def run_ready_tasks(
         # extra claims. A terminal failure is observed on the next board read
         # and stops the execution before any further worker is launched.
         if args.max_attempts:
+            # Intersect retry counts with ready rows so an active claim is not retired mid-call.
             ready_ids = {t["task_id"] for t in state["tasks"] if t["status"] == "ready"}
             doomed = [tid for tid, n in retried if n >= args.max_attempts and tid in ready_ids]
             if doomed:
@@ -1932,10 +2062,13 @@ async def run_ready_tasks(
             if not waiting:
                 continue  # no sheet for this person to take
 
+            # With the manual-split execution policy the backend handles the ready data task directly, without a Motoro call.
+            # region Data | Execute the configured backend manual split
             if stage == "data" and (wave_plan or {}).get("data_execution_policy") == manual_split.POLICY:
                 await manual_split.run_next(args.run_tag)
                 worked = True
                 continue
+            # endregion
 
             # Never more workers than there are sheets. An extra worker claims
             # nothing, is told "nothing to claim", and reaches that conclusion at
@@ -1947,6 +2080,7 @@ async def run_ready_tasks(
             # is what STAGE_TASK_TYPE is for.
             from memstara.interpretation_fanout import pending_slots
 
+            # Interpretation may require a specific specialist slot. Other stages can use any available slot.
             eligible = pending_slots(state["tasks"]) if stage == "interpreter" else None
             for k in live_workers.available(stage, getattr(args, f"{ttype}_agents"), waiting, eligible):
                 wid = f"{ttype}#{k}"
@@ -1956,12 +2090,14 @@ async def run_ready_tasks(
                     from memstara.pipeline.data_tool_binding import DataToolRegistry
 
                     call_registry = DataToolRegistry(registry, wid, args.run_tag)
+                    # Bind the controller's worker identity to Data tools so the model can submit the task it claimed.
                     call_tools = call_registry.catalogue(call_tools)
                 else:
                     task_input["worker"] = wid
 
                 # Shared launch site: stage selects the Data, ML or Interpretation agent;
                 # ttype selects the matching board queue (data, ml or interpret).
+                # region Data, ML and Interpretation | Launch the assigned Motoro worker
                 live_workers.launch(
                     stage,
                     k,
@@ -1976,15 +2112,19 @@ async def run_ready_tasks(
                         stage=wid,
                     ),
                 )
+                # endregion
             worked = True
 
         # Reclaim only when no live worker can still own a task. A busy stage
         # does not prevent free stages from picking up newly ready work.
+        # Only attempt stale-claim recovery when this polling pass launched nothing and no local worker is active.
         if not live_workers.active and not worked:
             await reclaim_stalled(registry, args.run_tag, args.stale_after)
         await live_workers.wait()
+# endregion
 
 
+# region Wave completion | Verify saved task outcomes
 async def check_wave_completion(registry, run_tag, run_dir, wave, trials, expected_trials):
     """Record question outcomes and verify the persisted task states after the workers finish."""
     from memstara.pipeline.exploration import record_round
@@ -2005,8 +2145,10 @@ async def check_wave_completion(registry, run_tag, run_dir, wave, trials, expect
 
     # Read the board again after workers finish. A worker returning from a
     # model call alone does not establish that its task reached "done".
+    # Re-read durable task state after collecting outcomes. This read supplies the rows used for the completion decision.
     verified_state = await board_state(registry, run_tag, state_only=True)
     verified_tasks = [t for t in verified_state["tasks"] if t["trial"] in trials]
+    # Compare the number of rows with the expected trial count, then check every row's terminal status.
     analysis_complete = (
         bool(expected_trials)
         and len(verified_tasks) == len(expected_trials)
@@ -2019,8 +2161,10 @@ async def check_wave_completion(registry, run_tag, run_dir, wave, trials, expect
         "" if analysis_complete else "One or more hypotheses produced no task or an analysis failed.",
     )
     return analysis_complete, verified_tasks
+# endregion
 
 
+# region Explanation | Write the wave report
 async def write_wave_report(
     checkpoint, registry, run_tag, run_dir, wave, trials, report_agent, report_tools,
     seeded_total, waves_run, expected_trials, missing_trials,
@@ -2031,6 +2175,7 @@ async def write_wave_report(
     write_progress(run_dir, wave + 1, "report")
     # Save the explanation for this wave before final aggregation.
     # Explanation agent: call the report worker with this wave's completed analysis.
+    # The checkpoint identifies this wave's report phase so recovery can reuse a completed call.
     text, report_entry = await checkpoint.phase(
         f"{wave}:report",
         lambda: call_report(
@@ -2045,6 +2190,7 @@ async def write_wave_report(
     report_saved = save_report(run_dir, text, report_entry)
     wave_state = await board_state(registry, run_tag, state_only=True)
     wave_tasks = [t for t in wave_state["tasks"] if t["trial"] in trials]
+    # Wave completion requires a saved report, expected work, no missing trials here and finished board rows.
     successful = (
         report_saved
         and not any(t in trials for t in missing_trials)
@@ -2059,48 +2205,26 @@ async def write_wave_report(
         "" if successful else "Analysis or report incomplete; saved results remain available.",
     )
     write_progress(run_dir, wave + 1, "report", wave_tasks, completed=successful)
+# endregion
 
 
-# For a worked input to run(), see test_disabled_hypothesis_cannot_reach_execution in
-# ../../../tests/test_hypothesis_skill_visibility.py.
-async def run(args: argparse.Namespace, run_dir: Path) -> int:
-    """The body of the run. (1) through (6) of "How to read this file" at the top are
-    here, in that order."""
-    _CURRENT_TRIAL_RANGE.set(None)
-    from memstara.control.catalog import ensure_explanation_enabled, ensure_hypothesis_enabled
-
-    ensure_hypothesis_enabled(chosen_playbooks(args).get("hypothesis", []))
-    ensure_explanation_enabled(chosen_playbooks(args).get("report", []))
-    schedule = json.loads(getattr(args, "combination_plan", "") or "null")
-    if schedule:
-        ensure_hypothesis_enabled([item["id"] for item in schedule.get("skills", {}).get("hypothesis", [])])
-        ensure_explanation_enabled([item["id"] for item in schedule.get("skills", {}).get("report", [])])
-    if getattr(args, "data_mode", "dataset") == "proposal":
-        from memstara.pipeline.proposal import run as run_proposal
-
-        return await run_proposal(args, run_dir)
-    from memstara.pipeline.exploration import ExecutionGate
-
-    global _EXECUTION_GATE
-    _EXECUTION_GATE = ExecutionGate(run_dir)
-    from memstara.pipeline.preparation import prepare_execution
-
-    prepared = await prepare_execution(args, run_dir, chosen_playbooks(args))
-    combination_plan = prepared.combination_plan
-    from memstara.pipeline.retry_selection import from_arguments
-
-    retry_loops = from_arguments(args, args.waves)
-    stage_models = prepared.stage_models
+# region Run setup and recovery
+def open_run_checkpoint(args, run_dir, retry_loops):
+    """Open saved progress on resume or record the starting wave and retry settings for a new run."""
     from memstara.pipeline.checkpoint import Checkpoint, atomic_json
 
+    # Report-only runs skip the analysis checkpoint. Dataset runs create it or reopen it on resume.
     checkpoint = None if args.report_only else Checkpoint(run_dir, resume=args.resume)
     _EXECUTION_GATE.checkpoint = checkpoint
     if checkpoint and not args.resume:
         first_loop = getattr(args, "start_loop", 1)
         if not 1 <= first_loop <= args.waves:
             raise ValueError("Retry position exceeds the frozen schedule")
+        # The CLI counts loops from one; the scheduler resumes from a zero-based wave index.
         checkpoint.state["next_wave"] = first_loop - 1
         checkpoint.save()
+        # A selective retry gets its own execution directory and records the tag of the source
+        # execution.
         if getattr(args, "retry_source_run", ""):
             atomic_json(
                 run_dir / "retry_lineage.json",
@@ -2119,12 +2243,19 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                     "validation_reserve": "new_execution_partition",
                 },
             )
+        # Save the launch arguments so a later resume can reconstruct this execution.
         atomic_json(run_dir / "resume_arguments.json", vars(args))
+    return checkpoint
+
+
+async def prepare_run_records(args, run_dir):
+    """Initialize the board, run registry and trace directory, restoring the call journal on resume."""
     from memstara.blackboard import create
 
     await create()  # Apply additive result/provenance columns before the first tool call.
     from memstara.experiment_registry import sync as sync_registry
 
+    # Publish the run identity before generating traces or receiving the first agent result.
     await sync_registry(run_dir, evidence=False)
     log_path = setup_logging(level="DEBUG" if args.verbose else "INFO", log_file=run_dir / "run.jsonl")
 
@@ -2134,9 +2265,11 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
     global _TRACE_DIR
     _TRACE_DIR = run_dir / "trace"
     _TRACE_DIR.mkdir(parents=True, exist_ok=True)
+    # Resume restores progress from the run directory before new stage work is dispatched.
     if args.resume:
         from memstara.execution_journal import load_calls
 
+        # Restore earlier call entries into the existing list before appending new worker traces.
         _CALLS[:] = load_calls(run_dir)
     print()
     print("=" * 74)
@@ -2153,7 +2286,11 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
     print(f"   playbooks   {_books or '(none)'}")
     print(f"   record dir  {run_dir}")
     print(f"   trace files {_TRACE_DIR.name}/  (one more each time a person is called)")
+    return log_path
 
+
+async def provision_run_agents(args, run_dir, stage_models):
+    """Provision the configured agents and record the prompt fingerprint for each worker."""
     # (1) Resolve the configured skills and models into agents for this run.
     step("(1)", "provision the configured agents", "fetch the role descriptions")
     playbooks = chosen_playbooks(args)
@@ -2161,6 +2298,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
     # `workers` is the roster —
     # provisioning builds the agents from it and `prompts.json` below is written from it.
     workers = board_workers(playbooks, args.run_tag if args.pipeline_id else "")
+    # Provision the agent IDs that later select the model and role at dispatch time.
     agents = await provision_board_agents(
         provider=args.provider,
         model=args.model,
@@ -2207,6 +2345,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
 
     llm_only = (active_plan() or {}).get("hypothesis_policy", {}).get("llm_only_exploration")
 
+    # Resolve the instruction file whose path will appear in this worker's prompts.json entry.
     def worker_prompt_file(worker, book):
         stage = stage_of(worker)
         if stage == "hypothesis" and llm_only:
@@ -2234,14 +2373,94 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         encoding="utf-8",
     )
     note("prompts.json — the sha256 of what each of them was told")
+    return agents
+
+
+async def reconcile_resumed_tasks(registry, run_tag, checkpoint):
+    """Finish interrupted split work and verify task ownership before resuming wave dispatch."""
+    from memstara.evaluation import active_plan
+
+    saved_plan = active_plan() or {}
+    if saved_plan.get("data_execution_policy") == manual_split.POLICY:
+        saved_board = await board_state(registry, run_tag, state_only=True)
+        # Reconcile interrupted backend split work before inspecting outstanding task ownership.
+        await manual_split.finish_interrupted(saved_board["tasks"], saved_plan)
+    if checkpoint.state.get("calls") or any(p["status"] != "done" for p in checkpoint.state["phases"].values()):
+        from memstara.pipeline.paused_recovery import reconcile
+
+        await reconcile(checkpoint, run_tag, asyncpg.connect, dsn())
+    recovery_board = await board_state(registry, run_tag, state_only=True)
+    if recovery_board.get("error") or "tasks" not in recovery_board:
+        raise RuntimeError("Cannot verify saved task state for recovery")
+    if any(t.get("status") == "in_progress" for t in recovery_board["tasks"]):
+        from memstara.pipeline.checkpoint import RecoveryBlocked
+
+        # At least one task still has an owner after reconciliation. Dispatching it again could duplicate work.
+        raise RecoveryBlocked("Uncommitted task ownership requires review before recovery")
+# endregion
+
+
+# For a worked input to run(), see test_disabled_hypothesis_cannot_reach_execution in
+# ../../../tests/test_hypothesis_skill_visibility.py.
+# ================ START OF CONTROLLER | Run the experiment ================
+# region Controller | Run the experiment
+async def run(args: argparse.Namespace, run_dir: Path) -> int:
+    """The body of the run. (1) through (6) of "How to read this file" at the top are
+    here, in that order."""
+    # Execution order within one dataset wave
+    # 1. Hypothesis | Explore concepts and hand selected features to Data
+    #    Input: the wave plan and trial IDs. Return: an ExplorationWave with Data task IDs and per-trial outcomes.
+    # 2. Data, ML and Interpretation | Dispatch ready tasks
+    #    Input: ready board tasks and assigned workers/tools. Return: None. Each stage saves its result for the next.
+    # 3. Wave completion | Verify saved task outcomes
+    #    Input: expected trial IDs and saved board rows. Return: a completion flag and the rows checked.
+    # 4. Explanation | Decide whether to write the wave report
+    #    Input: report policy and wave outcomes. If called, the report function returns None and saves report status.
+    _CURRENT_TRIAL_RANGE.set(None)
+    from memstara.control.catalog import ensure_explanation_enabled, ensure_hypothesis_enabled
+
+    ensure_hypothesis_enabled(chosen_playbooks(args).get("hypothesis", []))
+    ensure_explanation_enabled(chosen_playbooks(args).get("report", []))
+    # A combination schedule can assign different skills to each wave; validate those assignments too.
+    schedule = json.loads(getattr(args, "combination_plan", "") or "null")
+    if schedule:
+        ensure_hypothesis_enabled([item["id"] for item in schedule.get("skills", {}).get("hypothesis", [])])
+        ensure_explanation_enabled([item["id"] for item in schedule.get("skills", {}).get("report", [])])
+    if getattr(args, "data_mode", "dataset") == "proposal":
+        from memstara.pipeline.proposal import run as run_proposal
+
+        # Proposal mode has its own driver and exits here before dataset worker setup.
+        return await run_proposal(args, run_dir)
+    from memstara.pipeline.exploration import ExecutionGate
+
+    global _EXECUTION_GATE
+    _EXECUTION_GATE = ExecutionGate(run_dir)
+    from memstara.pipeline.preparation import prepare_execution
+
+    # This is the common setup for a dataset execution. Inspect the prepared state before following a particular wave.
+    prepared = await prepare_execution(args, run_dir, chosen_playbooks(args))
+    combination_plan = prepared.combination_plan
+    from memstara.pipeline.retry_selection import from_arguments
+
+    # A selective retry can visit only specified loop numbers within the original schedule.
+    retry_loops = from_arguments(args, args.waves)
+    # Use the model assignments resolved during preparation for subsequent agent provisioning.
+    stage_models = prepared.stage_models
+    from memstara.pipeline.checkpoint import atomic_json
+
+    checkpoint = open_run_checkpoint(args, run_dir, retry_loops)
+    log_path = await prepare_run_records(args, run_dir)
+    agents = await provision_run_agents(args, run_dir, stage_models)
 
     # (2) Connect the MCP tool servers before building the tool lists for each role.
     step("(2)", "switch on the four machines", "this is where there come to be five programs")
     from memstara.pipeline.scheduler import StageWorkers
 
+    # Track the asynchronous worker calls for this run separately from task ownership in PostgreSQL.
     live_workers = StageWorkers()
     # Startup is not user-paused work and must retain a finite connection cap.
     async with asyncio.timeout(300):
+        # Create live MCP connections before selecting which registered tools each stage may use.
         registry = await setup_tools()
     done("(2)", "paper store · data machine · learning machine · board window")
     try:
@@ -2251,6 +2470,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         # validation resolve the frozen policy from the central stage inventory.
         from memstara.evaluation import active_plan
 
+        # Build the question tool list separately because that isolated role has its own permitted
+        # servers.
         question_tools = question_tool_names(active_plan())
         by_stage["question"] = tools_for(
             registry,
@@ -2262,9 +2483,11 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
 
         from memstara.pipeline.stage_contracts import required_tools
         required = required_tools(active_plan(), report_only=args.report_only, no_curator=args.no_curator)
+        # Only a plan with the hybrid policy needs a separate set of baseline tools.
         if (active_plan() or {}).get("hybrid_policy"):
             from memstara.pipeline.hybrid import BASE_TOOLS
             by_stage["hybrid_base"] = tools_for(registry, {"memstara-blackboard"}, only=set(BASE_TOOLS))
+        # Fail during setup if a required tool is missing from the live role-specific catalog.
         require_tools(by_stage, required, run_dir)
         # Print who got what. Later it can be confirmed from the log alone.
         step("(3)", "decide who gets which button", "cut them off from other people's work")
@@ -2276,6 +2499,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             "report": "explanation agent",
             "question": "hypothesis agent (asking)",
         }
+        # Log the resolved tool names from the connected servers so the run records what each role
+        # could request.
         for stage, ts in by_stage.items():
             names = sorted(x["tool_name"] for x in ts)
             print(f"   {_ROLE.get(stage, stage):<30} {len(names)}  {' · '.join(names)}")
@@ -2285,6 +2510,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         done("(3)", f"{len(by_stage)} sets of buttons for {len(BOARD_TOOLS)} agents")
 
         # A report-only request uses saved results and skips exploration and analysis.
+        # Report-only execution uses saved analysis and returns here without entering the hypothesis or worker loops.
         if args.report_only:
             from memstara.pipeline.feature_audit import generate as generate_feature_audit
 
@@ -2298,6 +2524,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 registry=registry,
                 stage="report",
             )
+            # Rebuild the feature audit alongside the report using the analysis that is already
+            # saved.
             audit_status = await generate_feature_audit(run_dir)
             if audit_status["status"] != "completed":
                 note("Feature audit unavailable; see feature_audit/status.json. Analysis results are preserved.")
@@ -2315,39 +2543,15 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             raise RuntimeError("Empirical execution requires a durable checkpoint")
         missing_trials: list[int] = list(checkpoint.state["missing_trials"])
 
-        # Before the first wave, take back anything this tag left in_progress last time.
-        # `reclaim_stalled` is also called inside the work loop, but only once that loop
-        # has decided it has nothing to do — so re-running a tag that died mid-wave would
-        # seed a whole new wave before noticing the old task was still there. Calling it
-        # here is what makes "same --run-tag again" mean "carry on where it stopped".
-        # stale_after still applies: a run that is genuinely still alive holds the
-        # advisory lock above, so we cannot get here while one is.
+        # Verify saved task ownership before dispatching work from the checkpoint.
         if args.resume:
-            saved_plan = active_plan() or {}
-            if saved_plan.get("data_execution_policy") == manual_split.POLICY:
-                saved_board = await board_state(registry, args.run_tag, state_only=True)
-                await manual_split.finish_interrupted(saved_board["tasks"], saved_plan)
-            if checkpoint.state.get("calls") or any(p["status"] != "done" for p in checkpoint.state["phases"].values()):
-                from memstara.pipeline.paused_recovery import reconcile
-
-                await reconcile(checkpoint, args.run_tag, asyncpg.connect, dsn())
-            recovery_board = await board_state(registry, args.run_tag, state_only=True)
-            if recovery_board.get("error") or "tasks" not in recovery_board:
-                raise RuntimeError("Cannot verify saved task state for recovery")
-            if any(t.get("status") == "in_progress" for t in recovery_board["tasks"]):
-                from memstara.pipeline.checkpoint import RecoveryBlocked
-
-                raise RecoveryBlocked("Uncommitted task ownership requires review before recovery")
+            await reconcile_resumed_tasks(registry, args.run_tag, checkpoint)
         recovered = 0 if args.resume else await reclaim_stalled(registry, args.run_tag, args.stale_after)
         if recovered:
             note(f"returned {recovered} tasks left by the last run to the queue — carrying on")
 
-        # How many waves in a row produced no new question. It stops when it reaches
-        # `--stop-after-dry`.
-        #
-        # The corpus is finite — 333 documents across 37 tags — so the bank runs dry by
-        # construction, not by accident. `--waves N` is a count, and a count cannot know
-        # when there is nothing left to ask; this is the part that can.
+        # Carry the checkpoint counters into the wave loop. waves_run counts waves visited;
+        # seeded_total counts the trials handed to Data and is passed to Explanation.
         dry_streak = checkpoint.state["dry_streak"]
         waves_run = checkpoint.state["waves_run"]  # Seeded waves may be fewer than args.waves.
         seeded_total = checkpoint.state["seeded_total"]  # Actual hypotheses requested; used by Explanation.
@@ -2360,6 +2564,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             finalize_rounds,
         )
 
+        # On resume, start from the saved next_wave. On selective retry, visit only the requested loops.
         async for wave in rounds(
             args.waves, args.continuous, run_dir, start=checkpoint.state["next_wave"], selected=retry_loops
         ):
@@ -2377,7 +2582,9 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
 
             note(execution_label(wave + 1, combination_plan) + " · starting research process")
             _CURRENT_LOOP.set(wave + 1)
+            # Store the half-open trial range used by this wave's compact board reads.
             _CURRENT_TRIAL_RANGE.set((wave * args.trials, (wave + 1) * args.trials))
+            # For a scheduled combination, resolve this wave's model and skill assignments before exploring any trial.
             if combination_plan:
                 from memstara.combinations import prepare_loop
 
@@ -2393,39 +2600,75 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 _CURRENT_FLAVORS.set(flavors)
                 workers = board_workers(playbooks, namespace)
                 atomic_json(run_dir / f"loop_{wave + 1}_flavors.json", flavors)
+            # Publish the round and stage so progress is visible before exploration starts.
             record_round(run_dir, wave + 1, "running")
             write_progress(run_dir, wave + 1, "hypothesis")
             base = wave * args.trials  # trial numbers carry on across waves
             if args.continuous or args.waves > 1:
                 print(f"\n{'─' * 68}\n round {wave + 1}/{'continuous' if args.continuous else args.waves}\n{'─' * 68}")
 
+            # Internal trial IDs start at zero. With two trials per wave, the first wave
+            # processes IDs 0 and 1, displayed as Replicates 1 and 2.
             trials = range(base, base + args.trials)
-            # Hypothesis: discover concepts, let the controller match them to columns, and select predictors.
+            # Step into this call to follow concept discovery, controller matching and final
+            # feature selection. On return, matcher_wave.tasks maps trial IDs to data task IDs.
+            # region 1. Hypothesis | Explore concepts and hand selected features to Data
+            # Inputs: registry (connected tools), run_dir (artifacts), wave_plan (frozen settings),
+            # wave (zero-based index), trials (trial IDs), and any checkpointed failures for this wave.
+            # Returns: ExplorationWave.tasks maps trial ID to Data task ID. Its other fields are
+            # failures, no_task_reasons and no_task_details. The selected columns live on the Data task.
+            # To inspect a saved result, open /developer.html?view=generation-review, select its
+            # Pipeline/Replicate and inspect the Concept–Feature Similarity table. The run export is
+            # feature_audit/historical_mappings_core_EN.csv (Requested concept / Actual feature).
+            # For the full discovery record, look up this exploration_id in the hypothesis tables:
+            # memstara_hypothesis_concepts stores registered concepts, including those with no match;
+            # memstara_hypothesis_feature_matches stores candidate rows by concept_id;
+            # memstara_hypothesis_explorations.final_feature_selection stores input.candidates and columns.
+            # Follow one trial in Python: start at explore_matcher_wave() in this file.
+            # It calls hypothesis_exploration.explore_wave(), which calls explore() once per
+            # trial on the normal path. Return here after handoff() produces the Data task ID.
             matcher_wave = await explore_matcher_wave(
                 registry, run_dir, wave_plan, wave, trials,
                 checkpoint.state.get("exploration_failures", {}).get(str(wave)),
             )
+            # Save interruptions by trial so a resumed wave can recover the affected trials.
             checkpoint.record_exploration(wave, matcher_wave.failures)
             for trial, error in matcher_wave.failures.items():
                 note(f"Replicate {trial + 1}: {error['stage']} interrupted ({error['reason']})")
             missing_trials = [i for i in missing_trials if i not in trials]
+            # A trial with no data task cannot reach ML. Keep its ID for completion checks and reporting.
             missing_trials.extend(i for i in trials if i not in matcher_wave.tasks)
+            # Without a data task, this wave has nothing to dispatch to Data, ML or Interpretation.
             if not matcher_wave.tasks:
                 record_empty_wave(run_dir, wave, trials, matcher_wave)
                 waves_run += 1
                 checkpoint.advance(wave, dry_streak=0, waves_run=waves_run,
                                    seeded_total=seeded_total, missing_trials=missing_trials)
                 continue
+            # endregion
 
             waves_run += 1
+            # Only trials handed to Data have board work that can be checked for analysis completion.
+            # region 2. Data, ML and Interpretation | Dispatch ready tasks
             expected_trials = list(matcher_wave.tasks)
             seeded_total += len(expected_trials)
             step("(4)", "use matcher data tasks", f"{len(expected_trials)} replicate data tasks are ready")
             # Data → ML → Interpretation: dispatch each stage when its board task becomes ready.
+            # Inputs: args and wave_plan supply settings; run_dir, wave and trials identify the work.
+            # registry, agents, by_stage and live_workers supply tool access, agent IDs and worker slots.
+            # The scheduler reads ready tasks from the board. Data hands its split to ML; ML hands its
+            # evaluation to Interpretation. Returns None; results persist on the board, and the scheduler
+            # can append exhausted trials to the caller's missing_trials list.
             await run_ready_tasks(
                 args, run_dir, registry, wave, trials, wave_plan, agents, by_stage, live_workers, missing_trials,
             )
+            # endregion
             # Controller: verify that the expected analysis tasks reached done.
+            # region 3. Wave completion | Verify saved task outcomes
+            # Inputs: registry and run_tag identify the board; run_dir and wave identify the record.
+            # trials filters the rows; expected_trials contains the trial IDs handed to Data.
+            # Returns: (bool, list of board rows). True requires a nonempty expectation, equal row
+            # counts and every filtered row marked done. Also records analysis_complete or blocked.
             analysis_complete, verified_tasks = await check_wave_completion(
                 registry, args.run_tag, run_dir, wave, trials, expected_trials,
             )
@@ -2439,18 +2682,28 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 checkpoint.advance(wave, dry_streak=dry_streak, waves_run=waves_run,
                                    seeded_total=seeded_total, missing_trials=missing_trials)
                 continue
+            # Apply the analysis requirement to the saved task rows before requesting an explanation.
             require_analysis(verified_tasks, expected_trials, run_dir, wave + 1)
+            # endregion
+            # region 4. Explanation | Decide whether to write the wave report
             scoped_report = bool((active_plan() or {}).get("run_tag")) and not (active_plan() or {}).get(
                 "specialist_explanation_policy"
             )
+            # An interrupted exploration leaves the wave blocked. Otherwise this branch decides whether to request a wave report.
             if matcher_wave.failures:
                 record_round(run_dir, wave + 1, "blocked", "Hypothesis exploration interrupted; see replicate failure stages.")
             elif combination_plan or args.continuous or args.waves > 1 or scoped_report:
                 # Explanation: write the report when this wave requires one.
+                # Inputs: checkpoint, registry, run tag/directory, wave, trials, and the Explanation
+                # agent and tools. seeded_total and waves_run are cumulative; expected_trials and
+                # missing_trials are used to check this wave. The agent receives the interim report
+                # request. The function returns None, writes report_status.json, publishes report.md
+                # on success, and records wave status and progress.
                 await write_wave_report(
                     checkpoint, registry, args.run_tag, run_dir, wave, trials, agents["report"], by_stage["report"],
                     seeded_total, waves_run, expected_trials, missing_trials,
                 )
+            # endregion
             checkpoint.advance(
                 wave,
                 dry_streak=dry_streak,
@@ -2465,6 +2718,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         _CURRENT_TRIAL_RANGE.set(None)
         summary = round_summary(run_dir)
         if checkpoint.state.get("matcher_recovery"):
+            # Leave the checkpoint positioned for another attempt at the interrupted hypothesis work.
             checkpoint.rewind_exploration()
             exploration_failures = checkpoint.state.get("exploration_failures", {})
             stages = sorted({error["stage"] for failures in exploration_failures.values() for error in failures.values()})
@@ -2476,9 +2730,12 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             })
             return 1
         journal_path = run_dir / "iteration_outcomes.json"
+        # Read the per-wave journal to distinguish a recorded scientific block from an unexplained
+        # interruption.
         journal = json.loads(journal_path.read_text()) if journal_path.exists() else {}
         block_reasons = {int(k): reason for k, row in journal.items()
                          if (reason := report_block_reason(row, int(k), args.trials))}
+        # Separate unexplained missing trials from trials whose wave already records a reporting block reason.
         unresolved_trials = [trial for trial in missing_trials if trial // args.trials + 1 not in block_reasons]
         if not seeded_total and unresolved_trials and "matcher_recovery" in checkpoint.state:
             atomic_json(run_dir / "pipeline_status.json", {"status": "incomplete", "missing_trials": missing_trials,
@@ -2522,6 +2779,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             frozen_config = active_plan() or json.loads(config_path.read_text())
             two_way_evaluation = frozen_config.get("partition_policy") == "two_way_stratified_v1"
             validate_reserve = not two_way_evaluation
+        # Load the report's task set before final validation and the run-level Explanation call.
         tasks = await report_tasks(args.run_tag, run_dir, detailed=validate_reserve)
         if validate_reserve:
             final_validation = run_final_validation(run_dir, frozen_config, tasks)
@@ -2532,6 +2790,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             if t["status"] != "done"
         ]
         del tasks
+        # region Explanation | Assemble the final report
         text, report_entry = await checkpoint.phase(
             "final_report",
             lambda: call_report(
@@ -2546,6 +2805,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             ),
         )
         report_ok = save_report(run_dir, text, report_entry)
+        # endregion
         finalize_rounds(run_dir, report_ok)
         summary = round_summary(run_dir)
         if summary:
@@ -2563,6 +2823,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             print(f"  {log_path.name}")
         if not report_ok:
             note("Report failed; see report_status.json. Completed analysis results are preserved.")
+        # A run with no final-validation requirement can pass this check without a validation record.
         validation_ok = final_validation is None or final_validation.get("status") == "completed"
         if not task_count and block_reasons and (final_validation or {}).get("status") == "not_run":
             validation_ok = True
@@ -2575,6 +2836,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             and (summary or {}).get("blocked", 0) == len(block_reasons)
         )
         skipped = (summary or {}).get("skipped", 0)
+        # Preserve the distinction between all waves completing and a successful run containing skipped waves.
         complete = successful_analyses and not skipped
         from memstara.pipeline.feature_audit import generate as generate_feature_audit
 
@@ -2609,12 +2871,15 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         from memstara.pipeline.paused_recovery import enabled as durable_pause
         from memstara.pipeline.board_reads import record_stop
 
+        # A saved pause request selects resumable cancellation. Leave the checkpoint open for the
+        # next process.
         if durable_pause(run_dir) and (run_dir / "pause.request").exists():
             # A service shutdown during an acknowledged pause is not user Stop.
             # Keep call receipts, tasks and checkpoint open for a fresh process.
             close_active_round(run_dir, "interrupted", "Paused execution preserved for Resume.")
             record_stop(run_dir, "paused", loop=_CURRENT_LOOP.get(), code="pause_preserved", run_tag=args.run_tag)
             raise
+        # When controller ownership is lost, another controller may own the run. Follow this branch before normal cancellation cleanup.
         if ownership_lost():
             # Preserve unfinished checkpoint calls/phases: their effects must not
             # be blindly replayed. No database cleanup after losing ownership.
@@ -2623,6 +2888,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
                 run_dir, "interrupted", loop=_CURRENT_LOOP.get(), code="execution_ownership_lost", run_tag=args.run_tag
             )
             raise
+        # When cancellation reaches this branch the controller still owns the run and can close the
+        # attempt.
         if checkpoint:
             checkpoint.finish()
         close_active_round(run_dir, "interrupted", "Stopped by the user; this attempt was not completed.")
@@ -2631,6 +2898,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         (run_dir / "pipeline_status.json").write_text(json.dumps({"status": "cancelled"}), encoding="utf-8")
         try:
             state = await board_state(registry, args.run_tag)
+            # Mark only tasks that were being processed at cancellation; finished tasks retain their
+            # outcomes.
             for task in state["tasks"]:
                 if task["status"] == "in_progress":
                     await call_board_tool(
@@ -2645,6 +2914,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         except Exception:
             note("Cancellation recorded; board cleanup could not complete. Inspect task state before resuming.")
         raise
+    # Unexpected execution errors block the active round and propagate to the outer diagnostic
+    # handler.
     except Exception as exc:
         from memstara.pipeline.exploration import close_active_round
 
@@ -2665,6 +2936,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         # nothing to do with the tool servers, but reversing the order would break quietly
         # the day somebody changes this to use a tool.
         try:
+            # A process that lost ownership skips final trace writes to avoid competing with its
+            # successor.
             n = 0 if ownership_lost() else await write_traces(run_dir)
             if n:
                 print(
@@ -2675,9 +2948,13 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             print(f"!! could not write the trace files: {type(e).__name__}: {e}", file=sys.stderr)
 
         # Success or failure, the four child processes are always cleaned up.
+        # Release the controller's MCP connections as the execution leaves the run loop.
         await registry.disconnect_all()
+# endregion
+# ================= END OF CONTROLLER | Run the experiment =================
 
 
+# region Queue recovery | Reclaim stale claims and retire exhausted tasks
 async def reclaim_stalled(registry: MCPServerRegistry, run_tag: str, stale_after: int) -> int:
     """Put tasks nobody is working on back into the queue.
 
@@ -2705,6 +2982,7 @@ async def reclaim_stalled(registry: MCPServerRegistry, run_tag: str, stale_after
     # button to hand to anybody.
     conn = await asyncpg.connect(dsn())
     try:
+        # Inspect the UPDATE condition here to see which stale claims qualify for another attempt.
         n = await conn.fetchval(
             """
             WITH returned AS (
@@ -2730,6 +3008,8 @@ async def reclaim_stalled(registry: MCPServerRegistry, run_tag: str, stale_after
         )
     finally:
         await conn.close()
+    # Return the number of claims actually reset by the SQL update so the scheduler knows whether
+    # work reopened.
     return int(n)
 
 
@@ -2761,12 +3041,15 @@ async def give_up_on(task_ids: list[int]) -> list[int]:
         async with conn.transaction():
             from memstara.interpretation_fanout import aggregate
 
+            # Find parent interpretation tasks before updating their branches so the parent summary
+            # can be recalculated.
             parents = await conn.fetch(
                 "SELECT DISTINCT evaluation->'interpretation_branch'->>'source_task_id' AS id "
                 "FROM memstara_blackboard WHERE task_id=ANY($1::bigint[]) "
                 "AND evaluation ? 'interpretation_branch'",
                 task_ids,
             )
+            # Lock affected interpretation parents in a consistent order before marking branches failed and updating their aggregate.
             for parent in sorted(int(p["id"]) for p in parents):
                 await conn.execute("SELECT pg_advisory_xact_lock(72331, $1::integer)", parent)
             rows = await conn.fetch(
@@ -2782,18 +3065,25 @@ async def give_up_on(task_ids: list[int]) -> list[int]:
                 """,
                 task_ids,
             )
+            # Recompute each affected parent after its branch failures have been recorded in this
+            # transaction.
             for parent in parents:
                 await aggregate(conn, int(parent["id"]))
     finally:
         await conn.close()
+    # Return trial IDs to the scheduler, which uses them to update its missing-trial list.
     return [r["trial"] for r in rows]
+# endregion
 
 
+# region Entry point | Read settings and acquire execution ownership
 async def main() -> int:
     from memstara.control.history_gate import execution_guard, execution_files_guard
     from contextlib import ExitStack
 
     # The control service supplies this path before the full argument parser runs.
+    # Read just the run directory here so the history guards cover the full command, including
+    # argument validation.
     early = argparse.ArgumentParser(add_help=False)
     early.add_argument("--run-dir")
     execution, _ = early.parse_known_args()
@@ -2811,6 +3101,7 @@ async def _main() -> int:
     load_env()
 
     ap = argparse.ArgumentParser()
+    # These identifiers associate a command-line execution with the pipeline shown in the UI.
     ap.add_argument("--pipeline-id", default="")
     ap.add_argument("--pipeline-name", default="")
     ap.add_argument("--evaluation", default="{}")
@@ -2820,6 +3111,8 @@ async def _main() -> int:
     )
     ap.add_argument("--baseline-columns", default="[]", help="JSON array of fixed baseline predictor columns")
     ap.add_argument("--question", default="")
+    # Trial count controls repetitions inside a wave. The combination scheduler below can override
+    # it.
     ap.add_argument("--trials", type=int, default=3, help="how many hypotheses to seed per wave")
     ap.add_argument(
         "--continuous", action="store_true", help="repeat rounds until stopped or the question bank runs dry"
@@ -2865,6 +3158,8 @@ async def _main() -> int:
     ap.add_argument(
         "--provider", default="", choices=["anthropic", "azure_foundry", "openai", "openrouter", "local", "bedrock"]
     )
+    # Model selection can use an explicit connection; stage-specific profiles are resolved after
+    # parsing.
     ap.add_argument("--model", default="")
     ap.add_argument("--model-connection-id", default="")
     ap.add_argument(
@@ -2877,6 +3172,7 @@ async def _main() -> int:
         default="{}",
         help="Optional fixed feature count and paired ML plan for matched comparisons",
     )
+    # The run tag identifies this execution's rows in the board database.
     ap.add_argument("--run-tag", default=None, help="names this run on the board")
     ap.add_argument("--report-only", action="store_true", help="write the report from what has finished")
     ap.add_argument(
@@ -2905,6 +3201,7 @@ async def _main() -> int:
     #
     # Default 1 everywhere: that is exactly the behaviour before this flag existed, so a
     # command line that does not mention them runs as it always did.
+    # Create separate concurrency settings for each stage that claims tasks from the board.
     for stage_flag, what in (("data", "data"), ("ml", "ml"), ("interpret", "interpretation")):
         ap.add_argument(
             f"--{stage_flag}-agents",
@@ -2920,6 +3217,7 @@ async def _main() -> int:
         "question out of the bank, so two never set out from one question (default 1; "
         "the floor plan is laid out for up to 3 and is not capped)",
     )
+    # Expose skill selection for all five roles and translate the internal report name for CLI users.
     for stage_flag in ("hypothesis", "data", "ml", "interpreter", "report"):
         public_stage = "explanation" if stage_flag == "report" else stage_flag
         ap.add_argument(
@@ -2940,15 +3238,19 @@ async def _main() -> int:
         default=250,
         help="Target word count for each Explanation narrative (default 250)",
     )
+    # The manual split flag selects the backend execution path for the configured manual split.
     ap.add_argument("--manual-split-backend", action="store_true", help="Execute the selected manual split directly")
     ap.add_argument("--combination-plan", default="", help="Frozen Cartesian skill schedule")
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--run-dir", default=None)
     ap.add_argument("--hypothesis-mode", choices=("legacy", "matcher_no_feedback"))
+    # Knowledge access and data mode are separate choices; a dataset experiment can run without OKF.
     ap.add_argument("--knowledge-mode", choices=("okf", "llm_only"), default="okf")
     ap.add_argument("--data-mode", choices=("dataset", "proposal"), default="dataset")
     ap.add_argument("--research-objective", default="")
     ap.add_argument("--research-input-id", default="", help="Saved user corpus, dataset and prediction target")
+    # Retry options refer to positions and settings in the source execution. Resume reopens the same
+    # execution.
     ap.add_argument("--start-loop", type=int, default=1, help="First ordinal in a new retry attempt")
     ap.add_argument("--retry-loops", default="", help="Original Loop ordinals selected for a new retry")
     ap.add_argument("--retry-source-run", default="", help="Original failed run retained as evidence")
@@ -2957,17 +3259,22 @@ async def _main() -> int:
     ap.add_argument("--retry-skill-updates", default="", help="Recorded pending hypothesis version changes")
     ap.add_argument("--resume", action="store_true", help="Recover this execution from its durable checkpoint")
     args = ap.parse_args()
+    # Starting beyond the first loop requires a source run that defines the preceding positions.
     if args.start_loop < 1 or (args.start_loop > 1 and not args.retry_source_run):
         ap.error("Starting after the first scheduled run requires an explicit retry source")
+    # Validate a new combination schedule here; the resume branch below restores the saved settings.
     if args.combination_plan and not args.resume:
         from memstara.combinations import validate_plan
 
         try:
             schedule = json.loads(args.combination_plan)
             validate_plan(schedule)
+            # Each scheduled combination/repetition is one loop with one internal trial.
             args.waves = schedule["total_loops"]
             args.trials = args.hypothesis_agents = args.interpret_agents = 1
             args.continuous = False
+            # Resolve every scheduled skill before creating work so an unusable assignment fails
+            # during startup.
             for stage, entries in schedule["skills"].items():
                 for entry in entries:
                     load_prompt(f"board/{stage}", entry["id"])
@@ -2980,20 +3287,25 @@ async def _main() -> int:
             ap.error("--resume requires --run-dir")
         root = Path(args.run_dir).resolve()
         Checkpoint(root, resume=True)
+        # Use the saved arguments as the source of truth for this run directory.
         saved = json.loads((root / "resume_arguments.json").read_text())
         if args.run_tag and args.run_tag != saved.get("run_tag"):
             ap.error("Resume run tag does not match the saved execution")
+        # Resume restores the saved execution arguments after checking the requested run tag.
         args = argparse.Namespace(**saved)
         args.resume = True
         args.run_dir = str(root)
     if args.report_only and not getattr(args, "model_connection_id", ""):
         from memstara.pipeline.preparation import frozen_model_source
 
+        # A report rebuild can recover its original model connection without asking the user to
+        # select it again.
         original_models = frozen_model_source(args, Path(args.run_dir) if args.run_dir else Path("."))
         args.model_connection_id = (original_models or {}).get("model_connection_id", "")
     if getattr(args, "model_connection_id", ""):
         from memstara.model_connections import execution_environment
 
+        # Resolve the selected model connection before agent provisioning or provider checks.
         selected_env = execution_environment(args.model_connection_id)
         for name in set(os.environ) - set(selected_env):
             os.environ.pop(name, None)
@@ -3008,11 +3320,16 @@ async def _main() -> int:
                     stage: [item["id"] for item in entries]
                     for stage, entries in json.loads(args.combination_plan)["skills"].items()
                 }
+            # On resume reuse the stored research profile when available; otherwise resolve the saved
+            # input selection.
             profile = getattr(args, "research_profile", None) if args.resume else None
             args.research_profile = profile or prepare(args.research_input_id)
+            # Check the assigned skills against the selected research inputs before activating the profile.
             validate_skills(books, args.research_profile)
             activate(args.research_profile)
             research = args.research_profile["configuration"]
+            # The selected research input supplies the prediction target and the knowledge/data modes
+            # used by this run.
             args.y_column = research["target"]["column"] or "outcome"
             args.knowledge_mode, args.data_mode = research["knowledge_mode"], research["data_mode"]
             args.research_objective = research["target"]["description"]
@@ -3021,6 +3338,7 @@ async def _main() -> int:
     args.data_mode = getattr(args, "data_mode", "dataset")
     args.knowledge_mode = getattr(args, "knowledge_mode", "okf")
     args.research_objective = getattr(args, "research_objective", "")
+    # LLM-only mode also disables the OKF tools, regardless of how the flag was supplied.
     args.ablate_okf = args.ablate_okf or args.knowledge_mode == "llm_only"
     if not (args.resume or args.retry_source_run or args.report_only):
         from memstara.pipeline.stage_contracts import new_hypothesis_mode
@@ -3029,6 +3347,8 @@ async def _main() -> int:
         if args.data_mode == "dataset" and args.hypothesis_mode == "legacy":
             ap.error("The legacy dataset question writer is retired. Use matcher_no_feedback.")
         args.hypothesis_mode = mode
+    # When recovering without an explicit mode, derive the default from whether this run uses a
+    # dataset.
     elif getattr(args, "hypothesis_mode", None) is None:
         args.hypothesis_mode = "matcher_no_feedback" if args.data_mode == "dataset" else "legacy"
     from memstara.corpus_skills import corpus_profile
@@ -3050,6 +3370,7 @@ async def _main() -> int:
             )
         except ValueError as exc:
             ap.error(str(exc))
+    # Proposal-only runs have a research objective but no dataset columns for the matcher workflow.
     if args.data_mode == "proposal" and getattr(args, "hypothesis_mode", "legacy") == "matcher_no_feedback":
         ap.error("matcher_no_feedback requires a dataset")
     if args.data_mode == "proposal" and not args.research_objective:
@@ -3057,10 +3378,14 @@ async def _main() -> int:
     from memstara.stage_models import for_stage, deployment_profiles
 
     frozen_profiles = json.loads(args.stage_models) if isinstance(args.stage_models, str) else args.stage_models
+    # Fresh executions may use deployment model defaults; recovered runs resolve their saved settings
+    # below.
     if not frozen_profiles and not (args.resume or args.report_only):
         frozen_profiles = deployment_profiles()
         args.stage_models = json.dumps(frozen_profiles)
     if frozen_profiles:
+        # Use the hypothesis profile for top-level model metadata while retaining the other role-
+        # specific profiles.
         metadata_model = for_stage(frozen_profiles, "hypothesis")
         args.provider, args.model = metadata_model["provider"], metadata_model["model"]
     from memstara.evaluation import validate
@@ -3069,11 +3394,15 @@ async def _main() -> int:
         args.evaluation = json.dumps(validate(json.loads(args.evaluation)))
         from memstara.ml_configuration import validate_overrides
 
+        # Validate user model overrides separately from the evaluation settings before saving either
+        # configuration.
         overrides = validate_overrides(json.loads(getattr(args, "ml_overrides", "{}")))
         args.ml_overrides = json.dumps(overrides, allow_nan=False)
     except (ValueError, TypeError) as exc:
         ap.error(str(exc))
     # Capacity follows the configured hypotheses; single-role UI stays unchanged.
+    # Raise downstream capacity to at least the configured hypothesis-worker count before validating
+    # trial counts.
     args.data_agents = max(args.data_agents, args.hypothesis_agents)
     args.ml_agents = max(args.ml_agents, args.hypothesis_agents)
     if args.trials < args.hypothesis_agents:
@@ -3104,6 +3433,7 @@ async def _main() -> int:
             parse_field_filter(args.skill)
         except ValueError as e:
             ap.error(f"--skill {args.skill!r}: {e}")
+    # The OKF child process receives the validated field selection through its environment.
     os.environ["MEMSTARA_OKF_FIELDS"] = args.skill
 
     # The playbooks are read here for the same reason, and it buys more: `load_prompt`
@@ -3117,6 +3447,8 @@ async def _main() -> int:
                 load_prompt(f"board/{stage}", book)
             except (OSError, ValueError) as e:
                 ap.error(f"--playbook-{stage} {book!r}: {e}")
+        # When more than one skill is supplied, check whether the role supports assigning skills by
+        # worker slot.
         if len(stage_books) > 1:
             # Two ways to write more than one name and only one of them is a request.
             # Both are refused here rather than at provisioning, where the first agent
@@ -3150,11 +3482,13 @@ async def _main() -> int:
         from memstara.pipeline.preparation import frozen_model_source
         from memstara.stage_models import resolve_run_profiles
 
+        # Reconstruct model profiles from the saved source before checking provider configuration.
         frozen_profiles = resolve_run_profiles(
             args.stage_models,
             recovering=True,
             frozen=frozen_model_source(args, Path(args.run_dir) if args.run_dir else Path(".")),
         )
+    # This is the last environment check before acquiring ownership and starting the controller.
     problems = await check_environment(
         provider=args.provider,
         stage_models=frozen_profiles or None,
@@ -3168,6 +3502,7 @@ async def _main() -> int:
         if args.run_dir:
             from memstara.pipeline.failures import record_startup_failure
 
+            # Persist preflight failures for the UI even though the agent loop never started.
             record_startup_failure(Path(args.run_dir), problems)
         print("Environment is not ready:", file=sys.stderr)
         for p in problems:
@@ -3177,9 +3512,11 @@ async def _main() -> int:
     started = datetime.now()
     # If no run name is given, one is made from the clock. This name is what ties the
     # sheets on the board together.
+    # An explicit run tag wins; otherwise generate one for the new execution.
     args.run_tag = args.run_tag or started.strftime("board_%Y%m%dT%H%M%S")
     if args.ablate_okf and not args.run_tag.endswith("_ablate_okf"):
         args.run_tag += "_ablate_okf"
+    # A caller may provide a run directory. Otherwise create one under the configured output root.
     run_dir = (
         Path(args.run_dir)
         if args.run_dir
@@ -3190,6 +3527,7 @@ async def _main() -> int:
     # CLI and report-only runs are visible to the same controller as UI launches.
     from memstara.control.recovery import identity, save_record
 
+    # Keep an existing service-created control record when a managed execution starts.
     if not (run_dir / "control_record.json").exists():
         save_record(
             {
@@ -3227,11 +3565,13 @@ async def _main() -> int:
                         {"status": "running", "resumed": True, "report_completed": False},
                     )
                     record = json.loads((run_dir / "control_record.json").read_text())
+                    # On resume the process can change while the run tag stays the same. Record the new owner.
                     if record.get("pid") != os.getpid():
                         record = {k: v for k, v in record.items() if k not in ("exit_code", "ended")}
                         record.update(pid=os.getpid(), process_identity=identity(os.getpid()))
                         save_record(record)
                     (run_dir / "pause.request").unlink(missing_ok=True)
+                # The run lock is held across this await. Step into run() here to follow one complete experiment.
                 return await run(args, run_dir)
         except RunOwnershipLost:
             record_interruption(run_dir, "execution_ownership_lost")
@@ -3241,6 +3581,7 @@ async def _main() -> int:
             )
             return 75
         except RunLockCleanupError:
+            # Record a lock cleanup problem separately from a scientific stage failure.
             return record_cleanup_warning(run_dir)
         except BoardBusy as e:
             # Somebody is already running under this name.
@@ -3332,10 +3673,12 @@ async def _main() -> int:
             print(f"  report only:    python -m memstara.pipeline.board --report-only --run-tag {args.run_tag}")
             return 130
         finally:
+            # Reconcile the run directory with the experiment registry on exit so the service can report its durable outcome.
             if (run_dir / "config.json").exists():
                 from memstara.experiment_registry import reconcile
 
                 try:
+                    # Synchronize the final on-disk outcome before the service can continue the batch.
                     synced = await reconcile(run_dir)
                     if not synced:
                         # Preserve scientific completion, but stop batch continuation
@@ -3353,6 +3696,7 @@ async def _main() -> int:
                         run_tag=args.run_tag,
                     )
                     raise
+# endregion
 
 
 if __name__ == "__main__":

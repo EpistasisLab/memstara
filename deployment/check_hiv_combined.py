@@ -25,7 +25,11 @@ def main():
     papers = [doc for doc in docs if doc.address.startswith("hiv-suppression/")
               and doc.path.name.split("_", 1)[0].isdigit()]
     literature = root / "HIV-Suppression-Literature"
-    catalog = {json.loads(line)["file"] for line in (literature / "_catalog.jsonl").read_text().splitlines()}
+    catalog = {
+        (catalog_file.parent / json.loads(line)["file"]).relative_to(literature).as_posix()
+        for catalog_file in literature.rglob("_catalog.jsonl")
+        for line in catalog_file.read_text().splitlines()
+    }
     assert catalog and {doc.path.relative_to(literature).as_posix() for doc in papers} == catalog
     result = json.loads(okf.okf_search("housing food insecurity stigma", domain="hiv-suppression"))
     assert not result.get("error"), result

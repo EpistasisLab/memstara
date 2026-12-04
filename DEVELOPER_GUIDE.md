@@ -1233,7 +1233,7 @@ Start with the [agent guidance directory](src/memstara/agent_guidance/README.md)
 
 ### Finding the instructions for a model call
 
-The app runs Board experiments. Each role owns the procedures in its `instructions/` directory. One agent can make several kinds of calls. During Experiment 24 the hypothesis agent used [the hypothesis exploration instruction](src/memstara/agent_guidance/hypothesis_agent/instructions/exploration_instruction.md) to propose concepts, then [final feature review](src/memstara/agent_guidance/hypothesis_agent/instructions/final_feature_review.md) to select predictors. That experiment also recorded a separate evidence review.
+The app runs Board experiments. Each role owns the procedures in its `instructions/` directory. One agent can make several kinds of calls. During Experiment 24 the hypothesis agent used [the hypothesis exploration instruction](src/memstara/agent_guidance/hypothesis_agent/instructions/exploration_instruction.md) to propose concepts, then [final feature selection](src/memstara/agent_guidance/hypothesis_agent/instructions/final_feature_selection.md) to select predictors. That experiment also recorded a separate evidence review.
 
 Underscored files supply parts of a prompt. For example, Data, ML and Interpreter all include [the same task-claim procedure](src/memstara/agent_guidance/shared/_claim_preamble.md). Data-specific split rules live beside the Data instructions.
 

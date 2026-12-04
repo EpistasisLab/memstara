@@ -75,7 +75,7 @@ export const pipelineSteps = [
     "output": "Hypothesis, selected columns, concept IDs, task ID",
     "detail": "The controller matches concepts and combines unique predictor names. The hypothesis agent submits its final selection from those candidates.",
     "sources": [
-      "src/memstara/agent_guidance/hypothesis_agent/instructions/final_feature_review.md",
+      "src/memstara/agent_guidance/hypothesis_agent/instructions/final_feature_selection.md",
       "src/memstara/mcp_servers/okf.py",
       "src/memstara/mcp_servers/matcher.py",
       "src/memstara/pipeline/board.py"

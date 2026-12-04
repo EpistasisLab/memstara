@@ -151,7 +151,7 @@ def test_historical_dataset_visible_baseline_is_blocked_before_execution(protoco
     try:
         tools = [{'server': 'memstara-blackboard', 'tool_name': name}
                  for name in (*hybrid.BASE_TOOLS, 'okf_read', 'read_results', 'read_context_payload')]
-        with pytest.raises(ValueError, match='dataset-blind questions'):
+        with pytest.raises(ValueError, match='isolated question inputs'):
             asyncio.run(board._call_agent_uncontrolled('agent', 'Generate the baseline.',
                         tools=tools, registry=None, stage='question-hybrid-baseline'))
     finally:
