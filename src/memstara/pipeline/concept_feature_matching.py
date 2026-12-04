@@ -157,7 +157,7 @@ async def handoff(conn, exploration, plan, trial):
         ):
             raise ValueError("Exploration has unfinished matching")
         rows = await conn.fetch(
-            """SELECT c.question_id,c.concept_id,c.concept_name,c.rationale,c.concept_evidence,
+            """SELECT c.question_id,c.concept_id,c.concept_name,c.rationale,c.concept_evidence,c.source_citations,
                 m.feature_name,m.cosine_similarity FROM memstara_hypothesis_concepts c
                 JOIN memstara_hypothesis_feature_matches m USING(concept_id)
                 WHERE c.exploration_id=$1 AND m.cosine_similarity >= $2 ORDER BY c.concept_id,m.feature_name""",
@@ -195,7 +195,8 @@ async def handoff(conn, exploration, plan, trial):
                 continue
             origin = json.loads(row["concept_evidence"])
             sources.update(provider.cited_source_ids(origin))
-            citations = list(provider.feature_evidence(origin, {}))
+            stored = row["source_citations"]
+            citations = json.loads(stored) if stored is not None else list(provider.feature_evidence(origin, {}))
             primary = citations[0] if citations else {}
             mappings.append(
                 dict(

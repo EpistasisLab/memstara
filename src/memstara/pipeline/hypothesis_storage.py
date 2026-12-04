@@ -26,18 +26,21 @@ async def open_exploration(conn, run_tag, run_dir, schedule, loop):
     )
 
 
-async def register_concept(conn, exploration_id, question_id, position, name, rationale, evidence):
+async def register_concept(conn, exploration_id, question_id, position, name, rationale, evidence, citations=None):
     """May share the caller's question-registration transaction. Replays preserve evidence."""
     concept_id = await conn.fetchval(
         """INSERT INTO memstara_hypothesis_concepts AS c
-               (exploration_id, question_id, concept_position, concept_name, rationale, concept_evidence)
-           VALUES ($1, $2, $3, $4, $5, $6)
+               (exploration_id, question_id, concept_position, concept_name, rationale, concept_evidence, source_citations)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
            ON CONFLICT (exploration_id, question_id, concept_position)
-           DO UPDATE SET concept_position = EXCLUDED.concept_position
+           DO UPDATE SET source_citations = COALESCE(c.source_citations, EXCLUDED.source_citations)
            WHERE (c.concept_name, c.rationale, c.concept_evidence)
                = (EXCLUDED.concept_name, EXCLUDED.rationale, EXCLUDED.concept_evidence)
+             AND (c.source_citations IS NULL OR EXCLUDED.source_citations IS NULL
+                  OR c.source_citations = EXCLUDED.source_citations)
            RETURNING concept_id""",
         exploration_id, question_id, position, name, rationale, json.dumps(evidence, allow_nan=False),
+        json.dumps(citations, allow_nan=False) if citations is not None else None,
     )
     # A conflicting replay may share the registration key but disagree on the underlying evidence.
     # Do not treat that as an accepted repeat.
@@ -113,6 +116,14 @@ async def register_proposals(conn, plan, wave, writer, proposals):
                 item = {**item, "origin_wave": wave}
                 contract = make_contract(item, plan)
                 tags, origins, evidence_key = provider.registration(item, contract, plan)
+                records = []
+                for origin in origins:
+                    citations = list(provider.feature_evidence(origin, {}))
+                    for citation in citations:
+                        if not all(isinstance(citation.get(k), str) and citation[k].strip()
+                                   for k in ("source_id", "evidence_quote")):
+                            raise ValueError("Each citation requires a source and a quotation")
+                    records.append((origin, citations))
             except ValueError as exc:
                 rejected.append({"proposal_index": index, "reason": str(exc)})
                 continue
@@ -133,8 +144,8 @@ async def register_proposals(conn, plan, wave, writer, proposals):
                 rejected.append({"proposal_index": index, "reason": "Existing registration has different evidence"})
                 continue
             ids = []
-            for position, (name, origin) in enumerate(zip(contract["predictor_concepts"], origins, strict=True)):
-                ids.append(await register_concept(conn, run["exploration_id"], qid, position, name, contract["rationale"], origin))
+            for position, (name, (origin, citations)) in enumerate(zip(contract["predictor_concepts"], records, strict=True)):
+                ids.append(await register_concept(conn, run["exploration_id"], qid, position, name, contract["rationale"], origin, citations))
             accepted.append({"proposal_index": index, "question_id": qid, "concept_ids": ids})
     # The caller receives registration IDs and rejection reasons. Later, process_pending()
     # in concept_feature_matching.py reads the saved concept names for this exploration.

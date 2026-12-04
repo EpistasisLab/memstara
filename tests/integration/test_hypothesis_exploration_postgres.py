@@ -173,6 +173,14 @@ async def test_receipt_omits_dataset_columns_and_handoff_is_idempotent(database,
         a, b = await asyncio.gather(run(database), run(second))
     finally:
         await second.close()
+    saved = await database.fetch("SELECT source_citations FROM memstara_hypothesis_concepts")
+    assert len(saved) == 2
+    for concept in saved:
+        citations = json.loads(concept["source_citations"])
+        if general:
+            assert citations == []
+        else:
+            assert [(c["source_id"], c["evidence_quote"]) for c in citations] == [("doc", "Fatigue and sleep are symptoms.")]
     assert len(review_calls) == int(bool(match_count))
     assert len(turns) == (2 if general else 3) and a == b
     assert sorted(scored) == sorted(proposal["predictor_concepts"])
@@ -915,6 +923,10 @@ async def test_multi_source_candidate_is_one_stored_concept(database, scenario, 
     assert len(ids) == 1, state["source_candidate_extraction"]
     stored = json.loads(await database.fetchval("SELECT concept_evidence FROM memstara_hypothesis_concepts WHERE concept_id=$1", ids[0]))
     sources = [stored, *stored["additional_sources"]]
+    citations = json.loads(await database.fetchval(
+        "SELECT source_citations FROM memstara_hypothesis_concepts WHERE concept_id=$1", ids[0]))
+    assert [(c["source_id"], c["evidence_quote"]) for c in citations] == [
+        (s["source_id"], s["evidence_quote"]) for s in sources]
     assert [s["discovery_source"] for s in sources] == list(sd.SEARCH)
     assert [p["status"] for s in sources for p in s["path_citations"]] == ["observed", "predicted"]
     await complete_matches(database, eid, ids[0], {"first": 0.91})
@@ -1081,3 +1093,6 @@ async def test_text_documents_with_unseen_names_register_and_match_without_a_plu
     mapping, = json.loads(result)["feature_mapping"]
     assert mapping["source_citations"] == [{"source_id": "test-bench.log", "offset": 0,
                                            "evidence_quote": "Motor vibration indicates bearing wear."}]
+    stored = await database.fetchval("SELECT source_citations FROM memstara_hypothesis_concepts WHERE concept_id=$1",
+                                     mapping["concept_id"])
+    assert json.loads(stored) == mapping["source_citations"]

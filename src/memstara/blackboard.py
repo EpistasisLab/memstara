@@ -419,6 +419,10 @@ BEGIN
     END IF;
 END $$;
 
+-- NULL identifies registrations that predate the common citation format.
+ALTER TABLE memstara_hypothesis_concepts ADD COLUMN IF NOT EXISTS source_citations JSONB
+    CHECK (jsonb_typeof(source_citations) = 'array');
+
 ALTER TABLE memstara_hypothesis_concepts ADD COLUMN IF NOT EXISTS match_requested BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE TABLE IF NOT EXISTS memstara_hypothesis_feature_matches (
