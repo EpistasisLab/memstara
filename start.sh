@@ -251,11 +251,11 @@ until docker compose exec -T control python /app/deployment/check_web.py; do
     fi
     sleep 2
 done
-# Report the actual published address, which may differ from the initially
-# configured port after conflict resolution. A bind address such as 0.0.0.0
-# means all interfaces; remote browsers should use the server's reachable IP
-# or DNS name with this port. Firewall/network reachability is not tested here.
+# Show a browsable local address while keeping the actual published port.
 address=$(docker compose port web 80)
+case "$address" in
+    0.0.0.0:*) address="127.0.0.1:${address##*:}" ;;
+esac
 printf '\nMemstara is ready: http://%s/\n' "$address"
 echo "You can close this terminal. To stop: docker compose stop"
 echo "No experiment or paid model request was started."

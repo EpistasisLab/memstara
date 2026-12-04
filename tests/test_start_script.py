@@ -45,7 +45,7 @@ case "$*" in
     fi
     [ "$FAIL" != startup ] ;;
   "compose exec "*) [ "$FAIL" != readiness ] ;;
-  "compose port web 80") echo '127.0.0.1:15999' ;;
+  "compose port web 80") echo '0.0.0.0:15999' ;;
   *) exit 0 ;;
 esac
 ''')
