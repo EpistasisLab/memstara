@@ -1,6 +1,7 @@
 {
   "name": "Synthetic baseline prediction tutorial",
   "dataset_path": "examples/research-inputs/dataset.csv",
+  "knowledge_mode": "okf",
   "knowledge_path": "examples/research-inputs/okf",
   "target": {
     "column": "simulated_event",

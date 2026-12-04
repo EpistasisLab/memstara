@@ -14,7 +14,7 @@ try {
   const page=await browser.newPage({viewport:{width,height:1000}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('503 (Service Unavailable)'))errors.push(m.text());});
   let retired=false,lateAssets=0,variant=0;
-  const question={question_id:1,text:'Synthetic question',okf_tags:['tag'],rationale:'Fixture',origin_run:'fixture',origin_wave:0,writer:'fixture',times_used:1,status:'done'};
+  const question={question_id:1,text:'Synthetic question',source_tags:['tag'],rationale:'Fixture',origin_run:'fixture',origin_wave:0,writer:'fixture',times_used:1,status:'done'};
   const importance=[{method:'holdout_permutation_auc',note:'Permutation scores, not native model importance.',permutation_ranking:[{feature:'input',score:-.12}]},{method:'holdout_permutation_auc',ranking:[{feature:'input',score:.23}]},{input:0},{note:'Historical unsupported record',unknown:['value']}];
   await page.route('**/*',async route=>{
    const path=new URL(route.request().url()).pathname;

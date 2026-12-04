@@ -11,8 +11,9 @@ import json
 from unittest.mock import AsyncMock
 
 import pytest
+from memstara.knowledge_sources.okf.path_reporting import build
 from memstara import path_reporting as p
-from memstara.knowledge_provenance import document_provenance
+from memstara.knowledge_sources.okf.knowledge_provenance import document_provenance
 
 
 def source(status='predicted'):
@@ -27,7 +28,7 @@ def setup(status='predicted'):
     claims = [{'source_id': 'alias-A', 'path_id': 'path-1', 'rationale': 'Declared use'}]
     mapping = [{'column': 'FEATURE_A', 'concept': 'concept-A', 'source_id': 'alias-A',
                 'evidence_path_id': 'path-1', 'retrieval_id': 'match-1', 'rationale': 'Selected mapping'}]
-    provenance['path_reporting'] = p.build(provenance, mapping, ['FEATURE_A'], claims)
+    provenance['path_reporting'] = build(provenance, mapping, ['FEATURE_A'], claims)
     task = {'run_tag': 'run-a', 'trial': 0, 'question_id': 9, 'task_id': 10,
             'evaluation': {'knowledge_provenance': provenance}}
     plan = {p.KEY: p.VERSION, 'run_tag': 'run-a', 'books': {'hypothesis': ['okf']}}
@@ -46,22 +47,22 @@ def test_classification_and_explicit_feature_attribution(status):
 
 def test_no_inference_from_read_or_source_cooccurrence():
     prov, mappings, claims, _, _ = setup()
-    assert not p.build(prov, mappings, ['FEATURE_A'], [])['disclosure_required']
+    assert not build(prov, mappings, ['FEATURE_A'], [])['disclosure_required']
     del mappings[0]['evidence_path_id']
-    result = p.build(prov, mappings, ['FEATURE_A', 'FEATURE_B'], claims)
+    result = build(prov, mappings, ['FEATURE_A', 'FEATURE_B'], claims)
     assert result['disclosure_required']  # declared hypothesis-level use only
     assert all(f['status'] == 'unresolved' and not f['links'] for f in result['features'])
     claims[0].update(column='FEATURE_A', concept='concept-A')
-    assert p.build(prov, mappings, ['FEATURE_A'], claims)['features'][0]['status'] == 'attributed'
+    assert build(prov, mappings, ['FEATURE_A'], claims)['features'][0]['status'] == 'attributed'
     claims[0]['concept'] = 'not-the-question-concept'
-    assert p.build(prov, mappings, ['FEATURE_A'], claims)['features'][0]['status'] == 'unresolved'
+    assert build(prov, mappings, ['FEATURE_A'], claims)['features'][0]['status'] == 'unresolved'
 
 
 def test_unknown_conflicts_and_forged_client_status():
     prov, mappings, claims, _, _ = setup()
     prov['sources'][0]['provenance']['diagnostics'] = ['conflicting_evidence_declarations']
     claims[0]['status'] = 'predicted'
-    r = p.build(prov, mappings, ['FEATURE_A'], claims)
+    r = build(prov, mappings, ['FEATURE_A'], claims)
     assert r['paths'][0]['status'] == 'unknown' and not r['disclosure_required']
 
 
@@ -71,7 +72,7 @@ def test_distinct_paths_and_partial_coverage():
     prov['sources'].append(b)
     claims += [{'source_id': 'source-B', 'path_id': 'path-1', 'rationale': 'Another used path'},
                {'source_id': 'missing', 'path_id': 'invented', 'rationale': 'Invalid'}]
-    r = p.build(prov, mappings, ['FEATURE_A'], claims)
+    r = build(prov, mappings, ['FEATURE_A'], claims)
     assert [i['status'] for i in r['paths']] == ['predicted', 'observed', 'unknown']
     assert r['coverage'] < 1 and r['disclosure_required']
     assert r['status'] == 'partial_or_unknown'
@@ -79,7 +80,7 @@ def test_distinct_paths_and_partial_coverage():
 
 def test_no_knowledge_never_copies_graph_even_if_contaminated_metadata_exists():
     _, _, _, task, plan = setup()
-    plan['books']['hypothesis'] = ['hiv-no-knowledge']
+    plan['knowledge_mode'] = 'llm_only'
     r = p.handoff(plan, task)
     assert r['evidence']['status'] == 'not_applicable'
     assert 'source-A' not in json.dumps(r) and not r['evidence']['paths']

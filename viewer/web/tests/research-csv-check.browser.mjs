@@ -7,7 +7,7 @@ try {for(const width of [360,1200]){for(const missing of [0,1]){
  const page=await browser.newPage({viewport:{width,height:1000}});let checked=0,registered=0,submitted;
  const columns=['age','stage','b','c','target'];
  const preset={name:'Heart failure study',target:{column:'target',positive_label:'1',negative_label:'0',description:'Documented demo outcome',prediction_time:'Timing unverified',horizon:''},categorical_columns:['stage'],knowledge_path:'/app/examples/heart-failure/okf'};
- const csv={dataset_path:'/uploaded.csv',columns,rows:80,missing_cells:missing,columns_with_missing:missing?{age:1}:{},nonfinite_columns:[],nonnumeric_columns:[],binary_columns:['target'],message:missing?'Missing values found.':'No missing values found.',setup_options:{knowledge_sources:[{label:'Heart failure research library',path:'/app/examples/heart-failure/okf'}],preset}};
+ const csv={dataset_path:'/uploaded.csv',columns,rows:80,missing_cells:missing,columns_with_missing:missing?{age:1}:{},nonfinite_columns:[],nonnumeric_columns:[],binary_columns:['target'],message:missing?'Missing values found.':'No missing values found.',setup_options:{knowledge_sources:[{label:'Heart failure research library',knowledge_mode:'okf',path:'/app/examples/heart-failure/okf'}],preset}};
  await page.route('**/control/**',r=>{
   const path=new URL(r.request().url()).pathname;
  if(path==='/control/health')return r.fulfill({json:{llm:{provider:'test',model:'test-model'}}});
@@ -28,7 +28,7 @@ try {for(const width of [360,1200]){for(const missing of [0,1]){
  await expect(page.getByRole('alert')).toContainText('Outcome column');assert.equal(registered,0);await page.getByRole('button',{name:'Back to settings',exact:true}).click();
  await page.getByLabel('Target column',{exact:true}).selectOption('target');
  await expect(page.getByLabel('Other outcome',{exact:true})).toHaveCount(0);
- await page.getByRole('radio',{name:'Heart Failure example',exact:true}).check();
+ await page.getByRole('radio',{name:'Heart failure research library',exact:true}).check();
  await expect(page.getByLabel('Research document folder path')).toHaveCount(0);
  const libraryDetails=page.locator('details').filter({has:page.getByText('View library folder path',{exact:true})});
  await expect(libraryDetails).not.toHaveAttribute('open','');

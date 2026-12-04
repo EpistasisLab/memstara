@@ -26,7 +26,7 @@ def sample(tmp_path, monkeypatch):
     corpus.mkdir()
     (corpus / 'index.md').write_text('Example synthetic corpus')
     monkeypatch.setenv('MEMSTARA_RESEARCH_INPUTS_DIR', str(tmp_path / 'registry'))
-    return {'name': 'Synthetic example', 'dataset_path': str(data), 'knowledge_path': str(corpus),
+    return {'knowledge_mode': 'okf', 'name': 'Synthetic example', 'dataset_path': str(data), 'knowledge_path': str(corpus),
             'excluded_columns': ['record_id'], 'target': {
                 'column': 'outcome', 'description': 'Synthetic binary outcome',
                 'positive_label': 'yes', 'negative_label': 'no', 'prediction_time': 'At enrollment'}}
@@ -65,10 +65,9 @@ def test_valid_inputs_are_not_falsely_marked_pipeline_ready(sample):
 
 @pytest.mark.parametrize('scope', ['hiv', 'heart_failure'])
 def test_registered_domain_skills_survive_preparation_and_cached_resume(sample, scope, monkeypatch):
-    from memstara.corpus_skills import INDEX_PROFILES, PROFILES, corpus_profile
+    from memstara.corpus_skills import PROFILES, corpus_profile
     from memstara.research_inputs import validate_skills
-    record = register(sample)
-    monkeypatch.setitem(INDEX_PROFILES, record['knowledge']['hashes']['index.md'], scope)
+    record = register({**sample, 'skill_profile': scope})
     books = {'hypothesis': PROFILES[scope]['hypothesis'], 'report': ['shared-hiv']}
     assert corpus_profile(record) == scope
     validate_skills(books, record)
@@ -81,20 +80,18 @@ def test_registered_domain_skills_survive_preparation_and_cached_resume(sample, 
         verify_materialized(restored)
         assert corpus_profile(restored) == scope
         other = 'heart_failure' if scope == 'hiv' else 'hiv'
-        with pytest.raises(ValueError, match='does not match the selected corpus'):
-            validate_skills({'hypothesis': PROFILES[other]['hypothesis']}, restored)
+        validate_skills({'hypothesis': PROFILES[other]['hypothesis']}, restored)
 
 
 @pytest.mark.parametrize('scope', ['hiv', 'heart_failure'])
 @pytest.mark.parametrize('combined', [False, True])
 def test_ui_arguments_reach_cli_environment_check_with_prepared_domain(sample, scope, combined, monkeypatch):
     import asyncio
-    from memstara.corpus_skills import INDEX_PROFILES, PROFILES, corpus_profile
+    from memstara.corpus_skills import menu_bindings, corpus_profile
     from memstara.control.catalog import catalog
     from memstara.control.request import build_argv
     from memstara.pipeline import board
-    record = register(sample)
-    monkeypatch.setitem(INDEX_PROFILES, record['knowledge']['hashes']['index.md'], scope)
+    record = register({**sample, 'skill_profile': scope})
     for role in ('QUESTION', 'HYPOTHESIS', 'DATA', 'ML', 'INTERPRETATION', 'EXPLANATION'):
         monkeypatch.setenv(f'MEMSTARA_{role}_PROVIDER', 'azure_foundry')
         monkeypatch.setenv(f'MEMSTARA_{role}_MODEL', 'claude-haiku-5-5')
@@ -106,7 +103,7 @@ def test_ui_arguments_reach_cli_environment_check_with_prepared_domain(sample, s
                 'MEMSTARA_USER_SKILLS_DIR', 'MEMSTARA_SKILL_ALIASES_PATH',
                 'MEMSTARA_LEAKAGE_RULES_PATH', 'MEMSTARA_OUTCOME_COLUMN', 'MEMSTARA_OKF_FIELDS'):
         monkeypatch.delenv(key, raising=False)
-    choices = {'hypothesis': PROFILES[scope]['hypothesis'],
+    choices = {'hypothesis': menu_bindings()['profiles'][scope]['hypothesis'],
                'data': ['data_training_heavy', 'data_balanced_stratified'],
                'ml': ['ml_logistic_regression', 'ml_xgboost'],
                'interpreter': ['shared-shap', 'shared-lime'],
@@ -136,7 +133,7 @@ def test_ui_arguments_reach_cli_environment_check_with_prepared_domain(sample, s
         assert settings['y_column'] == sample['target']['column']
         assert settings['use_okf'] and settings['use_data']
         assert settings['prepare_matcher'] is True
-        assert corpus_profile() == scope
+        assert corpus_profile(record) == scope
         catalog_path = Path(os.environ['MEMSTARA_OUTPUT_DIR']) / 'matcher_catalog.json'
         monkeypatch.setattr(matcher_config, 'CATALOG_JSON', catalog_path)
         assert not catalog_path.exists()
@@ -420,8 +417,7 @@ def test_unbound_profiles_do_not_silently_apply_domain_skills(monkeypatch):
         validate_skills({'hypothesis':['comorbidity']})
     with pytest.raises(ValueError, match='disabled for new execution'):
         validate_skills({'report':['shared-heart-failure-cardiovascular']})
-    with pytest.raises(ValueError, match='disabled for new execution'):
-        validate_skills({'report':['report_general']})
+    validate_skills({'report':['report_general']})
 
 
 def test_control_launch_uses_selected_inputs_without_changing_server_environment(sample, tmp_path, monkeypatch):

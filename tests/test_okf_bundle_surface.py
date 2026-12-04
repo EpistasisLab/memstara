@@ -236,7 +236,7 @@ def test_schema_without_classifications_allows_unfiltered_search(bundle):
 
 
 def test_source_first_browse_is_paged_and_has_no_concept_query(bundle, monkeypatch):
-    from memstara.pipeline.okf_concept_origin import VERSION, validate
+    from memstara.knowledge_sources.okf.okf_concept_origin import VERSION, validate
     config=bundle/'config.json'
     plan={'run_tag':'run','question_concept_origin_policy':VERSION}
     config.write_text(json.dumps(plan));monkeypatch.setenv('MEMSTARA_RUN_CONFIG',str(config))
@@ -255,8 +255,8 @@ def test_source_first_browse_is_paged_and_has_no_concept_query(bundle, monkeypat
 
 def test_hypothesis_topic_search_to_citable_read(bundle, monkeypatch, tmp_path):
     import asyncio
-    from memstara.pipeline.okf_exploration import dispatch
-    from memstara.pipeline.okf_concept_origin import VERSION, validate
+    from memstara.knowledge_sources.okf.okf_exploration import dispatch
+    from memstara.knowledge_sources.okf.okf_concept_origin import VERSION, validate
 
     plan = {"run_tag": "search-test", "question_concept_origin_policy": VERSION,
             "hypothesis_policy": {"okf_topic_search": True}}
@@ -288,8 +288,8 @@ def test_hypothesis_topic_search_to_citable_read(bundle, monkeypatch, tmp_path):
 
 def test_proposal_path_citations_from_real_browse_to_report(bundle, monkeypatch):
     from memstara import path_reporting
-    from memstara.pipeline.feature_audit import proposal_path_candidates
-    from memstara.pipeline.okf_concept_origin import VERSION, validate
+    from memstara.knowledge_sources.okf.source_audit import proposal_path_candidates
+    from memstara.knowledge_sources.okf.okf_concept_origin import VERSION, validate
 
     plan = {"run_tag": "citation-test", "question_concept_origin_policy": VERSION,
             "path_reporting_policy": path_reporting.VERSION,
@@ -345,7 +345,7 @@ def test_proposal_path_citations_from_real_browse_to_report(bundle, monkeypatch)
     ({"type": "Literature"}, None),
 ])
 def test_metapath_source_semantics_and_document_local_ids(fields, expected):
-    from memstara.path_inventory import visible_paths
+    from memstara.knowledge_sources.okf.path_inventory import visible_paths
 
     body = ("All 2 instances are edges present in AddictionKB. No predicted edge is used.\n"
             "| # | origin (HIV) | bridge |\n|---|---|---|\n| 1 | Alpha | A |\n| 1 | Alpha | B |\n")
@@ -359,7 +359,7 @@ def test_metapath_source_semantics_and_document_local_ids(fields, expected):
 
 
 def test_prediction_endpoint_search_returns_browsable_row(bundle, monkeypatch):
-    from memstara.pipeline.okf_concept_origin import VERSION
+    from memstara.knowledge_sources.okf.okf_concept_origin import VERSION
 
     (bundle / "beta/two.md").write_text(
         "---\ntitle: Predictions\nbranch: b\ntype: Predicted Edges\n---\n" + "background " * 850
@@ -383,8 +383,8 @@ def test_prediction_endpoint_search_returns_browsable_row(bundle, monkeypatch):
 
 
 def test_source_specific_search_separates_identically_titled_documents(bundle, monkeypatch):
-    from memstara.pipeline.okf_exploration import exploration_tools
-    from memstara.pipeline.graph_path_assessment import VERSION
+    from memstara.knowledge_sources.okf.okf_exploration import exploration_tools
+    from memstara.knowledge_sources.okf.graph_path_assessment import VERSION
 
     paper = "papers/paper"
     graph = "addiction-kb/mechanisms/graph"
@@ -466,8 +466,8 @@ def test_first_search_overview_includes_actual_material_from_each_permitted_sour
 
 
 def test_random_batches_cover_topics_replay_and_exhaust_without_repeats(bundle, monkeypatch):
-    from memstara.pipeline.okf_concept_origin import VERSION
-    from memstara.pipeline.source_discovery import RANDOM_READ
+    from memstara.knowledge_sources.okf.okf_concept_origin import VERSION
+    from memstara.knowledge_sources.okf.source_discovery import RANDOM_READ
 
     config = bundle / "config.json"
     config.write_text(json.dumps({"run_tag": "draw-test", "question_concept_origin_policy": VERSION,
@@ -501,8 +501,8 @@ def test_random_batches_cover_topics_replay_and_exhaust_without_repeats(bundle, 
 
 
 def test_one_per_source_does_not_replace_missing_collections(bundle, monkeypatch):
-    from memstara.pipeline.okf_concept_origin import VERSION
-    from memstara.pipeline.source_discovery import PER_SOURCE
+    from memstara.knowledge_sources.okf.okf_concept_origin import VERSION
+    from memstara.knowledge_sources.okf.source_discovery import PER_SOURCE
 
     config = bundle / "config.json"
     config.write_text(json.dumps({"run_tag": "partial-corpus", "question_concept_origin_policy": VERSION,
@@ -523,8 +523,8 @@ def test_one_per_source_does_not_replace_missing_collections(bundle, monkeypatch
 
 
 def test_typed_prediction_read_separates_prose_from_a_row(bundle, monkeypatch):
-    from memstara.pipeline.okf_concept_origin import VERSION
-    from memstara.pipeline.source_discovery import TYPED_READ
+    from memstara.knowledge_sources.okf.okf_concept_origin import VERSION
+    from memstara.knowledge_sources.okf.source_discovery import TYPED_READ
 
     source = "addiction-kb/predictions/edges/sample"
     path = bundle / (source + ".md")
@@ -551,7 +551,7 @@ def test_typed_prediction_read_separates_prose_from_a_row(bundle, monkeypatch):
 
 
 def test_prediction_leads_include_unmatched_endpoints_and_verify_their_source(bundle, monkeypatch):
-    from memstara.pipeline import okf_concept_origin as origin, source_discovery as discovery
+    from memstara.knowledge_sources.okf import okf_concept_origin as origin, source_discovery as discovery
 
     source = "addiction-kb/predictions/edges/sample"
     path = bundle / (source + ".md")
@@ -617,7 +617,7 @@ async def test_default_read_connection_follows_the_frozen_source(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
     from motoro.services import mcp_service
-    from memstara.pipeline.exploration_sources import discovery_session
+    from memstara.knowledge_sources.exploration_sources import discovery_session
 
     server = AsyncMock(return_value=SimpleNamespace(id="bundle-server"))
     forward = AsyncMock(return_value=(False, '{"total": 2}'))

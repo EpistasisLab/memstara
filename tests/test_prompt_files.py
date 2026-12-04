@@ -59,7 +59,8 @@ def test_every_agent_has_a_loadable_prompt(name):
     ("board/exploration_instruction", "", "hypothesis_agent/instructions/exploration_instruction.md"),
     ("board/exploration_instruction_no_knowledge", "", "hypothesis_agent/instructions/exploration_instruction_no_knowledge.md"),
     ("board/exploration_instruction", "addiction-psychiatric", "hypothesis_agent/instructions/exploration_instruction.md"),
-    ("board/exploration_instruction", "hiv-no-knowledge", "hypothesis_agent/instructions/exploration_instruction_no_knowledge.md"),
+    ("board/exploration_instruction", "hiv-no-knowledge", "hypothesis_agent/instructions/exploration_instruction.md"),
+    ("board/exploration_instruction_no_knowledge", "hiv-no-knowledge", "hypothesis_agent/instructions/exploration_instruction_no_knowledge.md"),
     ("board/report", "shared-hiv", "explanation_agent/instructions/report.md"),
 ])
 def test_recorded_prompt_source_matches_the_file_selected_for_the_skill(name, skill, relative_path):

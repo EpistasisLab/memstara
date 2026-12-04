@@ -22,7 +22,6 @@ SELECTORS = {"MEMSTARA_CONFIG_MODE", "MEMSTARA_ENV_FILE"}
 PREFIXES = ("MEMSTARA_", "MOTORO_", "ANTHROPIC_", "OPENAI_", "OPENROUTER_", "AZURE_", "AGENTIC_", "AWS_", "LOCAL_LLM_")
 EXTRA = {
     "COMPOSE_PROJECT_NAME",
-    "AGENTIC_OKF_BUNDLE_DIR",
     "CORE_VIEWER_DSN",
     "VIEWER_CORS",
     "HF_HOME",
@@ -46,7 +45,6 @@ PATH_KEYS = {
     "MEMSTARA_PRICING_PATH",
     "HF_HUB_CACHE",
     "MEMSTARA_DATASET_PATH",
-    "AGENTIC_OKF_BUNDLE_DIR",
     "MEMSTARA_USER_SKILLS_DIR",
     "MEMSTARA_SPECIALIST_SKILLS_DIR",
     "MEMSTARA_SHARED_SKILLS_DIR",
@@ -58,8 +56,13 @@ PATH_KEYS = {
 }
 
 
+def source_paths():
+    from memstara.knowledge_sources.exploration_sources import PROVIDERS
+    return {reader.bundle_env for reader in PROVIDERS.values() if reader.bundle_env}
+
+
 def managed(name: str) -> bool:
-    return name.startswith(PREFIXES) or name in EXTRA
+    return name.startswith(PREFIXES) or name in EXTRA or name in source_paths()
 
 
 # For a worked input to resolve(), see test_generic_key_not_forwarded_to_viewer in
@@ -118,7 +121,7 @@ def resolve(environ=None, *, file: Path | None = None):
         values.setdefault(name, str(root / default))
     inputs = Path(values.get("MEMSTARA_INPUTS_DIR") or root / "user-inputs").expanduser()
     inputs = (inputs if inputs.is_absolute() else root / inputs).resolve()
-    for name in PATH_KEYS:
+    for name in PATH_KEYS | source_paths():
         if values.get(name):
             p = Path(values[name]).expanduser()
             if name != "MEMSTARA_INPUTS_DIR" and not p.is_absolute() and p.parts[:1] == ("user-inputs",):
@@ -285,7 +288,7 @@ def provider_errors(values, profiles):
 def check(values: dict, *, require_models: bool = True) -> dict:
     """Check infrastructure at startup; require model readiness before execution."""
     errors = database_errors(values)
-    for name in PATH_KEYS - set(PATH_DEFAULTS) - {"HF_HUB_CACHE", "MEMSTARA_USER_SKILLS_DIR", "MEMSTARA_INPUTS_DIR"}:
+    for name in (PATH_KEYS | source_paths()) - set(PATH_DEFAULTS) - {"HF_HUB_CACHE", "MEMSTARA_USER_SKILLS_DIR", "MEMSTARA_INPUTS_DIR"}:
         if values.get(name) and not Path(values[name]).exists():
             errors.append(f"{name} does not exist; correct the selected project .env")
     if values.get("MEMSTARA_STAGE_MODELS_PATH"):

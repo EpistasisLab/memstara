@@ -4,7 +4,7 @@
 # not an agent tool".
 import asyncio
 
-from memstara.link_prediction_concept_ratio import get_link_prediction_concept_ratio
+from memstara.knowledge_sources.okf.link_prediction_concept_ratio import get_link_prediction_concept_ratio
 from memstara.mcp_servers.blackboard import mcp
 from memstara.pipeline.stage_contracts import STAGES
 

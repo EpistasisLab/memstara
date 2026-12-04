@@ -29,17 +29,6 @@ async def rounds(limit: int, continuous: bool, run_dir: Path, *, start=0, select
         yield wave
 
 
-async def wait_for_new_questions(run_dir: Path, dry_streak: int):
-    """Back off without holding DB connections; cancellation remains immediate."""
-    delay = min(900, 60 * 2 ** min(max(dry_streak - 1, 0), 4))
-    marker = run_dir / "questions.waiting"
-    marker.touch()
-    try:
-        await asyncio.sleep(delay)
-    finally:
-        marker.unlink(missing_ok=True)
-
-
 # For a worked input to write_progress(), see
 # test_sparse_retry_close_keeps_original_combination_number in
 # ../../../tests/test_continuous_exploration.py.
@@ -274,20 +263,11 @@ class ExecutionGate:
             self.checkpoint.call_started(call_key, meta)
         self.active_calls += 1
         self.publish()
-        from memstara.pipeline.failures import advisory_review_stage, PipelineExecutionFailure
-        from memstara.pipeline.run_ownership import RunOwnershipLost
-
         binding = current_agent_gate.set((self, call_key))
         try:
             result = await operation(*args, **kwargs)
             if saved:
                 atomic_json(saved, {"metadata": meta, "result": result, "digest": paused_recovery.digest(result)})
-        except (PipelineExecutionFailure, RunOwnershipLost):
-            raise
-        except Exception:
-            if self.checkpoint and advisory_review_stage.get() and advisory_review_stage.get() == kwargs.get("stage"):
-                self.checkpoint.call_finished(call_key)
-            raise
         finally:
             current_agent_gate.reset(binding)
             self.paused_calls.discard(call_key)

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from memstara.pipeline.prompts import load_prompt
-from memstara.pipeline import source_discovery
+from memstara.knowledge_sources.okf import source_discovery
 
 
 def test_source_start_keeps_original_system_and_has_only_study_data():

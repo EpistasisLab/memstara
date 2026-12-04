@@ -13,7 +13,7 @@ export async function readDiscoveryResponse(response: Response, url: string): Pr
     if (!raw || typeof raw !== 'object') throw Error('Invalid question record.');
     const q = raw as Record<string, unknown>;
     if (!Number.isSafeInteger(q.question_id) || typeof q.text !== 'string') throw Error('Invalid question identity.');
-    return {...q, question_id: q.question_id as number, text: q.text, okf_tags: Array.isArray(q.okf_tags) ? q.okf_tags.filter(t => typeof t === 'string') : [],
+    return {...q, question_id: q.question_id as number, text: q.text, source_tags: Array.isArray(q.source_tags) ? q.source_tags.filter(t => typeof t === 'string') : [],
       rationale: typeof q.rationale === 'string' ? q.rationale : ''};
   };
   if (detail) {

@@ -1,7 +1,5 @@
 # This test imports local code from ../src/memstara/blackboard.py and
 # ../src/memstara/pipeline/llm.py.
-# Cases include "sampling policy uses adapter capabilities and preserves input" and "advisory
-# reviewer call releases gate and preserves run".
 # Some cases replace AnthropicModelInfo._supports_sampling_params and board._TRACE_DIR with test
 # doubles; follow those substitutions when interpreting the assertions.
 """Exercise the provider boundary, scoped discovery, and fatal execution propagation."""
@@ -140,29 +138,10 @@ def test_failure_is_durable_and_blocks_every_later_role(isolated_board):
     assert json.loads((isolated_board / 'execution.json').read_text())['calls'][0]['status'] == 'failed'
 
 
-def test_question_failure_does_not_trigger_retry(isolated_board, monkeypatch):
-    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(return_value={'questions': []}))
-    with pytest.raises(PipelineExecutionFailure):
-        asyncio.run(board.questions_for_wave(
-            None, {'hypothesis': 'agent'}, {'question': []}, run_tag='test', wave=0, want=1))
-    assert board.execute_run.await_count == 1
-
-
 def test_report_failure_does_not_trigger_retry(isolated_board):
     with pytest.raises(PipelineExecutionFailure):
         asyncio.run(board.call_report('agent', 'synthetic', tools=[], registry=None, stage='report'))
     assert board.execute_run.await_count == 1
-
-
-def test_run_creation_failure_also_stops_question_retries(isolated_board, monkeypatch):
-    board.create_run.side_effect = ConnectionError('private detail')
-    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(return_value={'questions': []}))
-    with pytest.raises(PipelineExecutionFailure):
-        asyncio.run(board.questions_for_wave(
-            None, {'hypothesis': 'agent'}, {'question': []}, run_tag='test', wave=0, want=1))
-    assert board.create_run.await_count == 1
-    assert board.execute_run.await_count == 0
-    assert visible_failure(isolated_board)['code'] == 'model_connection'
 
 
 def test_artifact_recovery_does_not_swallow_execution_failure():
@@ -192,29 +171,6 @@ def test_first_failure_is_not_overwritten(tmp_path):
         with pytest.raises(PipelineExecutionFailure):
             stop_execution(tmp_path, stage, 1, error)
     assert visible_failure(tmp_path)['stage'] == 'question'
-
-
-def test_question_failure_cancels_other_writer(monkeypatch):
-    async def scenario():
-        ready, cancelled = asyncio.Event(), asyncio.Event()
-        async def call(agent, *args, **kwargs):
-            if agent == 'bad':
-                await ready.wait()
-                raise PipelineExecutionFailure('request rejected')
-            ready.set()
-            try:
-                await asyncio.Event().wait()
-            finally:
-                cancelled.set()
-        monkeypatch.setattr(board, 'call_agent', call)
-        monkeypatch.setattr('memstara.evaluation.active_plan', lambda: None)
-        monkeypatch.setattr(board, 'call_board_tool', AsyncMock(return_value={'questions': []}))
-        with pytest.raises(PipelineExecutionFailure):
-            await asyncio.wait_for(board.questions_for_wave(
-                None, {'hypothesis': 'bad', 'hypothesis#2': 'slow'}, {'question': []},
-                run_tag='test', wave=0, want=2), timeout=1)
-        assert cancelled.is_set()
-    asyncio.run(scenario())
 
 
 def test_driver_rejects_retired_dataset_writer_before_model_call_and_cleans_up(isolated_board, monkeypatch):
@@ -330,26 +286,3 @@ def test_raised_agent_failure_saves_final_duration(isolated_board):
     call = json.loads((isolated_board / 'execution.json').read_text())['calls'][0]
     assert call['status'] == 'failed'
     assert call['duration_seconds'] >= 0
-
-
-@pytest.mark.parametrize("failure_point", ["create", "execute"])
-def test_advisory_reviewer_call_releases_gate_and_preserves_run(isolated_board, monkeypatch, failure_point):
-    from unittest.mock import Mock
-    from memstara.pipeline.exploration import ExecutionGate
-    from memstara.pipeline.failures import AdvisoryReviewFailure, advisory_review_stage
-
-    gate = ExecutionGate(isolated_board)
-    gate.checkpoint = Mock()
-    monkeypatch.setattr(board, "_EXECUTION_GATE", gate)
-    if failure_point == "create":
-        board.create_run.side_effect = ConnectionError("review provider unavailable")
-    stage = "concept-evidence-review-27"
-    token = advisory_review_stage.set(stage)
-    try:
-        with pytest.raises(AdvisoryReviewFailure):
-            asyncio.run(board.call_agent("agent", "synthetic", tools=[], registry=None, stage=stage))
-    finally:
-        advisory_review_stage.reset(token)
-    gate.checkpoint.call_finished.assert_called_once_with(gate.checkpoint.call_started.call_args.args[0])
-    assert gate.active_calls == 0
-    assert not (isolated_board / "pipeline_failure.json").exists()

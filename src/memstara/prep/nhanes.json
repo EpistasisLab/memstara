@@ -1,0 +1,31 @@
+{
+  "target": "Diabetes",
+  "labels": {
+    "No": 0,
+    "Yes": 1
+  },
+  "minimum": {
+    "column": "Age",
+    "value": 20
+  },
+  "exclude": [
+    "ID",
+    "SurveyYr",
+    "BMI_WHO",
+    "AgeDecade",
+    "BMICatUnder20yrs",
+    "BPSys1",
+    "BPDia1",
+    "BPSys2",
+    "BPDia2",
+    "BPSys3",
+    "BPDia3",
+    "HHIncome",
+    "Length",
+    "HeadCirc",
+    "Smoke100n"
+  ],
+  "max_missing": 0.3,
+  "input": "nhanes_raw.csv",
+  "output": "nhanes_adult.csv"
+}

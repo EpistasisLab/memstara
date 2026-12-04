@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({headless:true});
-const question=id=>({question_id:id,text:`Question ${id}`,rationale:'Recorded rationale',okf_tags:[],origin_run:'fixture',origin_wave:0,writer:'hypothesis',times_used:1,best_auc:.7,status:'open',created_at:''});
+const question=id=>({question_id:id,text:`Question ${id}`,rationale:'Recorded rationale',source_tags:[],origin_run:'fixture',origin_wave:0,writer:'hypothesis',times_used:1,best_auc:.7,status:'open',created_at:''});
 const evidence=id=>({question:question(id),tasks:[],results:[{result_id:id*10,task_id:id,question_id:id,run_tag:'fixture',trial:0,auc:.7,model:'logistic_regression',hypothesis:`Hypothesis ${id}`,interpretation:'Recorded interpretation',columns_used:[],columns_missing:[],importance:{}}],record_limit:100});
 try{
  for(const width of [1280,390]){

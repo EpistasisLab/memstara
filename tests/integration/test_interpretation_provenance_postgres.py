@@ -8,6 +8,7 @@ import json
 
 import pytest
 
+from memstara.knowledge_sources.okf.path_reporting import build
 from memstara import path_reporting
 from memstara.mcp_servers import blackboard as board
 
@@ -24,7 +25,7 @@ async def test_interpretation_claim_and_submission_preserve_question_identity(da
     config.write_text(json.dumps(plan))
     monkeypatch.setenv('MEMSTARA_RUN_CONFIG', str(config))
     provenance = {'run_tag': plan['run_tag'], 'trial': 0, 'question_id': 955}
-    provenance['path_reporting'] = path_reporting.build(provenance, [], [], [])
+    provenance['path_reporting'] = build(provenance, [], [], [])
     task_id = await database.fetchval(
         "INSERT INTO memstara_blackboard (run_tag, trial, question_id, task_type, status, evaluation) "
         "VALUES ($1, 0, 955, 'interpret', 'ready', $2::jsonb) RETURNING task_id",

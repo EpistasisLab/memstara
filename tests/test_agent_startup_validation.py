@@ -25,7 +25,8 @@ def explicit_agents(monkeypatch, tmp_path):
         monkeypatch.setenv(f'MEMSTARA_{role.upper()}_MODEL', role + '-fixture')
         monkeypatch.setenv(f'MEMSTARA_{role.upper()}_API_BASE', 'https://fixture.services.ai.azure.com')
     monkeypatch.setenv('ANTHROPIC_FOUNDRY_API_KEY', 'synthetic-not-a-real-key')
-    for key in env.BASE_VARS:
+    from memstara.knowledge_sources.exploration_sources import provider_for
+    for key in (*env.BASE_VARS, provider_for({}).bundle_env):
         monkeypatch.setenv(key, str(tmp_path))
     return tmp_path
 

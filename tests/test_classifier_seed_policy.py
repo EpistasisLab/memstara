@@ -4,7 +4,7 @@
 # on current defaults".
 # Some cases replace evaluation.active_plan with test doubles; follow those substitutions when
 # interpreting the assertions.
-"""Real fits verify split/model seed equality and preserve historical behavior."""
+"""Real fits verify split/model seed equality across replay."""
 import json
 from pathlib import Path
 
@@ -50,17 +50,17 @@ def test_each_replicate_classifier_uses_its_split_seed(dataset, engine, configur
     assert replay(directory)['status'] == 'verified'
 
 
-def test_historical_configured_seed_is_preserved(dataset, monkeypatch):
+def test_requested_model_seed_uses_the_split_seed(dataset, monkeypatch):
     monkeypatch.setattr(evaluation, 'active_plan', lambda: {'run_tag': 'historical'})
     result = evaluation.score(dataset, 'target', {'engine': 'logistic_regression', 'seed': 123},
         configuration={'parameters': {'random_state': 999}, 'scale_numeric': False, 'threshold': .5},
         explain=False)
     record = result['evaluation']['replicates'][0]
-    assert record['seed'] == 123 and record['effective_random_state'] == 999
-    assert record['classifier_seed_policy'] == 'configured_seed_v1'
+    assert record['seed'] == 123 and record['effective_random_state'] == 123
+    assert record['classifier_seed_policy'] == 'split_seed_v1'
     assert replay(Path(result['evaluation']['reproducibility']['bundle_path']))['status'] == 'verified'
 
 
 def test_frozen_policy_does_not_depend_on_current_defaults():
-    assert evaluation.classifier_seed_policy({'run_tag': 'old'}) == 'configured_seed_v1'
+    assert evaluation.classifier_seed_policy({'run_tag': 'old'}) == 'split_seed_v1'
     assert evaluation.classifier_seed_policy({'classifier_seed_policy': 'split_seed_v1'}) == 'split_seed_v1'

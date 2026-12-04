@@ -1,69 +1,12 @@
 # To trace how this module is used, follow its import in service.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_matcher.py and
 # ../../../tests/test_ecoxai_catalog.py.
-# PORT NOTE: Repository Ruff formatting was applied for CI; upstream logic and text are unchanged.
-# Byte-identical claims below describe the port before this whitespace-only normalization.
-# SOURCE: PORTED FROM afc-forge — NOT sandbox-authored code.
-#   upstream: afc-forge/ade_forge/tools/impl/matcher.py (490 lines)
-# --- PORT NOTE (memstara) -------------------------------------
-# This file is a port of afc-forge `ade_forge/tools/impl/matcher.py` (490 lines)
-# and is byte-identical to upstream apart from the three edits listed below.
-#
-# Allowed edits (these three only):
-#   1. the 5 local import lines -> memstara.matcher.*
-#   2. the CLI hint in __init__'s shape-mismatch message
-#   3. the CLI hint in from_catalog's stale-matrix message
-#
-# The prose below this banner is UPSTREAM'S OWN TEXT, kept verbatim. Where it
-# says "FE_Demo2" or cites a "§6.x" rule, those are afc-forge's references to
-# its own predecessor and design notes, not this sandbox's. Rewriting them to
-# say "afc-forge" would read better and would also add diff lines that are not
-# on the allowed list, which is how a checkable port stops being checkable.
-#
-# Sandbox glue (the lru_cache singleton, MCP wrappers) does NOT go here. The
-# moment it does, "identical to afc-forge" stops being checkable with a diff.
-# It goes in src/memstara/matcher/service.py.
-# -------------------------------------------------------------------------
-"""The matcher — a concept an agent can say, mapped to feature keys it can request.
+# Adapted from afc-forge/ade_forge/tools/impl/matcher.py.
+"""Rank catalog entries and return the exact column names used downstream.
 
-Ported from FE_Demo2 `tools/impl/matcher.py`. The mechanism is unchanged: rank the
-whole catalog by cosine over `match_text`, cut at a floor, and hand back
-`feature_name` **verbatim** — it is the exact downstream column key, and a retyped
-name is a feature silently lost.
-
-**The contract is PICK-THE-GROUP, not pick-one** (§6.7.1). A concept names a group:
-*CD4 count* means `CD4`, `CD4 ABS #` and `CD4:CD8`; *race* means every level this
-cohort records. The matcher's job is to make the group **visible**; the agent's job
-is to **judge** it. That division is forced by measurement, not taste — the false
-friends sit *inside* the top ranks (`HEMOGLOBIN` scores 0.9539 for *hemoglobin
-A1c*, above several real A1c keys; `HDL CHOLESTEROL` is rank 3 for *LDL
-cholesterol*), so no threshold or rank window separates them from real siblings. A
-clinician rejects all three instantly by name. **There is therefore no lexical or
-name-similarity cull anywhere in this module**: within nominated groups, the most
-string-identical pair measured (`LYMPHOCYTES ABSOLUTE COUNT` ↔ `ABSOLUTE LYMPHS`)
-correlated **+0.069**. Collinearity belongs to the Statistician, which is the only
-agent that can see the data.
-
-Four generalizations of the port, each covering a defect measured in FE_Demo2:
-
-1. **Code injection is parameterized by the declared vocabulary** (§6.7.5), never by
-   an ICD-10 literal — see `vocab.py`. Query and catalog key pass through the same
-   normalizer, so `E119` and `E11.9` are one lookup; a token that is code-shaped in
-   some vocabulary and resolves in none comes back **empty with a reason** rather
-   than as a cosine ranking of look-alikes.
-2. **Injected hits do not share the agent-facing `top_k` budget.** A root
-   prefix-matches every child at one identical score, so a ranked cut truncates the
-   family arbitrarily (`E11` surfaced 8 children, tie broken by catalog order).
-3. **The adaptive one-hot family window** (§6.7.1) — a flat `top_k` cannot serve a
-   34-level family and a 2-level one at once, and the truncation is not cosmetic:
-   *race* showed 5 of 11+ above-floor levels, hiding `HISPANIC OR LATINO` at rank 7.
-4. **The encoder is injected, never imported.** Every test here runs on a
-   deterministic fake, and no CI job downloads 1.3 GB to check a ranking rule.
-
-**Structure only, never patient statistics** (§6.7.1, §13). Everything this module
-reads off the catalog — `feature_name`, `feature_type`, source column, encode kind,
-family membership — is structure. No prevalence, no coverage, no distribution. That
-line is what lets a agent without dataset access use this tool at all.
+Catalogs with declared coding systems support exact and hierarchical code
+lookups. Other catalogs treat short identifiers as ordinary search terms.
+A categorical entry can expose related levels of the same source column.
 """
 
 from __future__ import annotations
@@ -268,7 +211,7 @@ class Matcher:
             return MatchResult(concept, (), note="no concept was given, so nothing was looked up")
 
         # 1) Code injection, parameterized by the declared vocabulary (§6.7.5).
-        recognized = vocab_mod.recognize(concept)
+        recognized = vocab_mod.recognize(concept) if self._code_index else ()
         injected: dict[int, float] = {}
         if recognized:
             injected = self._inject_code(concept, recognized)
@@ -316,10 +259,8 @@ class Matcher:
                 concept,
                 (),
                 note=(
-                    "nothing in this cohort's catalog was close enough to this concept. "
-                    "Reword it — a more common clinical phrasing, the generic drug name, "
-                    "the measurement rather than the syndrome — or record that this cohort "
-                    "does not carry it."
+                    "No catalog entry met the similarity threshold. "
+                    "Reword the concept using the names of measurements in this study."
                 ),
             )
         return MatchResult(concept, matches)
@@ -446,16 +387,10 @@ class Matcher:
         confident wrong ranking does not.
         """
         declared = sorted(self._code_index)
-        if declared:
-            where = "this cohort's catalog is coded in " + ", ".join(declared)
-        else:
-            where = "this cohort's catalog declares no coding system at all"
         return (
-            f"{concept!r} is written like a code in {', '.join(recognized)}, and {where}. "
-            "No entry matches it, and a ranking of codes that merely look similar would be "
-            "worse than nothing. Name the concept in clinical English instead — and if you "
-            "meant something whose ordinary name only looks like a code, spell it out "
-            "(`vitamin B12` rather than `B12`)."
+            f"{concept!r} resembles a code in {', '.join(recognized)}. "
+            f"The catalog declares {', '.join(declared)} and contains no matching entry. "
+            "Try the full measurement name."
         )
 
     def _type_indices(self, feature_type: str) -> np.ndarray:

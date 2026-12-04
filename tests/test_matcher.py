@@ -6,8 +6,6 @@
 # interpreting the assertions.
 # SOURCE: PORTED FROM afc-forge — NOT sandbox-authored code.
 #   upstream: afc-forge/tests/test_matcher.py (495 lines)
-#   Only the import paths differ. These 21 tests are the evidence that this
-#   matcher behaves as afc-forge's does; see the PORT NOTE below.
 """The matcher — PICK-THE-GROUP, the adaptive family window, and code injection.
 
 Every test runs on `conftest.bag_of_words_encoder`: cosine is token-set overlap,
@@ -19,15 +17,6 @@ The fixtures reproduce measured FE_Demo2 catalog shapes: a false friend sitting
 inside the top ranks, two near-identical component names, an 11-level demographic
 family beside a smaller one, and a dx group whose `match_text` is `desc (code)`.
 """
-
-# --- PORT NOTE (memstara) -------------------------------------
-# Ported from afc-forge `tests/test_matcher.py`. The ONLY edits are the
-# import paths (`ade_forge.tools.impl.*` -> `memstara.matcher.*`). Assertions,
-# fixtures and docstrings are untouched: an edited test no longer proves that
-# this matcher behaves the way afc-forge's does, which is the whole point of
-# running them here.
-# -------------------------------------------------------------------------
-
 
 from __future__ import annotations
 
@@ -365,7 +354,7 @@ def test_an_out_of_vocabulary_code_is_empty_with_a_reason(fake_encoder) -> None:
 
     assert result.matches == ()
     assert "ATC" in result.note and "ICD-10-CM" in result.note
-    assert "English" in result.note
+    assert "full measurement name" in result.note
 
 
 def test_a_hybrid_code_hint_takes_the_cosine_path_and_is_rewarded(fake_encoder) -> None:

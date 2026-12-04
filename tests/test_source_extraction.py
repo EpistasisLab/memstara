@@ -1,5 +1,5 @@
 # This test imports local code from ../src/memstara/pipeline/concept_feature_matching.py and
-# ../src/memstara/pipeline/source_discovery.py.
+# ../src/memstara/knowledge_sources/okf/source_discovery.py.
 # Cases include "collect every source and replay without reregistering" and "graph decision 400 is
 # audited and allows source extraction".
 # Some cases replace extraction.register_proposals and asyncio.to_thread with test doubles; follow
@@ -9,7 +9,8 @@ import json
 from contextlib import nullcontext
 from unittest.mock import AsyncMock, Mock
 
-from memstara.pipeline import concept_feature_matching, source_extraction as extraction
+from memstara.pipeline import concept_feature_matching
+from memstara.knowledge_sources.okf import source_extraction as extraction
 from memstara.pipeline.exploration_session import tool
 
 
@@ -38,7 +39,7 @@ def test_collect_every_source_and_replay_without_reregistering(monkeypatch):
             captured.append(proposal)
             ids.append({"concept_ids": [len(captured)]})
         return {"registered": ids, "rejected": []}
-    monkeypatch.setattr(extraction, "register_proposals", register)
+    monkeypatch.setattr("memstara.pipeline.candidate_extraction.register_proposals", register)
     conn = Mock(transaction=nullcontext)
     args = (conn, {"exploration_id": 1, "registration_writer": "x"}, s, {"y_column": "Y"},
             0, ask, AsyncMock(), tool, None)
@@ -63,7 +64,7 @@ def test_one_concept_can_cite_all_used_sources(monkeypatch):
         return {"tool_calls": [{"function": {"name": extraction.TOOL, "arguments": json.dumps({"all_candidates": [candidate]})}}]}
     ask = AsyncMock(side_effect=answer)
     register = AsyncMock(return_value={"registered": [{"concept_ids": [1]}], "rejected": []})
-    monkeypatch.setattr(extraction, "register_proposals", register)
+    monkeypatch.setattr("memstara.pipeline.candidate_extraction.register_proposals", register)
     args = (Mock(transaction=nullcontext), {"exploration_id": 1, "registration_writer": "x"},
             {"source_start": 0, "messages": messages},
             {"y_column": "Y", "hypothesis_policy": {"source_candidate_extraction": extraction.VERSION}},
@@ -105,7 +106,7 @@ def test_bad_source_submission_preserves_other_sources_and_continues(monkeypatch
         args = {"all_candidates": [{"evidence_index": 0, "concept": group, "rationale": "evidence"}]}
         return {"tool_calls": [{"function": {"name": extraction.TOOL, "arguments": json.dumps(args)}}]}
     register = AsyncMock(side_effect=[{"registered": [{"concept_ids": [i]}], "rejected": []} for i in [1, 2]])
-    monkeypatch.setattr(extraction, "register_proposals", register)
+    monkeypatch.setattr("memstara.pipeline.candidate_extraction.register_proposals", register)
     result = asyncio.run(extraction.collect(Mock(transaction=nullcontext), {"exploration_id": 2, "registration_writer": "w"},
         state, {"y_column": "Y"}, 0, ask, AsyncMock(), tool, None))
     reviews = state["source_candidate_extraction"]
@@ -115,7 +116,7 @@ def test_bad_source_submission_preserves_other_sources_and_continues(monkeypatch
 
 
 def test_search_gaps_are_offered_before_prediction_choice():
-    from memstara.pipeline import okf_exploration as ex, source_discovery as sd
+    from memstara.knowledge_sources.okf import okf_exploration as ex, source_discovery as sd
     gaps = [{"collection": k, "pending_tool": v} for k, v in sd.SEARCH.items()]
     plan = {"_discovery_group": "all", "_draw_number": 1, "_registration_gaps": gaps,
             "_lead_review": {"status": "choose_row", "rows": [{"source_id": "p", "path_id": "line-1"}]},
@@ -132,7 +133,7 @@ def test_search_gaps_are_offered_before_prediction_choice():
 
 
 def test_graph_decision_400_is_audited_and_allows_source_extraction():
-    from memstara.pipeline import okf_exploration as ex
+    from memstara.knowledge_sources.okf import okf_exploration as ex
     class BadRequest(Exception):
         status_code = 400
     s = {"messages": [{"role": "user", "content": "{}"}]}

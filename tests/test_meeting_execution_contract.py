@@ -3,13 +3,12 @@
 # Cases include "manual split uses user fraction and server seed for every replicate" and "empty
 # data selection builds manual split and disallows mixing".
 """Meeting 17/18/22: manual split fractions and immutable per-execution seeds."""
-import json
 from types import SimpleNamespace
 
 import pytest
 
 from memstara import data_allocation, evaluation
-from memstara.seed_schedule import freeze, sequential, seed_for
+from memstara.seed_schedule import freeze, seed_for
 
 
 def test_manual_split_uses_user_fraction_and_server_seed_for_every_replicate(monkeypatch):
@@ -30,19 +29,6 @@ def test_manual_split_uses_user_fraction_and_server_seed_for_every_replicate(mon
         with pytest.raises(ValueError, match='frozen'):
             data_allocation.validate({'test_size': .3, 'seed': expected_seed, 'stratify': True},
                                      requested, state['evaluation'])
-
-
-def test_sequential_seeds_have_independent_bases_and_survive_round_trip():
-    saved = json.loads(json.dumps(sequential(5, 4)))
-    assert len({v for row in saved['seeds'] for v in row}) == 20
-    for pipeline in range(1, 6):
-        base = seed_for(saved, pipeline, 1)
-        assert [seed_for(saved, pipeline, r) for r in range(1, 5)] == list(range(base, base + 4))
-    with pytest.raises(ValueError, match='range'):
-        sequential(1, 3, 2147483646)
-    saved['seeds'][1][2] += 10
-    with pytest.raises(ValueError, match='increase'):
-        seed_for(saved, 2, 1)
 
 
 def test_noncombination_independent_question_policy_has_no_feedback():

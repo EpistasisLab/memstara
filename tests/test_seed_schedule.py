@@ -130,7 +130,7 @@ def test_shared_seed_produces_same_rows_only_for_same_split_contract(monkeypatch
 @pytest.mark.parametrize('order', ['all_pipelines_first', 'pipeline_replicates_first'])
 @pytest.mark.parametrize('manual', [True, False])
 def test_data_settings_seed_modes_follow_scheduled_runs(order, manual):
-    from memstara.seed_schedule import freeze, task_seed, FIXED, INCREMENTING
+    from memstara.seed_schedule import freeze, task_seed, FIXED
     original = experiment(order)
     original['evaluation'] = {'seed': 708}
     original['combination_plan']['skills']['data'] = [{'id': 'data_manual_split' if manual else 'data_training_heavy'}]
@@ -154,10 +154,10 @@ def test_data_settings_seed_modes_follow_scheduled_runs(order, manual):
 
 
 def test_sequence_bounds_and_rotated_extended_schedules():
-    from memstara.seed_schedule import mode_schedule, freeze, task_seed
-    assert mode_schedule(2, 3, 2147483647, manual=True)['seeds'] == [[2147483647] * 3] * 2
-    with pytest.raises(ValueError, match='range'):
-        mode_schedule(2, 3, 2147483643, manual=False)
+    from memstara.seed_schedule import fixed_schedule, freeze, task_seed
+    assert fixed_schedule(2, 3, 2147483647)['seeds'] == [[2147483647] * 3] * 2
+    with pytest.raises(ValueError, match='Invalid starting seed'):
+        fixed_schedule(2, 3, 2147483648)
     for order in ('all_pipelines_first', 'pipeline_replicates_first'):
         for loops in (1, 3, 7, 11):
             state = experiment(order)

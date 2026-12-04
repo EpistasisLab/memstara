@@ -26,7 +26,10 @@ GOOD query that is actually absent moves the recommended floor down for no reaso
 
 from __future__ import annotations
 
+import argparse
+import json
 import statistics
+from pathlib import Path
 
 import numpy as np
 
@@ -34,52 +37,15 @@ from memstara.matcher.catalog import build_catalog
 from memstara.matcher.embedder import embed_catalog, l2_normalize, sentence_transformer_encoder
 from memstara.matcher.service import build_run_config, dataset_path, outcome_column, read_columns
 
-#: (query, a substring of the column it should reach). `None` where only the
-#: top-1 score matters and no single column is "the" right answer.
-GOOD: list[tuple[str, str | None]] = [
-    ("hypertension", "DX__I10"),
-    ("essential hypertension", "DX__I10"),
-    ("type 2 diabetes mellitus", "DX__E11"),
-    ("chronic kidney disease", "DX__N18"),
-    ("hemoglobin a1c", "LAB__HEMOGLOBIN A1C"),
-    ("cd4 count", "LAB__CD4"),
-    ("cd4 to cd8 ratio", "LAB__CD4:CD8"),
-    ("serum creatinine", "LAB__CREATININE"),
-    ("estimated glomerular filtration rate", None),
-    ("low density lipoprotein cholesterol", "LAB__LDL"),
-    ("body mass index", "BMI"),
-    ("age", "CURRENT_AGE"),
-    ("sex", "CAT__SEX"),
-    ("race or ethnicity", "CAT__RACE_ETHNICITY"),
-    ("marital status", "CAT__MARITAL_STATUS"),
-    ("tobacco use", "CAT__TOBACCO_STATUS"),
-    ("alcohol use", "CAT__ALCOHOL_STATUS"),
-    ("illicit drug use", "CAT__ILL_DRUG_STATUS"),
-    ("depression", None),
-    ("antiretroviral therapy", None),
-    ("statin", None),
-]
-
-#: Concepts this cohort does not carry. Several are clinically ADJACENT to things
-#: it does carry, which is deliberate: a floor that only rejects nonsense proves
-#: nothing. What comes back for these is the nearest real column, and under the
-#: PICK-THE-GROUP contract judging that is the agent's job — the floor's job is
-#: only to keep the group small enough to read.
-ABSENT: list[str] = [
-    "left ventricular ejection fraction",
-    "MRI of the knee",
-    "APOE genotype",
-    "colonoscopy findings",
-    "hours of sleep per night",
-    "household income",
-    "distance to nearest clinic",
-    "zip code",
-]
-
 FLOORS = [0.80, 0.82, 0.84, 0.86, 0.88, 0.90, 0.92, 0.94]
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--protocol", type=Path, default=Path(__file__).with_suffix(".json"))
+    protocol = json.loads(parser.parse_args().protocol.read_text())
+    good, absent = protocol["known"], protocol["absent"]
+    family_prefix = protocol.get("family_prefix", "")
     run_config = build_run_config()
     csv_path = dataset_path()
     columns = read_columns(csv_path)
@@ -92,18 +58,18 @@ def main() -> int:
 
     encoder = sentence_transformer_encoder(run_config.embedding)
     catalog_matrix = embed_catalog([e.match_text for e in entries], encoder)
-    queries = [q for q, _ in GOOD] + ABSENT
+    queries = [q for q, _ in good] + absent
     query_matrix = l2_normalize(np.asarray(encoder(queries), dtype=np.float32))
     cos = query_matrix @ catalog_matrix.T  # (n_queries, n_entries)
 
-    good_cos = cos[: len(GOOD)]
-    absent_cos = cos[len(GOOD) :]
+    good_cos = cos[: len(good)]
+    absent_cos = cos[len(good) :]
 
     # -- 1. what each query actually reaches ---------------------------------
     print("=" * 78)
     print("1. TOP-12 PER QUERY  (! = the expected column is outside the top 12)")
     print("=" * 78)
-    for i, (query, expected) in enumerate(GOOD):
+    for i, (query, expected) in enumerate(good):
         order = np.argsort(-good_cos[i])
         rank = None
         if expected is not None:
@@ -137,8 +103,8 @@ def main() -> int:
     print(f"  {'floor':>6}  {'GOOD lost':>9}  {'ABSENT thru':>11}  {'cands med':>9}  {'p90':>5}")
     viable: list[float] = []
     for floor in FLOORS:
-        lost = [q for (q, _), row in zip(GOOD, good_cos) if float(row.max()) < floor]
-        through = [q for q, row in zip(ABSENT, absent_cos) if float(row.max()) >= floor]
+        lost = [q for (q, _), row in zip(good, good_cos) if float(row.max()) < floor]
+        through = [q for q, row in zip(absent, absent_cos) if float(row.max()) >= floor]
         counts = sorted(int((row >= floor).sum()) for row in good_cos)
         med = statistics.median(counts)
         p90 = counts[min(len(counts) - 1, int(0.9 * len(counts)))]
@@ -161,9 +127,9 @@ def main() -> int:
         # score each level against the query that should reach the family
         best = max(
             (float(good_cos[i][idxs].min()), q)
-            for i, (q, exp) in enumerate(GOOD)
-            if exp and exp.startswith(f"CAT__{family}")
-        ) if any(exp and exp.startswith(f"CAT__{family}") for _, exp in GOOD) else None
+            for i, (q, exp) in enumerate(good)
+            if exp and exp.startswith(f"{family_prefix}{family}")
+        ) if any(exp and exp.startswith(f"{family_prefix}{family}") for _, exp in good) else None
         if best is None:
             print(f"  {family:<20} {len(idxs)} levels   (no GOOD query targets it — not measured)")
             continue
@@ -183,12 +149,8 @@ def main() -> int:
     print("=" * 78)
     # `exact` matters: LAB__HEMOGLOBIN is a prefix of LAB__HEMOGLOBIN A1C, so a
     # prefix test here reports the query's own target as its own false friend.
-    for query, intruder, exact in [
-        ("hypertension", "DX__I11", False),
-        ("chronic kidney disease", "DX__E11.22", False),
-        ("hemoglobin a1c", "LAB__HEMOGLOBIN", True),
-    ]:
-        i = next((k for k, (q, _) in enumerate(GOOD) if q == query), None)
+    for query, intruder, exact in protocol.get("confusable", []):
+        i = next((k for k, (q, _) in enumerate(good) if q == query), None)
         if i is None:
             continue
         order = np.argsort(-good_cos[i])
@@ -211,7 +173,7 @@ def main() -> int:
         return 1
     rec = max(safe)
     print(f"RECOMMENDED sim_threshold = {rec:.2f}")
-    print(f"  the highest floor that loses none of the {len(GOOD)} real concepts and")
+    print(f"  the highest floor that loses none of the {len(good)} real concepts and")
     print("  truncates no categorical family")
     current = run_config.matcher.sim_threshold
     if abs(current - rec) > 1e-9:

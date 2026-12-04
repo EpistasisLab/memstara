@@ -4,12 +4,12 @@
 import type {RunRequest} from '../store/control';
 
 type Profile={label:string;hypothesis:string[];report:string[]};
-type Bindings={profiles:Record<string,Profile>;default:string;research:Record<string,string>};
-const explanationSkills=['shared-hiv','shared-addiction'];
-const general:Profile={label:'General research',hypothesis:['hypothesis_general'],report:explanationSkills};
+type Bindings={profiles:Record<string,Profile>;default:string;research:Record<string,string>;report_skills?:string[];hypothesis_skills?:string[]};
+const generalReports=['report_general'];
+const general:Profile={label:'General research',hypothesis:['hypothesis_general'],report:generalReports};
 let bindings:Bindings={profiles:{general},default:'legacy',research:{}};
 
-/** The server binds actual corpus fingerprints; names/targets are never guessed. */
+/** Each study may declare a preferred set of skills for the initial menu. */
 export function setCorpusSkillBindings(value?:Bindings):void {
   bindings=value??{profiles:{general},default:'legacy',research:{}};
 }
@@ -20,26 +20,22 @@ function researchSkillProfileKey(form:Partial<RunRequest>):string {
   return form.knowledge_mode==='llm_only'?'general':form.research_input_id
     ?bindings.research[form.research_input_id]??'general':bindings.default;
 }
-export function allowsCustomResearchSkill(stage:string,form:Partial<RunRequest>):boolean {
-  return stage!=='hypothesis'||researchSkillProfileKey(form)!=='hiv';
-}
 export function researchSkillProfile(form:Partial<RunRequest>):Profile {
   const key=researchSkillProfileKey(form);
   const profile=bindings.profiles[key]??general;
+  const explanationSkills=bindings.report_skills??generalReports;
   const reports=profile.report.filter(id=>explanationSkills.includes(id));
   return {...profile,report:reports.length?reports:explanationSkills};
 }
-export function compatibleResearchSkill(skill:{id:string;stage:string},form:Partial<RunRequest>):boolean {
+export function compatibleResearchSkill(skill:{id:string;stage:string},_form:Partial<RunRequest>):boolean {
   const id=skill.id??'';
   if(skill.stage==='interpreter')return id.startsWith('user-interpreter-')||['shared-shap','shared-lime'].includes(id);
-  if(skill.stage==='report')return id.startsWith('user-report-')||explanationSkills.includes(id);
+  if(skill.stage==='report')return id.startsWith('user-report-')||(bindings.report_skills??generalReports).includes(id);
   if(id==='random_features'||id==='heart-failure-all')return false;
   if(skill.stage!=='hypothesis')return true;
   // Match server validation: user-authored hypotheses are selectable with every corpus.
-  if(id.startsWith('user-hypothesis-'))return allowsCustomResearchSkill(skill.stage,form);
-  if(bindings.default==='legacy'&&!form.research_input_id&&form.knowledge_mode!=='llm_only'&&form.data_mode!=='proposal')return !id.startsWith('heart-failure-');
-  const profile=researchSkillProfile(form);
-  return profile[skill.stage].includes(id);
+  if(id.startsWith('user-hypothesis-')||id==='hypothesis_general')return true;
+  return bindings.hypothesis_skills?.includes(id)??Object.values(bindings.profiles).some(profile=>profile.hypothesis.includes(id));
 }
 export function resetResearchSkills(current?:Partial<RunRequest>,next?:Partial<RunRequest>):Partial<RunRequest> {
   const target={...current,...next};

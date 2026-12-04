@@ -8,14 +8,13 @@ provider adapter, model routing, cost ledger, controller and execution registry.
 """
 
 import asyncio
-import hashlib
 import json
 import os
-from pathlib import Path
 from typing import Any
 import time
 import uuid
 
+from memstara.knowledge_sources.exploration_sources import provider_for_args
 from memstara.pipeline.checkpoint import Checkpoint, atomic_json
 from memstara.combinations import execution_label
 from memstara.proposal_contract import STAGES
@@ -45,38 +44,7 @@ def validate_output(text, stage, sources):
 
 
 def evidence_for(args):
-    if args.ablate_okf:
-        return []
-    from memstara.mcp_servers.okf import _load
-    from memstara.mcp_servers.frontmatter import parse_field_filter, matches
-
-    root = Path(os.environ["AGENTIC_OKF_BUNDLE_DIR"]).resolve()
-    documents, skipped = _load(root)
-    if not documents or skipped:
-        raise ValueError("Proposal mode requires a valid selected corpus when OKF is enabled")
-    filters = parse_field_filter(args.skill) if args.skill else {}
-    words = set(args.research_objective.casefold().split())
-    candidates = [d for d in documents if matches(d.fields, filters)]
-    candidates.sort(
-        key=lambda d: (-len(words & set((str(d.fields.get("title", "")) + " " + d.body).casefold().split())), d.address)
-    )
-    if not candidates:
-        raise ValueError("The selected knowledge filter contains no usable documents")
-    result = []
-    for doc in candidates[:5]:
-        if not doc.path.resolve().is_relative_to(root):
-            raise ValueError("Knowledge document escapes selected corpus")
-        result.append(
-            {
-                "id": doc.address,
-                "title": str(doc.fields.get("title", doc.address)),
-                "relative_path": str(doc.path.relative_to(root)),
-                "sha256": hashlib.sha256(doc.path.read_bytes()).hexdigest(),
-                "text": doc.body[:6000],
-                "truncated": len(doc.body) > 6000,
-            }
-        )
-    return result
+    return provider_for_args(args).proposal_evidence(args)
 
 
 async def invoke_model(profile, system, payload):
@@ -112,17 +80,11 @@ def freeze(args, root, books):
     explanation_words = frozen_words(args, prior)
     profiles = resolve_run_profiles(args.stage_models, recovering=args.resume, frozen=prior)
     args.stage_models = profiles
+    from memstara.knowledge_sources.exploration_sources import DEFAULT_MODE
+    mode = "llm_only" if args.ablate_okf else getattr(args, "knowledge_mode", DEFAULT_MODE)
     source = evidence_for(args) if not prior else prior["knowledge_evidence"]
     if args.resume and not args.ablate_okf:
-        bundle = Path(os.environ["AGENTIC_OKF_BUNDLE_DIR"])
-        for row in source:
-            path = bundle / row["relative_path"]
-            if (
-                not path.resolve().is_relative_to(bundle.resolve())
-                or not path.is_file()
-                or (hashlib.sha256(path.read_bytes()).hexdigest() != row["sha256"])
-            ):
-                raise ValueError("Frozen proposal source changed; restore it before resuming")
+        provider_for_args(args).verify_proposal_evidence(source)
     all_books = dict(books)
     schedule = json.loads(args.combination_plan or "null")
     if schedule:
@@ -138,8 +100,8 @@ def freeze(args, root, books):
         **({"explanation_words": explanation_words} if explanation_words is not None else {}),
         "mode": "proposal",
         "data_mode": "proposal",
-        "knowledge_mode": "llm_only" if args.ablate_okf else "okf",
-        "knowledge_policy": {"mode": "no_okf" if args.ablate_okf else "okf"},
+        "knowledge_mode": mode,
+        "knowledge_policy": {"mode": "no_okf" if args.ablate_okf else mode},
         "run_tag": args.run_tag,
         "pipeline_id": args.pipeline_id,
         "pipeline_name": args.pipeline_name,
@@ -164,10 +126,10 @@ def freeze(args, root, books):
         "planning_adapter": "proposal_v1",
     }
     if prior is None:
-        from memstara.pipeline.prompts import load_prompt
+        from memstara.pipeline.prompts import discovery_prompt, load_prompt
         state["role_instructions"] = {
-            role: load_prompt("board/exploration_instruction_no_knowledge" if role == "hypothesis" and args.ablate_okf
-                              else "board/" + role)["system_prompt"]
+            role: (discovery_prompt(provider_for_args(args), "") if role == "hypothesis"
+                   else load_prompt("board/" + role))["system_prompt"]
             for role in STAGES if role != "question"
         }
     elif "role_instructions" in prior:
@@ -460,7 +422,7 @@ async def run(args, root, *, invoke=invoke_model, persist=None):
     atomic_json(root / "runs.json", calls)
     atomic_json(root / "calls_checkpoint.json", calls)
     write_progress(root, args.waves, "report", completed=True)
-    from memstara.pipeline.feature_audit import generate as generate_feature_audit
+    from memstara.audits.feature_audit import generate as generate_feature_audit
 
     audit_status = await generate_feature_audit(root)
     atomic_json(

@@ -83,7 +83,7 @@ def random_contract(p, wave=0):
     columns = fs.context(p, wave)['required_features']
     return qc.make_contract({'predictor_concepts': columns, 'origin_wave': wave,
                              'rationale': 'Randomly sampled predictor control.',
-                             'source_ids': [], 'okf_tags': []}, p)
+                             'source_ids': [], 'source_tags': []}, p)
 
 
 def test_random_contract_has_no_fabricated_sources_and_supports_repeated_control():
@@ -148,13 +148,12 @@ def test_data_handoff_blocks_changed_predictors_before_ml(tmp_path, monkeypatch)
 
 
 @pytest.mark.parametrize('standalone', [False, True])
-def test_internal_random_compatibility_freezes_policy_and_delivers_input(monkeypatch, tmp_path, standalone):
+def test_dataset_matcher_takes_precedence_over_historical_random_skill(monkeypatch, tmp_path, standalone):
     pytest.importorskip('motoro')
     from memstara.control import catalog
     from memstara.control.request import build_argv
     from memstara.control.workspace import PipelineWorkspace
     from memstara.pipeline.snapshot import freeze
-    from memstara.pipeline import board
     stages = ('hypothesis', 'data', 'ml', 'interpreter', 'report')
     # Internal compatibility remains readable; the separate retired-skill tests
     # verify that new public requests cannot select random_features.
@@ -176,7 +175,7 @@ def test_internal_random_compatibility_freezes_policy_and_delivers_input(monkeyp
     monkeypatch.setenv('MEMSTARA_DATASET_PATH', str(dataset))
     monkeypatch.setenv('MEMSTARA_RUN_CONFIG', '')
     monkeypatch.setenv('MEMSTARA_OUTCOME_COLUMN', '')
-    monkeypatch.setattr('memstara.pipeline.snapshot.load_prompt', lambda *a: {'system_prompt': 'test', 'goal': 'test'})
+    monkeypatch.setattr('memstara.pipeline.snapshot.load_prompt', lambda *a, **kw: {'system_prompt': 'test', 'goal': 'test', 'skill_body': 'test'})
     args = SimpleNamespace(run_tag='test', question='', hypothesis_agents=1, y_column='Y',
                            evaluation=json.dumps({'engine':'logistic_regression'}), trials=1, waves=2,
                            combination_plan='' if standalone else schedule, interpret_agents=1,
@@ -188,26 +187,13 @@ def test_internal_random_compatibility_freezes_policy_and_delivers_input(monkeyp
     assert frozen['hypothesis_policy']['version'] == 'knowledge_only_v1'
     assert frozen['hypothesis_policy']['combination_questions'] == 'independent_combination_questions_v1'
     assert frozen['hypothesis_policy']['prior_ml_feedback'] is False
-    assert frozen['feature_selection_policy']['minimum'] == 4
-    assert frozen['feature_selection_policy']['maximum'] == 20
-    assert fs.context(frozen, 0)['mode'] == 'random'
-    assert fs.context(frozen, 0) == fs.context(json.loads(json.dumps(frozen)), 0)
-    assert fs.hypothesis_tools([{'tool_name': 'okf_read', 'server': 'okf'},
-                                {'tool_name': 'match_concepts'}, {'tool_name': 'create_task'}],
-                               frozen, 0) == [{'tool_name': 'create_task'}]
-    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: frozen)
-    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(return_value={'questions': []}))
-    agent = AsyncMock()
-    monkeypatch.setattr(board, 'call_agent', agent)
-    monkeypatch.setattr('memstara.pipeline.core._ensure_agent', AsyncMock(return_value=SimpleNamespace(id='question-agent')))
-    asyncio.run(board.questions_for_wave(None, {'hypothesis': 'test-agent'}, {'question': []},
-                                        run_tag='test', wave=0, want=1))
-    prompt = agent.call_args.args[1]
-    # Sampling remains frozen, but the new question stage must not see its CSV names.
-    assert 'FEATURE SELECTION INPUT' not in prompt and 'required_features' not in prompt
-    assert 'no access to CSV rows' in prompt
-    for column in fs.context(frozen, 0)['required_features']:
-        assert column not in prompt
+    assert frozen['feature_selection_policy']['minimum'] == 1
+    assert frozen['feature_selection_policy']['maximum'] == 4
+    selected = fs.context(frozen, 0)
+    assert selected['mode'] == 'matcher_no_feedback'
+    assert selected['sampling'] == 'cosine_threshold_then_hypothesis_selection'
+    assert selected['required_features'] is None
+    assert selected == fs.context(json.loads(json.dumps(frozen)), 0)
 
 
 def test_random_tool_boundary_does_not_disable_guided_mapping():

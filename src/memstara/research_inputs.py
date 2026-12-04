@@ -7,6 +7,8 @@ Registration is preparation, not permission to launch. Original files are never
 changed, and dataset rows are never returned by this module.
 """
 
+from memstara.knowledge_sources.exploration_sources import provider_for
+
 from collections import Counter
 import csv
 from datetime import UTC, datetime
@@ -19,7 +21,6 @@ import re
 import tempfile
 import shutil
 import uuid
-from typing import Any
 
 MAX_BYTES = 100 * 1024 * 1024
 MISSING = {"", "?", "na", "nan", "null", "none", "n/a"}
@@ -32,6 +33,8 @@ FIELDS = {
     "missing_policy",
     "categorical_columns",
     "predictor_types",
+    "column_dictionary",
+    "skill_profile",
     "knowledge_mode",
     "data_mode",
 }
@@ -46,6 +49,12 @@ def digest(path):
     return result.hexdigest()
 
 
+def valid_target_name(name):
+    """Accept readable measurement labels while keeping command arguments unambiguous."""
+    return (isinstance(name, str) and 0 < len(name) <= 256 and name == name.strip()
+            and not name.startswith("-") and re.fullmatch(r"[\w .,%/+()\[\]-]+", name) is not None)
+
+
 def registry_root():
     from memstara.paths import DEFAULT_OUTPUT_DIR
 
@@ -58,19 +67,20 @@ def config(value):
     if not isinstance(value, dict) or set(value) - FIELDS:
         raise ValueError("Use only the documented research input fields")
     result = dict(value)
-    result["knowledge_mode"] = result.get("knowledge_mode", "okf")
+    result.setdefault("knowledge_mode", "text_files" if result.get("knowledge_path") else "llm_only")
     result["data_mode"] = result.get("data_mode", "dataset")
-    if result["knowledge_mode"] not in ("okf", "llm_only") or result["data_mode"] not in ("dataset", "proposal"):
+    provider = provider_for(result)
+    if result["data_mode"] not in ("dataset", "proposal"):
         raise ValueError("Select supported knowledge and data modes")
     for key in ("dataset_path", "knowledge_path"):
         result.setdefault(key, "")
-    if result["knowledge_mode"] == "llm_only":
+    if not provider.external:
         result["knowledge_path"] = ""
     if result["data_mode"] == "proposal":
         result["dataset_path"] = ""
         result["excluded_columns"] = []
     required = {"name"}
-    if result["knowledge_mode"] == "okf":
+    if provider.external:
         required.add("knowledge_path")
     if result["data_mode"] == "dataset":
         required.add("dataset_path")
@@ -114,6 +124,13 @@ def config(value):
         ):
             raise ValueError("Predictor types must map column names to continuous or categorical")
         result["predictor_types"] = dict(types)
+    if "skill_profile" in result:
+        from memstara.corpus_skills import PROFILES
+        if not isinstance(result["skill_profile"], str) or result["skill_profile"] not in PROFILES:
+            raise ValueError("Unknown suggested skill group")
+    if "column_dictionary" in result:
+        from memstara.matcher.column_dictionary import validate
+        result["column_dictionary"] = validate(result["column_dictionary"])
     result["missing_policy"] = result.get("missing_policy", "reject")
     if result["missing_policy"] not in ("reject", "impute_train_v1"):
         raise ValueError("Unsupported missing-value policy")
@@ -190,9 +207,9 @@ def inspect(value):
             issue("empty_dataset", "CSV must contain data rows")
         if target["column"] not in headers:
             issue("target_column", "Select an actual target column from the dataset")
-        elif not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", target["column"]):
+        elif not valid_target_name(target["column"]):
             issue(
-                "target_column_format", "Target column must use letters, digits and underscores (up to 64 characters)"
+                "target_column_format", "Target must be a valid CSV measurement label (up to 256 characters)"
             )
         for key in ("positive_label", "negative_label"):
             if not target[key]:
@@ -207,8 +224,8 @@ def inspect(value):
         if unknown:
             issue("excluded_columns", "An excluded column is not in the selected dataset")
         predictors = [h for h in headers if h != target["column"] and h not in value["excluded_columns"]]
-        if len(predictors) < 4:
-            issue("feature_count", "At least four eligible predictors are required")
+        if not predictors:
+            issue("feature_count", "At least one eligible predictor is required")
         if set(value.get("categorical_columns", [])) - set(predictors):
             issue("categorical_columns", "Categorical columns must be eligible predictor columns")
         typed = "predictor_types" in value
@@ -263,40 +280,22 @@ def inspect(value):
     elif not target["description"]:
         issue("target_description", "Provide a research objective or target description for proposal mode")
 
-    root, files = None, []
-    hashes: dict[str, str] = {}
-    documents: list[Any] = []
-    if value["knowledge_mode"] == "okf":
+    root = None
+    inventory = {"documents": 0, "markdown_files": 0, "domains": [], "hashes": {}}
+    provider = provider_for(value)
+    if provider.external:
         root = Path(value["knowledge_path"]).expanduser().resolve()
         if not root.is_dir():
-            raise ValueError("Select an existing local OKF folder")
-        if not (root / "index.md").is_file():
-            issue("okf_root", "Select the actual OKF bundle folder containing index.md")
+            raise ValueError("Select an existing local knowledge folder")
         for path in root.rglob("*"):
-            if not path.resolve().is_relative_to(root):
-                raise ValueError("OKF documents and folders must remain inside the selected folder")
-            if path.is_symlink() and path.is_dir():
-                raise ValueError("OKF symlink folders are not supported; use ordinary folders inside the bundle")
-        files = sorted(root.rglob("*.md"))
-        hashes = {}
-        for path in sorted(
-            p
-            for p in root.rglob("*")
-            if p.is_file() and p.suffix.lower() in {".md", ".yaml", ".yml", ".json", ".jsonl"}
-        ):
-            if not path.resolve().is_relative_to(root):
-                raise ValueError("OKF documents must remain inside the selected folder")
-            hashes[str(path.relative_to(root))] = digest(path)
-        if not hashes:
-            issue("okf_empty", "The OKF folder contains no Markdown documents")
-        # Use the same parser as execution; do not change process-global OKF settings.
-        from memstara.mcp_servers.okf import _load
-
-        documents, skipped = _load(root)
-        if not documents:
-            issue("okf_documents", "The runtime parser found no usable OKF documents")
-        if skipped:
-            issue("okf_skipped", f"The runtime parser skipped {len(skipped)} document(s); review their format")
+            if not path.resolve().is_relative_to(root) or (path.is_symlink() and path.is_dir()):
+                raise ValueError("Knowledge files and folders must remain inside the selected folder")
+        inventory = provider.inspect_bundle(root, issue)
+        for name in inventory["hashes"]:
+            relative = Path(name)
+            if relative.is_absolute() or ".." in relative.parts or not (root / relative).resolve().is_relative_to(root):
+                raise ValueError("Invalid relative knowledge file path")
+    hashes = inventory["hashes"]
     identity = {
         "dataset_sha256": before,
         "knowledge_hashes": hashes,
@@ -304,12 +303,15 @@ def inspect(value):
         "excluded_columns": value["excluded_columns"],
         "missing_policy": value["missing_policy"],
     }
-    if value["knowledge_mode"] != "okf" or value["data_mode"] != "dataset":
-        identity["input_modes"] = {key: value[key] for key in ("knowledge_mode", "data_mode")}
+    identity["input_modes"] = {key: value[key] for key in ("knowledge_mode", "data_mode")}
     if value.get("categorical_columns"):
         identity["categorical_columns"] = value["categorical_columns"]
     if "predictor_types" in value:
         identity["predictor_types"] = value["predictor_types"]
+    if value.get("skill_profile"):
+        identity["skill_profile"] = value["skill_profile"]
+    if value.get("column_dictionary"):
+        identity["column_dictionary"] = value["column_dictionary"]
     fingerprint = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     return {
         "configuration": {
@@ -328,12 +330,7 @@ def inspect(value):
             "target_counts": dict(counts),
             "eligible_predictor_count": len(predictors),
         },
-        "knowledge": {
-            "documents": len(documents),
-            "markdown_files": len(files),
-            "domains": sorted({d.domain for d in documents}),
-            "hashes": hashes,
-        },
+        "knowledge": inventory,
         "issues": problems,
         "input_checks_passed": not problems,
         "execution_ready": False,
@@ -379,7 +376,7 @@ def current_availability(record):
     issues = []
     for field, required, directory in (
         ("dataset_path", configuration.get("data_mode", "dataset") == "dataset", False),
-        ("knowledge_path", configuration.get("knowledge_mode", "okf") == "okf", True),
+        ("knowledge_path", provider_for(configuration).external, True),
     ):
         if not required:
             continue
@@ -449,8 +446,12 @@ def verify_materialized(profile):
     configuration = config(profile["configuration"])
     hashes = profile.get("artifact_hashes")
     required = {"dataset.csv", "matcher_rules.json"} if configuration["data_mode"] == "dataset" else set()
-    if configuration["knowledge_mode"] == "okf":
-        required.add("okf/index.md")
+    if configuration.get("column_dictionary"):
+        required.add("column_dictionary.json")
+    provider = provider_for(configuration)
+    directory = configuration["knowledge_mode"]
+    if provider.external:
+        required.update(f"{directory}/{name}" for name in provider.required_files)
     if (
         not isinstance(hashes, dict)
         or not required.issubset(hashes)
@@ -467,8 +468,8 @@ def verify_materialized(profile):
         path = root / relative
         if not path.resolve().is_relative_to(root) or not path.is_file() or digest(path) != expected:
             raise ValueError("Frozen research files changed; restore the original files before resuming")
-    actual = {str(p.relative_to(root / "okf")) for p in (root / "okf").rglob("*") if p.is_file()}
-    expected = {p.removeprefix("okf/") for p in profile["artifact_hashes"] if p.startswith("okf/")}
+    actual = {str(p.relative_to(root / directory)) for p in (root / directory).rglob("*") if p.is_file()}
+    expected = {p.removeprefix(directory + "/") for p in profile["artifact_hashes"] if p.startswith(directory + "/")}
     if actual != expected:
         raise ValueError("Frozen knowledge files changed; restore the original files before resuming")
     return profile
@@ -501,6 +502,10 @@ def prepare(identifier):
         staging = Path(tmp) / "bundle"
         staging.mkdir()
         hashes = {}
+        if config.get("column_dictionary"):
+            dictionary = staging / "column_dictionary.json"
+            dictionary.write_text(json.dumps(config["column_dictionary"], sort_keys=True), encoding="utf-8")
+            hashes[dictionary.name] = digest(dictionary)
         if config["data_mode"] == "dataset":
             source = Path(config["dataset_path"])
             with (
@@ -534,13 +539,14 @@ def prepare(identifier):
                 )
             )
             hashes["matcher_rules.json"] = digest(staging / "matcher_rules.json")
+        directory = config["knowledge_mode"]
         for relative, expected in checked["knowledge"]["hashes"].items():
-            destination = staging / "okf" / relative
+            destination = staging / directory / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(Path(config["knowledge_path"]) / relative, destination)
             if digest(destination) != expected:
                 raise ValueError("Knowledge changed while preparing the analysis copy")
-            hashes["okf/" + relative] = expected
+            hashes[directory + "/" + relative] = expected
         profile = {
             "id": identifier,
             "fingerprint": checked["fingerprint"],
@@ -571,9 +577,13 @@ def activate(profile):
     os.environ.setdefault("MEMSTARA_USER_SKILLS_DIR", str(output_dir() / "skills"))
     os.environ.setdefault("MEMSTARA_SKILL_ALIASES_PATH", str(output_dir() / "skill_aliases.json"))
     config = profile["configuration"]
+    from memstara.knowledge_sources.exploration_sources import PROVIDERS
+    active = provider_for(config)
+    for name in {p.bundle_env for p in PROVIDERS.values() if p.external}:
+        os.environ[name] = str(root / config["knowledge_mode"]) if name == active.bundle_env else ""
     os.environ.update(
+        MEMSTARA_COLUMN_DICTIONARY_PATH=str(root / "column_dictionary.json") if config.get("column_dictionary") else "",
         MEMSTARA_DATASET_PATH=str(root / "dataset.csv") if config["data_mode"] == "dataset" else "",
-        AGENTIC_OKF_BUNDLE_DIR=str(root / "okf") if config["knowledge_mode"] == "okf" else "",
         MEMSTARA_OUTPUT_DIR=str(root / "derived"),
         MEMSTARA_LEAKAGE_RULES_PATH=str(root / "matcher_rules.json") if config["data_mode"] == "dataset" else "",
         MEMSTARA_OUTCOME_COLUMN=profile["configuration"]["target"]["column"],
@@ -590,8 +600,8 @@ def ensure_matcher(profile):
     return ensure(Path(profile["root"]) / "derived" / "matcher_catalog.json")
 
 
-def validate_skills(books, profile=None, *, knowledge_mode="okf"):
-    """Validate the selected skills against the actual, explicitly bound corpus."""
+def validate_skills(books, profile=None, *, knowledge_mode=None):
+    """Validate that the selected skills exist and are enabled for their assigned roles."""
     from memstara.corpus_skills import validate_hypotheses
     from memstara.control.catalog import (
         ensure_hypothesis_enabled,

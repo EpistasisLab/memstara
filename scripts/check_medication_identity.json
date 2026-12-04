@@ -1,0 +1,18 @@
+{
+  "queries": [
+    "Naltrexone",
+    "Acamprosate",
+    "Varenicline",
+    "Buprenorphine",
+    "Citalopram"
+  ],
+  "historical": [
+    "Buprenorphine",
+    "Citalopram"
+  ],
+  "additional": [
+    "Naloxone"
+  ],
+  "column_prefix": "MED__",
+  "feature_type": "medication"
+}

@@ -60,7 +60,7 @@ def freeze_feature_context(
     return {
         "version": "complete_catalog_v1" if require_complete else "header_catalog_v1",
         **({"eligibility": eligibility} if eligibility else {}),
-        "meaning_source": "matcher catalog derived from column labels; not a validated clinical data dictionary",
+        "meaning_source": "matcher catalog built from column names and any study-supplied metadata",
         "features": [
             {"column": entry.feature_name, "meaning": entry.match_text, "kind": entry.feature_type} for entry in entries
         ],

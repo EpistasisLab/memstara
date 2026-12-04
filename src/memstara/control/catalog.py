@@ -19,47 +19,16 @@ from pathlib import Path
 from memstara.paths import AGENT_GUIDANCE_DIR, DEFAULT_OUTPUT_DIR
 from memstara.agent_labels import agent_label
 from memstara.pipeline import prompts
+from memstara.study_skills import CATALOG
 
 ROLES = ("hypothesis", "data", "ml", "interpreter", "report")
 
 # Presentation only: preserve the original Markdown, skill IDs and content hashes.
-HYPOTHESIS_DISPLAY_TITLES = {
-    "addiction-sdoh": "HIV — Social Determinants of Health",
-    "hiv-no-knowledge": "HIV — No Knowledge",
-    "hiv-okf-whole-graph": "HIV — Whole Knowledge Graph (V2)",
-    "hiv-psychiatric-or-substance-use": "HIV — Psychiatric or Substance Use Disorders",
-}
 
-FINAL_STAGE_SKILLS = {
-    "interpreter": ("shared-shap", "shared-lime"),
-    "report": ("shared-hiv", "shared-addiction"),
-}
-
-# Exact current filenames only: no recursive discovery and no archive fallback.
-SPECIALIST_SKILLS = {
-    "shared-shap": ("SHAP-Interpretation.md", "interpreter", "SHAP Interpretation"),
-    "shared-lime": ("LIME-Interpretation.md", "interpreter", "LIME Interpretation"),
-    "shared-addiction": ("Addiction-Expert-Explanation.md", "report", "Addiction Expert Explanation"),
-    "shared-hiv": ("HIV-Expert-Explanation.md", "report", "HIV Expert Explanation"),
-    "shared-heart-failure-cardiovascular": (
-        "Heart-Failure-Cardiovascular-Expert-Explanation.md",
-        "report",
-        "Heart Failure — Cardiovascular Explanation",
-    ),
-    "shared-heart-failure-comorbidity": (
-        "Heart-Failure-Comorbidity-Expert-Explanation.md",
-        "report",
-        "Heart Failure — Comorbidities and Social Context Explanation",
-    ),
-}
-
-
-SPECIALIST_DOMAINS = {
-    "shared-hiv": "hiv",
-    "shared-addiction": "hiv",
-    "shared-heart-failure-cardiovascular": "heart_failure",
-    "shared-heart-failure-comorbidity": "heart_failure",
-}
+HYPOTHESIS_DISPLAY_TITLES = CATALOG["hypothesis_display_titles"]
+FINAL_STAGE_SKILLS = CATALOG["final_stage_skills"]
+SPECIALIST_SKILLS = CATALOG["specialist_skills"]
+SPECIALIST_DOMAINS = CATALOG["specialist_domains"]
 
 
 def specialist_dir(skill_id: str) -> Path:
@@ -117,10 +86,7 @@ def canonical_name(name: str) -> str:
     parts = name.split("-")
     if len(parts) == 3 and parts[0] == "shared" and f"shared-{parts[-1]}" in SPECIALIST_SKILLS:
         name = f"shared-{parts[-1]}"
-    name = {
-        "report_heart_failure_cardiovascular": "shared-heart-failure-cardiovascular",
-        "report_heart_failure_cardiorenal": "shared-heart-failure-comorbidity",
-    }.get(name, name)
+    name = CATALOG["aliases"].get(name, name)
     path = Path(
         os.environ.get("MEMSTARA_SKILL_ALIASES_PATH")
         or (Path(os.environ.get("MEMSTARA_OUTPUT_DIR") or DEFAULT_OUTPUT_DIR) / "skill_aliases.json")
@@ -141,7 +107,7 @@ def canonical_name(name: str) -> str:
     target = aliases.get(name, name)
     if not isinstance(target, str):
         raise ValueError("Skill aliases must map names to strings")
-    return "sdoh-v2-AI" if target == "addiction-sdoh-v2-AI" else target
+    return CATALOG["aliases"].get(target, target)
 
 
 def user_dir() -> Path:
@@ -182,7 +148,7 @@ def _read_catalog(*, include_hidden: bool = False) -> list[dict]:
     for stage, path in sorted(prompts.project_playbooks(), key=lambda entry: entry[1].name):
         if not include_hidden and path.stem in prompts.HIDDEN_PLAYBOOKS:
             continue
-        if not include_hidden and path.stem.startswith(("interpreter_", "report_")):
+        if not include_hidden and path.stem.startswith(("interpreter_", "report_")) and path.stem not in FINAL_STAGE_SKILLS.get(stage, ()):
             continue
         content = prompts._body(path.read_text(encoding="utf-8"))
         items.append(_entry(path.stem, content, stage, "Project default"))
@@ -436,13 +402,12 @@ def validate_new_design(body: dict) -> None:
     ):
         raise ValueError(
             "This historical Hypothesis skill is unavailable for new designs. "
-            "Choose a currently offered HIV hypothesis skill. Saved executions remain readable."
+            "Choose a currently offered compatible hypothesis skill. Saved executions remain readable."
         )
-    if any(isinstance(name, str) and canonical_name(name.strip()) == "heart-failure-all" for name in names):
-        raise ValueError(
-            "The historical all-predictor skill is unavailable for new designs. "
-            "Choose Heart failure — All categories instead."
-        )
+    for name in names:
+        replacement = CATALOG["superseded_skills"].get(canonical_name(name.strip())) if isinstance(name, str) else None
+        if replacement:
+            raise ValueError(f"The historical all-predictor skill is unavailable for new designs. Choose {replacement} instead.")
     if any(isinstance(name, str) and canonical_name(name.strip()) == "random_features" for name in names):
         raise ValueError(
             "Random-feature hypothesis generation is unavailable for new MVP pipelines. "

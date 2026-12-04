@@ -77,7 +77,7 @@ from memstara.pipeline.core import (
     BOARD_SERVERS,  # the tool servers each stage is allowed to reach
     BOARD_TOOLS,  # the individual tool names each stage is allowed
     QUESTION_SERVERS,  # ...and the same two, for the hypothesis agent's other job
-    question_tool_names,
+    question_tool_names as question_tool_names,
     board_workers,  # the roster: worker key -> (agent name, its playbook)
     provision_board_agents,  # creates or fetches the agents on that roster
     stage_of,  # worker key -> stage; "hypothesis#2" is not a sixth stage
@@ -92,7 +92,9 @@ from memstara.pipeline import manual_split
 # memstara/mcp_servers/frontmatter.py — the same reader the okf server uses for --skill.
 # Imported so a malformed skill is refused here, by the same code that will enforce it,
 # rather than a second parser that could come to disagree with it.
-from memstara.mcp_servers.frontmatter import parse_field_filter
+from memstara.knowledge_sources.exploration_sources import (
+    DEFAULT_MODE, PROVIDERS, provider_for, provider_for_args, source_label, source_root,
+)
 
 # memstara/paths.py, memstara/servers.py — where things are, and how the five tool
 # servers are launched. One copy each, for both pipelines and for preflight.
@@ -109,7 +111,6 @@ from motoro.mcp.registry import MCPServerRegistry
 from motoro.runner import create_run, execute_run
 from motoro.services.mcp_service import (
     get_server_by_name,
-    hydrate_registry,
     register_server,
     update_server,
 )
@@ -193,6 +194,7 @@ async def check_environment(
     y_column: str = "",
     *,
     use_okf: bool = True,
+    knowledge_mode: str = DEFAULT_MODE,
     use_data: bool = True,
     prepare_matcher: bool = False,
     run_dir: Path | None = None,
@@ -222,13 +224,14 @@ async def check_environment(
     #   MOTORO_DATABASE_URL  : core's  — the people's role descriptions and run history (5453)
     #   MEMSTARA_DATABASE_URL : ours    — the board and the finished drawer              (5463)
     # Check only inputs used by this execution mode. A proposal run and a dataset run have different prerequisites.
+    reader = provider_for({"knowledge_mode": knowledge_mode})
     for name, hint in (
-        ("AGENTIC_OKF_BUNDLE_DIR", "the knowledge source folder"),
+        (reader.bundle_env, "the knowledge source folder"),
         ("MEMSTARA_DATASET_PATH", "the dataset csv"),
         ("MEMSTARA_OUTPUT_DIR", "where sub-datasets go"),
         ("MOTORO_DATABASE_URL", "core's own database — agents and run history"),
     ):
-        if name == "AGENTIC_OKF_BUNDLE_DIR" and not use_okf:
+        if name is None or (name == reader.bundle_env and not use_okf):
             continue
         if name == "MEMSTARA_DATASET_PATH" and not use_data:
             continue
@@ -356,83 +359,25 @@ async def check_environment(
 # ../../../tests/test_board_ablation.py.
 # This is the controller-side connection setup. To debug the body of an MCP tool, attach to its server process.
 async def setup_tools() -> MCPServerRegistry:
-    """Connect the five tool servers, including the board.
+    """Attach core tools and the frozen reader's optional MCP server for this run."""
+    from memstara.evaluation import active_plan
+    from motoro.services.mcp_service import reconnect_server
 
-    This is where there come to be six programs. Each of the five lines below starts a
-    separate program. They talk to each other by passing characters — not down anything
-    like a phone line, just one side writing and the other reading.
-
-    **Which is why attaching a debugger to this file will not stop inside them.** They
-    are somebody else's program.
-    """
-    # Turns off the warning each child emits when running under a debugger:
-    #
-    #     Debugger warning: It seems that frozen modules are being used ...
-    #
-    # **It has to be set here.** debugpy checks the moment the child Python starts, so
-    # turning it off inside the child's code is already too late. The parent has to put
-    # it in beforehand, and it has to be on the allowlist in `src/memstara/config.py` to reach the
-    # child at all.
-    #
-    # The warning itself is about the **inside** of the standard library and has nothing
-    # to do with our code.
     os.environ.setdefault("PYDEVD_DISABLE_FILE_VALIDATION", "1")
-
-    registry = MCPServerRegistry()  # the vessel holding the connected servers and their tools
-
-    # The same five 02 starts, from the same table — memstara/servers.py. That the two
-    # pipelines start an identical set is not a coincidence to be maintained by hand:
-    # if 03's matcher went missing, its hypothesis agent would pick column names by eye
-    # off `describe_dataset`, the two pipelines would choose columns by different means,
-    # and their AUCs would stop being comparable without anything failing.
-    #
-    # `Server.command()` builds each command from `sys.executable` — the very Python
-    # running this file — so the five machines come up in the same environment as
-    # whatever started them.
+    registry = MCPServerRegistry()
     try:
-        from memstara.evaluation import active_plan
-        from memstara.pipeline.ablation import enabled
-
-        if enabled(active_plan()):
-            # Do not hydrate persisted servers: that would reconnect OKF too.
-            from motoro.services.mcp_service import reconnect_server
-
-            for name, command in launch_table():
-                if name == "okf":
-                    continue
-                # Tool dispatch checks persisted registration IDs. Reconnect only
-                # selected non-OKF entries through the public service API.
-                server = await get_server_by_name(name)
-                if server is None:
-                    server = await register_server(name=name, transport="stdio", command=command, registry=registry)
-                elif server.command != command:
-                    server = await update_server(server.id, command=command, registry=registry)
-                else:
-                    server = await reconnect_server(server.id, registry=registry)
-                entry = registry.servers.get(server.id) if server is not None else None
-                if entry is None or entry.error:
-                    raise RuntimeError(f"Ablation MCP startup failed: {name}")
-            return registry
-        # The normal path reconciles server definitions first, then connects them to this process's registry.
-        for name, command in launch_table():
-            existing = await get_server_by_name(name)  # already registered in core's DB?
-            if existing is None:
-                # A server never seen before — register it
-                await register_server(name=name, transport="stdio", command=command, registry=registry)
-            elif existing.command != command:
-                # Already registered, but **the command that starts it has changed** (the
-                # Python path moved, say). It gets updated. This one line is why changing
-                # environments is followed automatically.
-                await update_server(existing.id, command=command, registry=registry)
-
-        # Actually connect to the registered servers and fetch their tool lists.
-        failed = await hydrate_registry(registry=registry)
-        if failed:
-            # Say so if even one would not attach. It does not stop here — going as far as
-            # the rest allow is better for finding out what is broken.
-            print(f"!! MCP reconnect failed: {failed}", file=sys.stderr)
+        for name, command in launch_table(provider_for(active_plan())):
+            server = await get_server_by_name(name)
+            if server is None:
+                server = await register_server(name=name, transport="stdio", command=command, registry=registry)
+            elif server.command != command:
+                server = await update_server(server.id, command=command, registry=registry)
+            else:
+                server = await reconnect_server(server.id, registry=registry)
+            entry = registry.servers.get(server.id) if server else None
+            if entry is None or entry.error:
+                raise RuntimeError(f"MCP startup failed: {name}")
         return registry
-    # Clean up partially connected servers if startup fails before the registry can be returned to run().
     except BaseException:
         # Cancellation during startup still owns partially opened tool sessions.
         try:
@@ -466,13 +411,6 @@ _EXECUTION_GATE = None
 
 # region Motoro worker calls and execution records
 async def call_agent(*args, **kwargs):
-    from memstara.pipeline.repair_state import attempt_context
-    # A repair call carries the failed attempt alongside the original task input.
-    if attempt := attempt_context.get():
-        if len(args) > 1:
-            args = (args[0], json.dumps({"task_input": args[1], "repair_attempt": attempt}), *args[2:])
-        else:
-            kwargs["prompt"] = json.dumps({"task_input": kwargs.get("prompt", ""), "repair_attempt": attempt})
     try:
         # The gate, when present, controls when this process may start the Motoro call.
         if _EXECUTION_GATE is None:
@@ -522,13 +460,11 @@ async def _call_agent_uncontrolled(
     require_ownership()
     from memstara.evaluation import active_plan
     from memstara.pipeline.call_policy import prepare_call
-    from memstara.pipeline.hybrid import BASE_CALL
-    from memstara.pipeline.ablation import enabled
 
     # Inspect prepared here to see the stage-specific input and the tool list handed to Motoro.
     prepared = prepare_call(stage, prompt, tools, active_plan(), _CURRENT_LOOP.get())
     plan, prompt, tools = prepared.plan, prepared.prompt, prepared.tools
-    isolate_question_inputs, semantic_review = prepared.isolated_question_inputs, prepared.semantic_review
+    isolate_question_inputs = prepared.isolated_question_inputs
 
     from memstara.stage_models import call_overrides
 
@@ -557,7 +493,7 @@ async def _call_agent_uncontrolled(
         "agent_id": str(agent_id),
         "started_at": time.time(),
         "allowed_tools": sorted({t[k] for t in tools for k in ("tool_name", "name") if t.get(k)}),
-        "knowledge_condition": "no_okf" if enabled(plan) else "okf",
+        "knowledge_condition": source_label(plan),
         "instruction_layers": list(prepared.instruction_layers),
     }
     # Associate this specific call with the combination, repetition and agent selected for the wave.
@@ -572,26 +508,6 @@ async def _call_agent_uncontrolled(
     if isolate_question_inputs:
         entry["question_input_policy"] = plan["question_input_policy"]
         entry["dataset_access"] = "none"
-    if semantic_review:
-        from memstara.pipeline.archived_concept_assessment import frozen_layout
-        layout = frozen_layout(plan)
-        if layout:
-            entry[layout.policy_key] = layout.version
-        entry["skill"] = {"id": "concept-evidence-review", "title": "Concept evidence review",
-                          "agent_id": str(agent_id), "phase": "semantic_review"}
-    if flavors:
-        if BASE_CALL.get():
-            from memstara.pipeline.hybrid import SKILL as hybrid_skill
-
-            entry["skill"] = {
-                "id": hybrid_skill,
-                "stage": "hypothesis",
-                "phase": "baseline",
-                "source_skill": "hiv-no-knowledge",
-                "agent_id": str(agent_id),
-            }
-    if BASE_CALL.get():
-        entry["hybrid_phase"] = "isolated_baseline"
     _CALLS.append(entry)
     write_execution_manifest(entry)
 
@@ -689,7 +605,7 @@ async def _call_agent_uncontrolled(
     from memstara.pipeline.call_policy import response_text
     # Return two values to the caller: the stage output as text and the record used for audit and
     # recovery.
-    return response_text(result.output, stage), entry
+    return response_text(result.output), entry
 
 
 def write_execution_manifest(call=None) -> None:
@@ -1421,130 +1337,6 @@ def decode_board_state(text: str) -> dict:
     return state
 
 
-#: Matcher tools whose calls are worth keeping. Both live on the semantic-matcher
-#: server; nothing else it exposes produces candidate lists.
-_MATCHER_TOOLS = ("match_concepts", "match_concept")
-
-
-def _matcher_call_failed(result: Any) -> bool:
-    """Did this matcher call actually answer, or did it come back an error?"""
-    if isinstance(result, dict):
-        return "error" in result
-    # A tool refusal can be returned as text, even when the transport itself succeeded.
-    if isinstance(result, str):
-        # Core refuses a tool outside the run's allowed set with a plain sentence,
-        # not JSON — so it survives the parse above untouched and has to be read here.
-        text = result.strip()
-        return text.startswith("Not authorized") or "is not in this run's allowed tool set" in text
-    return False
-
-
-async def harvest_match_trace(registry: MCPServerRegistry, call: dict[str, Any]) -> tuple[int, int]:
-    """Lift one agent run's matcher calls out of the trace and file them on the board.
-
-    Preserve the complete tool calls on the board for historical and current runs.
-    New selection-search runs also save CSV retrieval receipts and verified selected
-    ranks during create_task; this trace contains the broader sequence of queries,
-    candidates and unsuccessful submissions, not just the final selections.
-
-    Why the driver does it rather than the agent or the matcher: the agent would
-    have to hand-copy hundreds of candidate rows with nothing checking the copy,
-    and the matcher would need board access it is deliberately built without. The
-    trace already holds every call verbatim, so nobody has to be trusted.
-
-    Both halves come out of the same run. The matcher calls are the ones worth
-    keeping; the ``create_task`` calls in the same turn say which task they belong
-    to, because the agent matched and then filed in one continuous turn.
-
-    **Only calls that answered are filed.** `match_trace` is a record of candidates
-    the matcher actually returned, never a count of attempts — a refused call proves
-    nothing about the cohort and must not sit in the results table looking like it
-    does. Refusals are counted and reported instead, because silently dropping them
-    would make "the matcher was never called" and "every call was refused" look
-    identical, and those need entirely different fixes.
-
-    Args:
-        registry: the live server registry, used to reach the board tool.
-        call: one entry of `_CALLS` — the run whose trace is read.
-
-    Returns:
-        `(annotated, refused)` — how many tasks were annotated, and how many matcher
-        calls came back an error and were left out. `(0, 0)` is normal for a stage that
-        never matched, and also what a failure returns: a missing trace must not stop
-        the pipeline, since the pipeline's actual work already succeeded by the time
-        this runs.
-    """
-    from motoro.runner import get_run_steps
-    from motoro.services.mcp_service import call_server_tool
-
-    try:
-        steps = await get_run_steps(uuid.UUID(call["run_id"]))
-    except Exception as e:  # noqa: BLE001 - bookkeeping must not fail the run
-        note(f"(could not read the matcher record: {type(e).__name__})")
-        return 0, 0
-
-    matcher_calls: list[dict[str, Any]] = []
-    task_ids: list[int] = []
-    refused = 0  # calls that came back an error and were left out
-
-    # Walk the recorded tool calls to associate matcher activity with the tasks claimed during this invocation.
-    for s in steps:
-        for one in _flatten_calls(s.tool_call):
-            tool = one.get("tool") or ""
-            if tool in _MATCHER_TOOLS:
-                # The result is a JSON string on the wire. Parse it so the board holds
-                # a real object; a string of JSON inside JSONB is readable only by
-                # parsing twice, and whoever reads it later will not know to.
-                result = one.get("result") or ""
-                try:
-                    result = json.loads(result) if isinstance(result, str) else result
-                except json.JSONDecodeError:
-                    pass
-                # Exclude refused calls from evidence attached to a task; return their count
-                # separately.
-                if _matcher_call_failed(result):
-                    refused += 1
-                    continue
-                matcher_calls.append(
-                    {
-                        "tool": tool,
-                        "arguments": one.get("arguments") or {},
-                        "result": result,
-                    }
-                )
-            elif tool == "create_task":
-                # create_task answers {"task_id": N}. That is the only link between a
-                # matcher call and the row it ended up justifying.
-                try:
-                    tid = json.loads(one.get("result") or "{}").get("task_id")
-                except (json.JSONDecodeError, AttributeError):
-                    tid = None
-                if isinstance(tid, int):
-                    task_ids.append(tid)
-
-    # An attachment needs both a successful matcher call and a task ID returned by create_task.
-    if not matcher_calls or not task_ids:
-        return 0, refused
-
-    server = await get_server_by_name("memstara-blackboard")
-    written = 0
-    if server is None:
-        note("(could not attach matcher records: blackboard server is not registered)")
-        return written, refused
-    for tid in task_ids:
-        try:
-            await call_server_tool(
-                server.id,
-                "attach_match_trace",
-                {"task_id": tid, "match_trace": json.dumps(matcher_calls, ensure_ascii=False)},
-                registry=registry,
-            )
-            written += 1
-        except Exception as e:  # noqa: BLE001 - same reason as above
-            note(f"(could not attach the matcher record to task {tid}: {type(e).__name__})")
-    return written, refused
-
-
 # For a worked input to call_board_tool(), see
 # test_driver_response_decode_failure_is_failed_not_completed in
 # ../../../tests/test_board_read_recovery.py.
@@ -1648,190 +1440,6 @@ async def call_board_tool(registry: MCPServerRegistry, tool: str, args: dict[str
         elapsed_seconds=time.monotonic() - began,
     )
     return response
-# endregion
-
-
-# For a worked input to questions_for_wave(), see test_question_failure_cancels_other_writer in
-# ../../../tests/test_pipeline_compatibility.py.
-# region Question bank | Retrieve or generate questions
-async def questions_for_wave(
-    registry: MCPServerRegistry,
-    agents: dict[str, Any],
-    by_stage: dict[str, Any],
-    *,
-    run_tag: str,
-    wave: int,
-    want: int,
-    skill: str = "",
-    excluded_question_ids: frozenset[int] = frozenset(),
-    writer: str | None = None,
-) -> tuple[list[dict[str, Any]], bool]:
-    """Ask for this wave's questions, then read back what was banked.
-
-    The agent called here is the **hypothesis agent**, doing the other of its two jobs.
-    It is handed `by_stage["question"]` rather than `by_stage["hypothesis"]`, and that
-    difference is the whole separation: this call cannot reach `create_task`, so it
-    cannot answer its own question, and the answering call cannot reach
-    `propose_questions`, so it cannot write itself an easier one
-    (`src/memstara/pipeline/core.py:448-466`).
-
-    Read back rather than trust the return value: the agent answers in prose, and
-    what matters is what actually landed in the bank. propose_questions is also the
-    only thing that can reject a question, so its verdict is the one to read.
-
-    Returns fewer than `want` without complaint. A wave that can only ground three
-    questions in the corpus should propose three; padding to a target is exactly the
-    habit that produced questions nothing could answer.
-
-    Returns:
-        ``(rows, recycled)``. `rows` is bank entries, newest first, at most `want`; an
-        empty list means no experiment can be started. `recycled` is True after
-        bounded attempts produced no executable question. Unused questions from
-        this exact run and wave can be recovered; older waves are never reassigned.
-        It is returned rather than only printed because the run is otherwise unable to
-        tell "investigated something new" from "investigated the same thing again".
-    """
-
-    # A caller requesting zero questions can finish immediately without reading the board or invoking
-    # an agent.
-    if want <= 0:
-        return [], True
-
-    from memstara.evaluation import active_plan
-    from memstara.pipeline.question_isolation import enabled as question_isolation_enabled, generate as generate_isolated_questions
-    # This helper handles the question-writing paths. The dataset exploration loop in run() calls explore_matcher_wave().
-    if question_isolation_enabled(active_plan()):
-        return await generate_isolated_questions(
-            sys.modules[__name__], registry, agents, by_stage, run_tag=run_tag, wave=wave,
-            want=want, excluded_question_ids=excluded_question_ids, writer=writer,
-        )
-
-    snapshot = active_plan() or {}
-    # Pass the originating run and wave to the writer so its submissions can be retrieved for this
-    # request.
-    ask = {"origin_run": run_tag, "origin_wave": wave, "target": snapshot.get("y_column"),
-           "objective": snapshot.get("question"), "scope": skill}
-    from memstara.pipeline import hybrid, iteration_learning
-
-    if hybrid.selected(snapshot, wave):
-        ask["baseline"] = await hybrid.prepare_baseline(
-            snapshot, wave, registry, by_stage["hybrid_base"], call_agent
-        )
-    if iteration_learning.enabled(snapshot):
-        history = await call_board_tool(
-            registry, "read_board", {"run_tag": run_tag, "feedback_before_trial": wave * snapshot["trials"]}
-        ) if wave else {"tasks": []}
-        if not isinstance(history, dict) or "tasks" not in history or history.get("error"):
-            raise RuntimeError("Cannot read prior iteration evidence")
-        # Derive feedback from the retrieved task rows before including it in the next writer input.
-        feedback = iteration_learning.summarize(history["tasks"], snapshot, wave)
-        iteration_learning.save_feedback(feedback)
-        ask["prior_iteration"] = feedback
-    try:
-        # The response supplies regeneration feedback only. Success still requires
-        # reading verified questions back from the bank.
-        #
-        # `stage=` is the console and trace label only (`:502-503`); the run is recorded
-        # against the agent id. "question" rather than the agent's own name because the
-        # label's job is to say which of the two jobs a line is about, and the Log panel
-        # is the one place a reader sees these strings.
-        #
-        # Each configured hypothesis standard writes a share of the total budget.
-        # Writers execute concurrently; a budget smaller than the roster activates
-        # only the first `want` workers. This avoids multiplying question volume.
-        writers = [(k, agent) for k, agent in agents.items() if k.startswith("hypothesis")]
-
-        async def write_one(slot, key, agent):
-            # Split the requested count evenly across writers; the first slots receive the remainder.
-            allocation = want // len(writers) + (slot < want % len(writers))
-            if not allocation:
-                return
-            from memstara.pipeline.question_regeneration import remember_writer, writer_feedback
-            # Each writer receives its own identifier and allocation even when several write
-            # concurrently.
-            request = {**ask, "writer": key, "limit": allocation}
-            feedback = writer_feedback(key)
-            if feedback:
-                request["regeneration"] = json.loads(feedback)
-            if attempt:
-                from memstara.pipeline.question_repair import retry_instructions
-                previous = retry_instructions(snapshot, wave, key)
-                if previous:
-                    rejected = json.loads(previous).get("rejected", [])
-                    request["validation_failures"] = [
-                        {field: item[field] for field in ("code", "column", "index", "question_id") if field in item}
-                        for item in rejected if isinstance(item, dict)
-                    ]
-            result = await call_agent(
-                agent,
-                json.dumps(request),
-                tools=by_stage["question"],
-                registry=registry,
-                stage=f"question{wave}-{slot + 1}",
-            )
-            # Retain the returned call metadata so later recovery can locate this writer's attempt.
-            if isinstance(result, tuple) and len(result) == 2:
-                remember_writer(key, result[0])
-
-        for attempt in range(2):
-            # Recover a saved but not yet executed question from THIS wave only.
-            # Never reassign an older question to a different feedback context.
-            current = await call_board_tool(
-                registry, "read_questions", {"status": "open", "limit": 200, "origin_run": run_tag, "origin_wave": wave}
-            )
-            if not isinstance(current, dict) or current.get("error") or "questions" not in current:
-                raise RuntimeError("Question bank unavailable; generation cannot safely be replayed")
-            fresh = [
-                q
-                for q in current["questions"]
-                if q.get("origin_run") == run_tag
-                and q.get("origin_wave") == wave
-                and not q.get("times_used", 0)
-                and q.get("question_id") not in excluded_question_ids
-                and (writer is None or q.get("writer") == writer)
-            ]
-            # Look for questions already recorded for this wave before spending another hypothesis call on the same allocation.
-            if fresh:
-                return fresh[:want], False
-            if attempt:
-                ask["submission_status"] = "no_persisted_question"
-            # Launch the writers together; each write_one call has its own slot and per-writer limit.
-            tasks = [asyncio.create_task(write_one(i, k, a)) for i, (k, a) in enumerate(writers)]
-            try:
-                await asyncio.gather(*tasks)
-            finally:
-                # A rejected provider request is not an empty question bank. Stop
-                # sibling writers promptly instead of waiting for another paid turn.
-                for task in tasks:
-                    if not task.done():
-                        task.cancel()
-                await asyncio.gather(*tasks, return_exceptions=True)
-        # Query persisted questions after the writers finish to find the IDs available to this wave.
-        after = await call_board_tool(
-            registry, "read_questions", {"status": "open", "limit": 200, "origin_run": run_tag, "origin_wave": wave}
-        )
-        if not isinstance(after, dict) or after.get("error") or "questions" not in after:
-            raise RuntimeError("Question bank unavailable after generation")
-        fresh = [
-            q
-            for q in after["questions"]
-            if q.get("origin_run") == run_tag
-            and q.get("origin_wave") == wave
-            and not q.get("times_used", 0)
-            and q.get("question_id") not in excluded_question_ids
-            and (writer is None or q.get("writer") == writer)
-        ]
-        if fresh:
-            return fresh[:want], False
-        note("No executable question after two attempts; no fallback or completed iteration is claimed.")
-        # The second pass still yielded no eligible questions. Report an empty result to the caller.
-        return [], True
-    except PipelineExecutionFailure:
-        raise
-    except Exception as exc:
-        # Do not hide infrastructure failures as a depleted corpus or restart a
-        # mutation when the read-back itself is unavailable.
-        raise RuntimeError("Question generation could not be verified") from exc
 # endregion
 
 
@@ -2278,7 +1886,7 @@ async def prepare_run_records(args, run_dir):
     print(f"   trials      {args.trials if not args.report_only else '(report only)'}")
     print(f"   outcome     {args.y_column}")
     print(f"   data        {os.environ.get('MEMSTARA_DATASET_PATH', '(none)')}")
-    print(f"   knowledge   {os.environ.get('AGENTIC_OKF_BUNDLE_DIR', '(none)')}")
+    print(f"   knowledge   {source_root(provider_for_args(args)) or '(none)'}")
     print(f"   skill       {args.skill or '(whole bundle)'}")
     # One line per stage, and a stage with several standards prints all of them —
     # "hypothesis=a,b,c" is the thing worth seeing before a run of three workers starts.
@@ -2465,28 +2073,20 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
     done("(2)", "paper store · data machine · learning machine · board window")
     try:
         # (3) Build each role's tool list from its permitted servers and tool names.
-        by_stage = {stage: tools_for(registry, BOARD_SERVERS[stage], only=BOARD_TOOLS[stage]) for stage in BOARD_TOOLS}
-        # Questions use a separate isolated agent. Both provisioning and startup
-        # validation resolve the frozen policy from the central stage inventory.
         from memstara.evaluation import active_plan
-
-        # Build the question tool list separately because that isolated role has its own permitted
-        # servers.
-        question_tools = question_tool_names(active_plan())
-        by_stage["question"] = tools_for(
-            registry,
-            QUESTION_SERVERS,
-            only=question_tools,
-        )
-        from memstara.pipeline.failures import require_tools
-        from memstara.evaluation import active_plan
-
         from memstara.pipeline.stage_contracts import required_tools
-        required = required_tools(active_plan(), report_only=args.report_only, no_curator=args.no_curator)
-        # Only a plan with the hybrid policy needs a separate set of baseline tools.
-        if (active_plan() or {}).get("hybrid_policy"):
-            from memstara.pipeline.hybrid import BASE_TOOLS
-            by_stage["hybrid_base"] = tools_for(registry, {"memstara-blackboard"}, only=set(BASE_TOOLS))
+        from memstara.pipeline.failures import require_tools
+
+        plan = active_plan()
+        required = required_tools(plan, report_only=args.report_only, no_curator=args.no_curator)
+        allowed = required_tools(plan)
+        reader = provider_for(plan)
+        by_stage = {}
+        for stage, names in allowed.items():
+            servers = set(QUESTION_SERVERS if stage == "question" else BOARD_SERVERS[stage])
+            if stage in {"question", "hypothesis", "report"} and reader.server:
+                servers.add(reader.server)
+            by_stage[stage] = tools_for(registry, servers, only=names)
         # Fail during setup if a required tool is missing from the live role-specific catalog.
         require_tools(by_stage, required, run_dir)
         # Print who got what. Later it can be confirmed from the log alone.
@@ -2512,7 +2112,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         # A report-only request uses saved results and skips exploration and analysis.
         # Report-only execution uses saved analysis and returns here without entering the hypothesis or worker loops.
         if args.report_only:
-            from memstara.pipeline.feature_audit import generate as generate_feature_audit
+            from memstara.audits.feature_audit import generate as generate_feature_audit
 
             _CURRENT_LOOP.set(None)
             step("(6)", "wrap up at the end", f"read the finished drawer of '{args.run_tag}' — (4) and (5) are skipped")
@@ -2743,7 +2343,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             checkpoint.finish()
             return 1
         if not seeded_total and (summary or {}).get("skipped", 0):
-            from memstara.pipeline.feature_audit import generate as generate_feature_audit
+            from memstara.audits.feature_audit import generate as generate_feature_audit
 
             audit_status = await generate_feature_audit(run_dir)
             atomic_json(
@@ -2838,7 +2438,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
         skipped = (summary or {}).get("skipped", 0)
         # Preserve the distinction between all waves completing and a successful run containing skipped waves.
         complete = successful_analyses and not skipped
-        from memstara.pipeline.feature_audit import generate as generate_feature_audit
+        from memstara.audits.feature_audit import generate as generate_feature_audit
 
         audit_status = await generate_feature_audit(run_dir)
         if audit_status["status"] != "completed":
@@ -3142,19 +2742,7 @@ async def _main() -> int:
         help="skip the question-writing call and use the built-in perspective list instead",
     )
     ap.add_argument("--y-column", default="outcome")
-    # The user's chosen skill: one branch of the knowledge bundle, named the way the
-    # bundle files it. This flag does not ask the agents to stay inside it — it sets
-    # MEMSTARA_OKF_FIELDS, which the okf server reads and enforces on every search and
-    # every read (src/memstara/mcp_servers/okf.py). Empty is the whole bundle, which is
-    # how every run before this flag existed behaved.
-    ap.add_argument(
-        "--skill",
-        default="",
-        help="confine the knowledge bundle to one branch for this run, as front matter "
-        'equalities: "terminus_kind=sud" or '
-        '"mechanism_family=treatment-toxicity,terminus_kind=sud". Empty (the '
-        "default) leaves the whole bundle readable",
-    )
+    ap.add_argument("--skill", default="", help="Optional filter accepted by the selected knowledge reader.")
     ap.add_argument(
         "--provider", default="", choices=["anthropic", "azure_foundry", "openai", "openrouter", "local", "bedrock"]
     )
@@ -3227,7 +2815,7 @@ async def _main() -> int:
                 else [f"--playbook-{stage_flag}"]
             ),
             dest="playbook_explanation" if stage_flag == "report" else f"playbook_{stage_flag}",
-            default={"interpreter": "shared-shap", "report": "shared-hiv"}.get(stage_flag, ""),
+            default={"interpreter": "shared-shap", "report": "report_general"}.get(stage_flag, ""),
             help=f"a behavioural standard for the {public_stage} stage, named without the "
             f".md — the prompt must carry a {{{{playbook}}}} line to receive it "
             f"(default: the prompt as written)",
@@ -3245,7 +2833,7 @@ async def _main() -> int:
     ap.add_argument("--run-dir", default=None)
     ap.add_argument("--hypothesis-mode", choices=("legacy", "matcher_no_feedback"))
     # Knowledge access and data mode are separate choices; a dataset experiment can run without OKF.
-    ap.add_argument("--knowledge-mode", choices=("okf", "llm_only"), default="okf")
+    ap.add_argument("--knowledge-mode", choices=tuple(PROVIDERS), default=DEFAULT_MODE)
     ap.add_argument("--data-mode", choices=("dataset", "proposal"), default="dataset")
     ap.add_argument("--research-objective", default="")
     ap.add_argument("--research-input-id", default="", help="Saved user corpus, dataset and prediction target")
@@ -3336,7 +2924,7 @@ async def _main() -> int:
         except (ValueError, OSError) as exc:
             ap.error(str(exc))
     args.data_mode = getattr(args, "data_mode", "dataset")
-    args.knowledge_mode = getattr(args, "knowledge_mode", "okf")
+    args.knowledge_mode = getattr(args, "knowledge_mode", DEFAULT_MODE)
     args.research_objective = getattr(args, "research_objective", "")
     # LLM-only mode also disables the OKF tools, regardless of how the flag was supplied.
     args.ablate_okf = args.ablate_okf or args.knowledge_mode == "llm_only"
@@ -3351,25 +2939,22 @@ async def _main() -> int:
     # dataset.
     elif getattr(args, "hypothesis_mode", None) is None:
         args.hypothesis_mode = "matcher_no_feedback" if args.data_mode == "dataset" else "legacy"
-    from memstara.corpus_skills import corpus_profile
+    from memstara.research_inputs import validate_skills
 
-    if args.ablate_okf or args.data_mode == "proposal" or corpus_profile() != "general":
-        from memstara.research_inputs import validate_skills
-
-        try:
-            books = chosen_playbooks(args)
-            if args.combination_plan:
-                books = {
-                    stage: [item["id"] for item in entries]
-                    for stage, entries in json.loads(args.combination_plan)["skills"].items()
-                }
-            validate_skills(
-                books,
-                getattr(args, "research_profile", None),
-                knowledge_mode="llm_only" if args.ablate_okf else args.knowledge_mode,
-            )
-        except ValueError as exc:
-            ap.error(str(exc))
+    try:
+        books = chosen_playbooks(args)
+        if args.combination_plan:
+            books = {
+                stage: [item["id"] for item in entries]
+                for stage, entries in json.loads(args.combination_plan)["skills"].items()
+            }
+        validate_skills(
+            books,
+            getattr(args, "research_profile", None),
+            knowledge_mode="llm_only" if args.ablate_okf else args.knowledge_mode,
+        )
+    except ValueError as exc:
+        ap.error(str(exc))
     # Proposal-only runs have a research objective but no dataset columns for the matcher workflow.
     if args.data_mode == "proposal" and getattr(args, "hypothesis_mode", "legacy") == "matcher_no_feedback":
         ap.error("matcher_no_feedback requires a dataset")
@@ -3428,13 +3013,14 @@ async def _main() -> int:
     # Written **unconditionally**, so that the flag is the whole answer: with a value
     # left over in a shell or in .env, an unflagged run would otherwise be confined to a
     # branch that nothing on screen and nothing in the run directory mentions.
-    if args.skill:
+    configure_filter = getattr(provider_for_args(args), "configure_filter", None)
+    if configure_filter:
         try:
-            parse_field_filter(args.skill)
+            configure_filter(args.skill)
         except ValueError as e:
             ap.error(f"--skill {args.skill!r}: {e}")
-    # The OKF child process receives the validated field selection through its environment.
-    os.environ["MEMSTARA_OKF_FIELDS"] = args.skill
+    elif args.skill:
+        ap.error("The selected knowledge source does not support document filters")
 
     # The playbooks are read here for the same reason, and it buys more: `load_prompt`
     # refuses a playbook whose stage has no `{{playbook}}` line, so a stage that cannot
@@ -3494,6 +3080,7 @@ async def _main() -> int:
         stage_models=frozen_profiles or None,
         y_column="" if args.report_only or args.data_mode == "proposal" else args.y_column,
         use_okf=not args.ablate_okf,
+        knowledge_mode=args.knowledge_mode,
         use_data=args.data_mode == "dataset",
         prepare_matcher=not args.report_only,
         run_dir=Path(args.run_dir) if args.run_dir else None,

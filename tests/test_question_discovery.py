@@ -14,7 +14,7 @@ from fastapi import HTTPException
 
 
 def question(i):
-    return dict(question_id=i, text=f'Question {i}', okf_tags='["tag"]', rationale='Reason',
+    return dict(question_id=i, text=f'Question {i}', source_tags='["tag"]', rationale='Reason',
                 origin_run='run-a', origin_wave=1, times_used=0, best_auc=None,
                 status='open', created_at=datetime.now(timezone.utc), writer='agent')
 
@@ -28,7 +28,7 @@ class DiscoveryTests(unittest.TestCase):
             value = asyncio.run(discovery.question_list())
         self.assertEqual(len(value['questions']), 120)
         self.assertEqual(value['next_before'], 81)
-        self.assertEqual(value['questions'][0]['okf_tags'], ['tag'])
+        self.assertEqual(value['questions'][0]['source_tags'], ['tag'])
 
     def test_absence_is_not_an_outage(self):
         for fallback, status in [(None, 404), (False, 503)]:

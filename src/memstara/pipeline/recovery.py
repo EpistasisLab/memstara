@@ -42,11 +42,11 @@ def complete_interpretation(text):
     if not isinstance(text, str) or len(text.strip()) < 200:
         return False
     lowered = text.casefold().replace("**", "")
-    return all(
+    has_meaning = any("meaning:" in line or line.lstrip().startswith("interpretation:") for line in lowered.splitlines())
+    return has_meaning and all(
         label in lowered
         for label in (
             "assessment:",
-            "biological/clinical meaning:",
             "how the model uses the features:",
             "actionability and threshold:",
             "limitations and next validation:",

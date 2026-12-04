@@ -6,7 +6,6 @@
 import json
 import re
 import traceback
-from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import NoReturn
@@ -14,13 +13,6 @@ from typing import NoReturn
 
 class PipelineExecutionFailure(RuntimeError):
     """An execution error is not an unproductive research question."""
-
-
-class AdvisoryReviewFailure(RuntimeError):
-    """A reviewer failed within an explicitly advisory call."""
-
-
-advisory_review_stage = ContextVar("advisory_review_stage", default=None)
 
 
 def exception_locations(error):
@@ -200,8 +192,6 @@ def ensure_not_failed(run_dir):
 # ../../../tests/test_pipeline_compatibility.py.
 def stop_execution(run_dir, stage, loop, error, *, code=None, message=None) -> NoReturn:
     kind, summary = failure_summary(error)
-    if stage and stage == advisory_review_stage.get():
-        raise AdvisoryReviewFailure(message or summary)
     record = dict(
         code=code or kind,
         message=message or summary,

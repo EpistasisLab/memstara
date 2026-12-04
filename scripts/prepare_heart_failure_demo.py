@@ -4,7 +4,15 @@ import argparse
 import json
 from pathlib import Path
 
-from memstara.heart_failure_demo import FEATURES, TARGET, prepare  # noqa: F401
+from memstara.bundled_study import prepare as prepare_recipe, recipe_for
+
+recipe = recipe_for()
+FEATURES, TARGET = recipe["features"], recipe["research"]["target"]["column"]
+
+
+def prepare(source, corpus, destination):
+    return prepare_recipe(source, corpus, destination, recipe)
+
 
 
 if __name__ == '__main__':

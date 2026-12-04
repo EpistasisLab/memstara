@@ -18,9 +18,12 @@ from memstara.pipeline import no_knowledge as nk, feature_selection as fs
 from memstara.pipeline.question_contract import make_contract, question_text, validate_saved
 
 
+CONTROL_SKILL = "hiv-no-knowledge"
+
+
 def plan():
-    return {"no_knowledge_isolation": nk.VERSION, "run_tag": "test", "y_column": "Y", "trials": 1,
-            "books": {"hypothesis": [nk.SKILL]},
+    return {"knowledge_mode": "llm_only", "no_knowledge_isolation": nk.VERSION, "run_tag": "test", "y_column": "Y", "trials": 1,
+            "books": {"hypothesis": [CONTROL_SKILL]},
             "knowledge_policy": {"mode": "okf", "retrieval_enabled": True},
             "knowledge_hashes": {"anchors/hiv.md": "digest"}, "knowledge_path": "/private/okf",
             "hypothesis_policy": {"question_contract": "fixed_target_v1", "version": "iterative_discovery_v1"},
@@ -32,7 +35,7 @@ def plan():
 
 def proposal():
     return {"predictor_concepts": ["age"], "rationale": "General model knowledge; no retrieved evidence.",
-            "source_ids": [], "okf_tags": [], "origin_wave": 0,
+            "source_ids": [], "source_tags": [], "origin_wave": 0,
             "proposed_mapping": [{"concept": "age", "column": "AGE", "source_id": "", "rationale": "Recorded age"}]}
 
 
@@ -40,7 +43,7 @@ def test_scope_is_per_scheduled_condition_and_does_not_mutate_frozen_plan(monkey
     p = plan()
     p["combination_plan"] = {"test": True}
     monkeypatch.setattr("memstara.combinations.loop_flavors", lambda schedule, loop: {
-        "agents": [{"stage": "hypothesis", "id": nk.SKILL if loop == 1 else "hiv-okf-whole-graph"}]})
+        "agents": [{"stage": "hypothesis", "id": CONTROL_SKILL if loop == 1 else "hiv-okf-whole-graph"}]})
     from memstara.pipeline.stage_contracts import hypothesis_mode
 
     p["hypothesis_policy"]["mode"] = "matcher_no_feedback"
@@ -49,8 +52,10 @@ def test_scope_is_per_scheduled_condition_and_does_not_mutate_frozen_plan(monkey
     assert scoped["knowledge_policy"] == {"mode": "no_okf", "retrieval_enabled": False}
     assert scoped["knowledge_hashes"] == {} and scoped["knowledge_path"] == ""
     assert hypothesis_mode(p, 0) == "legacy"
-    assert hypothesis_mode(p, 1) == "matcher_no_feedback"
-    assert nk.scope(p, 1) is p and p == before
+    assert hypothesis_mode(p, 1) == "legacy"
+    assert nk.scope(p, 1) == scoped and p == before
+    external = {**p, "knowledge_mode": "okf"}
+    assert nk.scope(external, 0) is external
     p["hypothesis_policy"]["no_knowledge_matching"] = "concept_feature_matching_v1"
     assert hypothesis_mode(p, 0) == hypothesis_mode(p, 1) == "matcher_no_feedback"
     assert hypothesis_mode(nk.scope(p, 0), 0) == "matcher_no_feedback"
@@ -72,7 +77,7 @@ def test_control_has_no_knowledge_reader_catalog_memory_or_arbitrary_reference_t
     tools = [{"server": "memstara-blackboard", "tool_name": name} for name in names]
     allowed = fs.hypothesis_tools(tools, plan(), 0)
     assert {t["tool_name"] for t in allowed} == {"lookup_predictor_catalog", "propose_questions", "create_task"}
-    ordinary = {**plan(), "books": {"hypothesis": ["hiv-okf-whole-graph"]}}
+    ordinary = {**plan(), "knowledge_mode": "okf", "books": {"hypothesis": ["hiv-okf-whole-graph"]}}
     assert fs.hypothesis_tools(tools, ordinary, 0) == tools
 
 
@@ -81,7 +86,7 @@ def test_control_contract_uses_csv_and_rejects_retrieved_lineage():
     contract = make_contract(proposal(), p)
     assert contract["evidence_mode"] == "no_okf" and contract["source_ids"] == []
     validate_saved(contract, question_text(contract), p)
-    for change in ({"source_ids": ["anchors/hiv"]}, {"okf_tags": ["anchors"]},
+    for change in ({"source_ids": ["anchors/hiv"]}, {"source_tags": ["anchors"]},
                    {"path_uses": [{"source_id": "anchors/hiv", "path_id": "x"}]},
                    {"parent_task_ids": [1]}, {"learning_goal": "Reuse earlier result"}):
         with pytest.raises(ValueError):
@@ -96,8 +101,8 @@ def test_control_prompt_retains_skill_verbatim_without_graph_workflow(monkeypatc
     from memstara.pipeline.prompts import load_prompt
     from memstara.paths import AGENT_GUIDANCE_DIR
     monkeypatch.setattr("memstara.evaluation.active_plan", lambda: None)
-    prompt = load_prompt("board/hypothesis", nk.SKILL)["system_prompt"]
-    assert (AGENT_GUIDANCE_DIR / "hypothesis_agent/skills/hiv/archived_skills" / (nk.SKILL + ".md")).read_text().strip() in prompt
+    prompt = load_prompt("board/exploration_instruction_no_knowledge", CONTROL_SKILL)["system_prompt"]
+    assert (AGENT_GUIDANCE_DIR / "hypothesis_agent/skills/hiv/archived_skills" / (CONTROL_SKILL + ".md")).read_text().strip() in prompt
     assert "Read actual Instances" not in prompt and "Call okf" not in prompt
     assert "pretrained general knowledge" in prompt
     normal = load_prompt("board/hypothesis", "hiv-okf-whole-graph")["system_prompt"]
@@ -150,7 +155,7 @@ def test_actual_agent_execution_receives_only_control_tools_and_no_corpus_metada
 
 
 async def test_no_knowledge_rejects_okf_reads_before_dispatch():
-    from memstara.pipeline.exploration_sources import discovery_session
+    from memstara.knowledge_sources.exploration_sources import discovery_session
     reader = AsyncMock()
     plan = {"no_knowledge_condition": True, "hypothesis_policy": {"concept_registration_tool": "register_concepts"}}
     session = discovery_session(None, {"exploration_id": 1, "resume_state": "{}"}, plan, 0, "", "", None, None,

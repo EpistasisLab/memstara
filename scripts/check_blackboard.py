@@ -169,9 +169,9 @@ async def main() -> int:
     # "found no evidence". So it invents the evidence. Forcing a tag here is the place
     # that makes that **impossible**.
     p1 = json.loads(await bb.propose_questions(json.dumps([
-        {"text": QTEXT, "okf_tags": QTAGS,
+        {"text": QTEXT, "source_tags": QTAGS,
          "rationale": "the corpus's 333 documents cluster on this branch"},
-        {"text": f"a question filed with no tag ({RUN_TAG})", "okf_tags": [], "rationale": ""},
+        {"text": f"a question filed with no tag ({RUN_TAG})", "source_tags": [], "rationale": ""},
     ], ensure_ascii=False), origin_run=RUN_TAG, origin_wave=0))
     results.append(ok(len(p1.get("added", [])) == 1 and len(p1.get("rejected", [])) == 1,
                       "only a tagged question reaches the bank (an unevidenced one is refused)",
@@ -183,7 +183,7 @@ async def main() -> int:
     # the bank too — otherwise the next run cannot recognise what has already been asked
     # and goes on asking it. That looks like progress and is not.
     p2 = json.loads(await bb.propose_questions(json.dumps([
-        {"text": "  " + QTEXT.upper() + "  ", "okf_tags": QTAGS},
+        {"text": "  " + QTEXT.upper() + "  ", "source_tags": QTAGS},
     ], ensure_ascii=False), origin_run=RUN_TAG, origin_wave=1))
     results.append(ok(not p2.get("added") and len(p2.get("duplicates", [])) == 1,
                       "a question already asked is not filed again (case and space ignored)",
@@ -205,11 +205,11 @@ async def main() -> int:
     #                                      question
     p3 = json.loads(await bb.propose_questions(json.dumps([
         {"text": f"from a comorbid psychiatric illness perspective ({RUN_TAG})",
-         "okf_tags": QTAGS, "rationale": "a reword"},
+         "source_tags": QTAGS, "rationale": "a reword"},
         {"text": f"from a substance-use-disorder perspective ({RUN_TAG})",
-         "okf_tags": QTAGS, "rationale": "a different question on the same branch"},
+         "source_tags": QTAGS, "rationale": "a different question on the same branch"},
         {"text": f"from a psychiatric comorbidity perspective ({RUN_TAG})",
-         "okf_tags": ["metapath"], "rationale": "similar sentence, different branch"},
+         "source_tags": ["metapath"], "rationale": "similar sentence, different branch"},
     ], ensure_ascii=False), origin_run=RUN_TAG, origin_wave=1))
     reword = (p3.get("skipped") or [{}])[0]
     results.append(ok(len(p3.get("skipped", [])) == 1
@@ -225,11 +225,11 @@ async def main() -> int:
     bank = json.loads(await bb.read_questions(limit=200)).get("questions", [])
     mine = next((q for q in bank if q.get("question_id") == QID), None)
     results.append(ok(mine is not None
-                      and mine.get("okf_tags") == QTAGS
+                      and mine.get("source_tags") == QTAGS
                       and mine.get("rationale", "").startswith("the corpus")
                       and mine.get("times_used") == 0,
                       "the question bank returns the tags and the rationale unchanged",
-                      f"tags {(mine or {}).get('okf_tags')} · times used {(mine or {}).get('times_used')}"))
+                      f"tags {(mine or {}).get('source_tags')} · times used {(mine or {}).get('times_used')}"))
 
     # ---- fill the board ----------------------------------------------
     #
@@ -241,13 +241,14 @@ async def main() -> int:
     # One of these two carries a comma INSIDE the name — 158 of the cohort's 1,393
     # columns do. It is here so the board's round trip is checked against the case
     # that used to break it, not only against names a split would survive.
-    COLUMNS = ["CURRENT_AGE", "LAB__HDL CHOLESTEROL, DIRECT"]
+    COLUMNS = ["sensor_a", "signal, adjusted"]
+    target = "outcome"
     # The evidence for why these columns were chosen. Whether it survives to the end is
     # what the two items below ask.
-    OKF_IDS = ["anchors/hiv", "mechanisms/comorbidity/mp010-comorbidity-psychiatric"]
+    OKF_IDS = ["source/first", "source/second"]
     for i in range(N):
         r = json.loads(await bb.create_task(RUN_TAG, i, f"perspective {i}", f"hypothesis {i}",
-                                            COLUMNS, "HIV_DETECTABLE",
+                                            COLUMNS, target,
                                             okf_concept_ids=OKF_IDS,
                                             question_id=QID))
         assert "task_id" in r, r
@@ -286,7 +287,7 @@ async def main() -> int:
     # The outcome column has to come back with the task, or a stage would have to be
     # told it separately and the board would not be the source of truth it claims to be.
     # The moment there are two sources of truth, one day the two disagree.
-    results.append(ok(first.get("y_column") == "HIV_DETECTABLE",
+    results.append(ok(first.get("y_column") == target,
                       "a claimed piece carries the outcome column", str(first.get("y_column"))))
     results.append(ok(first.get("columns") == COLUMNS,
                       "a claimed piece carries the columns the hypothesis chose (comma inside a name included)",
@@ -315,8 +316,8 @@ async def main() -> int:
     TRACE = [{"tool": "match_concepts",
               "arguments": {"concepts": ["age"]},
               "result": {"results": [{"concept": "age", "candidates": [
-                  {"feature_name": "CURRENT_AGE", "similarity_score": 0.93},
-                  {"feature_name": "LAB__AGE_ADJ", "similarity_score": 0.91}]}]}}]
+                  {"feature_name": COLUMNS[0], "similarity_score": 0.93},
+                  {"feature_name": COLUMNS[1], "similarity_score": 0.91}]}]}}]
     at = json.loads(await bb.attach_match_trace(tid, json.dumps(TRACE)))
     results.append(ok(at.get("calls") == 1, "the matcher record is attached to the board", str(at.get("calls"))))
 
@@ -342,7 +343,7 @@ async def main() -> int:
     # `model` is passed here for the same reason the AUC is: it is one of the three things
     # the ml stage produces, and without it the importance number below is on a scale
     # nobody can name.
-    await bb.submit_result(c["task_id"], auc=0.71, feature_importance='{"CURRENT_AGE": 0.4}',
+    await bb.submit_result(c["task_id"], auc=0.71, feature_importance=json.dumps({COLUMNS[0]: 0.4}),
                            model="random_forest")
     c = json.loads(await bb.claim_task("interpret", RUN_TAG))
     r3 = json.loads(await bb.submit_result(c["task_id"], interpretation="supported"))
@@ -374,7 +375,7 @@ async def main() -> int:
     res = json.loads(await bb.read_results(RUN_TAG, include_match_trace=True))["results"][0]
     carried = (res.get("okf_concept_ids") == OKF_IDS
                and len(res.get("match_trace") or []) == 1
-               and (res.get("feature_importance") or {}).get("CURRENT_AGE") == 0.4
+               and (res.get("feature_importance") or {}).get(COLUMNS[0]) == 0.4
                and res.get("columns") == COLUMNS)
     results.append(ok(carried, "the results table holds the evidence along with the conclusion",
                       f"evidence {len(res.get('okf_concept_ids') or [])} · "
@@ -454,7 +455,7 @@ async def main() -> int:
                 and after.get("okf_concept_ids") == OKF_IDS   # the content stays
                 and "match_trace" not in brief and brief.get("match_trace_calls") == 1
                 and len(after.get("match_trace") or []) == 1
-                and (after.get("feature_importance") or {}).get("CURRENT_AGE") == 0.4)
+                and (after.get("feature_importance") or {}).get(COLUMNS[0]) == 0.4)
     results.append(ok(survived, "the results table's evidence survives clearing the board",
                       f"task_id={after.get('task_id')} · "
                       f"evidence {len(after.get('okf_concept_ids') or [])} · "
@@ -482,7 +483,7 @@ async def main() -> int:
 
     for i in range(N, N + 2):
         await bb.create_task(RUN_TAG, i, f"perspective {i}", f"hypothesis {i}",
-                             COLUMNS, "HIV_DETECTABLE",
+                             COLUMNS, target,
                              okf_concept_ids=OKF_IDS, question_id=QID)
         c = json.loads(await bb.claim_task("data", RUN_TAG))
         await bb.submit_result(c["task_id"], subset_path="outputs/sub_x.csv",
@@ -512,15 +513,15 @@ async def main() -> int:
     # open one.
     p4 = json.loads(await bb.propose_questions(json.dumps([
         {"text": f"from a comorbid psychiatric illness perspective ({RUN_TAG})",
-         "okf_tags": QTAGS, "rationale": "a reword of a retired question"},
+         "source_tags": QTAGS, "rationale": "a reword of a retired question"},
     ], ensure_ascii=False), origin_run=RUN_TAG, origin_wave=2))
     results.append(ok(not p4.get("added") and len(p4.get("skipped", [])) == 1,
                       "a retired question blocks rewords too",
                       f"added {len(p4.get('added', []))} · blocked {len(p4.get('skipped', []))}"))
 
     other_tag = f"{RUN_TAG}_other"
-    await bb.create_task(other_tag, 90, "perspective A", "hypothesis A", COLUMNS, "HIV_DETECTABLE")
-    await bb.create_task(RUN_TAG, 91, "perspective B", "hypothesis B", COLUMNS, "HIV_DETECTABLE")
+    await bb.create_task(other_tag, 90, "perspective A", "hypothesis A", COLUMNS, target)
+    await bb.create_task(RUN_TAG, 91, "perspective B", "hypothesis B", COLUMNS, target)
     picked = json.loads(await bb.claim_task("data", RUN_TAG))
     results.append(ok(picked.get("run_tag") == RUN_TAG,
                       "given a run_tag it claims only its own run's work (even if another's is older)",
@@ -589,7 +590,7 @@ async def main() -> int:
     #
     # RUN_TAG's rows are all `failed` by now (--close, just above), so the task made here
     # is the only one this claims, and no earlier item is disturbed.
-    await bb.create_task(RUN_TAG, 92, "perspective C", "hypothesis C", COLUMNS, "HIV_DETECTABLE")
+    await bb.create_task(RUN_TAG, 92, "perspective C", "hypothesis C", COLUMNS, target)
     held = json.loads(await bb.claim_task("data", RUN_TAG, worker="data-1"))
     owned = held["task_id"]
     shown = next(t for t in json.loads(await bb.read_board(RUN_TAG))["tasks"]
@@ -667,7 +668,7 @@ async def main() -> int:
     made = []
     for trial in range(93, 97):
         r = json.loads(await bb.create_task(RUN_TAG, trial, f"perspective {trial}",
-                                            f"hypothesis {trial}", COLUMNS, "HIV_DETECTABLE"))
+                                            f"hypothesis {trial}", COLUMNS, target))
         made.append(r["task_id"])
 
     taken: list[tuple[str, int]] = []          # (worker, task_id), in claim order
@@ -724,9 +725,9 @@ async def main() -> int:
     # is only in the way, so the two are written far from it and far from each other.
     p5 = json.loads(await bb.propose_questions(json.dumps([
         {"text": f"which laboratory chemistry values move together before a rebound ({RUN_TAG} claim)",
-         "okf_tags": ["metapath"], "rationale": "one to be claimed"},
+         "source_tags": ["metapath"], "rationale": "one to be claimed"},
         {"text": f"whether distance to the nearest clinic changes appointment adherence ({RUN_TAG} claim)",
-         "okf_tags": ["metapath"], "rationale": "a second, far enough from the first not to read as a reword"},
+         "source_tags": ["metapath"], "rationale": "a second, far enough from the first not to read as a reword"},
     ], ensure_ascii=False), origin_run=RUN_TAG, origin_wave=2))
     banked = sorted(q["question_id"] for q in p5.get("added", []))
     results.append(ok(len(banked) == 2, "two questions are banked for the workers to claim", str(banked)))
@@ -792,9 +793,9 @@ async def main() -> int:
     # `added` list and read exactly like the wave logic failing.
     p6 = json.loads(await bb.propose_questions(json.dumps([
         {"text": f"whether missed refills in the year before precede a rebound ({RUN_TAG} w1)",
-         "okf_tags": ["adherence"], "rationale": "wave 1, for the first worker"},
+         "source_tags": ["adherence"], "rationale": "wave 1, for the first worker"},
         {"text": f"whether seeing several prescribers at once tracks with poorer control ({RUN_TAG} w1)",
-         "okf_tags": ["adherence"], "rationale": "wave 1, for the second worker"},
+         "source_tags": ["adherence"], "rationale": "wave 1, for the second worker"},
     ], ensure_ascii=False), origin_run=RUN_TAG, origin_wave=3))
     wave1 = sorted(q["question_id"] for q in p6.get("added", []))
 
@@ -820,9 +821,9 @@ async def main() -> int:
     # looks wrong.
     p7 = json.loads(await bb.propose_questions(json.dumps([
         {"text": f"whether winter months carry a different rebound rate than summer ({RUN_TAG} w2)",
-         "okf_tags": ["care-access"], "rationale": "wave 2, grounded after wave 1 reported"},
+         "source_tags": ["care-access"], "rationale": "wave 2, grounded after wave 1 reported"},
         {"text": f"whether a housing-instability code comes before a lapse in care ({RUN_TAG} w2)",
-         "okf_tags": ["care-access"], "rationale": "wave 2, its neighbour"},
+         "source_tags": ["care-access"], "rationale": "wave 2, its neighbour"},
     ], ensure_ascii=False), origin_run=RUN_TAG, origin_wave=4))
     wave2 = sorted(q["question_id"] for q in p7.get("added", []))
 
@@ -857,7 +858,7 @@ async def main() -> int:
     # and a broken retirement leaves no trace here at all.
     spent = max(wave2)
     await bb.create_task(RUN_TAG, 97, "perspective 97", "hypothesis 97",
-                         COLUMNS, "HIV_DETECTABLE", question_id=spent)
+                         COLUMNS, target, question_id=spent)
     c = json.loads(await bb.claim_task("data", RUN_TAG))
     await bb.submit_result(c["task_id"], subset_path="outputs/sub_x.csv", columns_used=COLUMNS)
     c = json.loads(await bb.claim_task("ml", RUN_TAG))

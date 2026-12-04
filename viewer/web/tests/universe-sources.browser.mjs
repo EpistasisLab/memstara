@@ -7,7 +7,7 @@ try {
  for(const width of [1280,390]) {
   const page=await browser.newPage({viewport:{width,height:900}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  const q=(id,source)=>({question_id:id,text:`${source} question ${id}`,rationale:'Recorded',okf_tags:[],origin_run:source,origin_wave:0,writer:'agent',times_used:0,best_auc:null,status:'open',created_at:''});
+  const q=(id,source)=>({question_id:id,text:`${source} question ${id}`,rationale:'Recorded',source_tags:[],origin_run:source,origin_wave:0,writer:'agent',times_used:0,best_auc:null,status:'open',created_at:''});
   const reads=[];
   await page.route('**/api/discovery/**',async r=>{
    const u=new URL(r.request().url());const source=u.searchParams.get('source')||'all';reads.push([u.pathname,source]);

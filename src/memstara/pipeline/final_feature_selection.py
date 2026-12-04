@@ -52,7 +52,10 @@ async def select_final_features(conn, exploration, plan, skill, ask, submit_tool
         "objective": plan.get("question"), "target": plan["y_column"], "hypothesis_skill": skill,
         "candidates": candidates,
     }
-    system = final_selection_record(plan["hypothesis_policy"])["prompt"]
+    selection = final_selection_record(plan["hypothesis_policy"])
+    if not selection or not selection.get("prompt"):
+        raise ValueError("Missing frozen final feature selection prompt")
+    system = selection["prompt"]
     if skill:
         definition = plan["prompts"].get(f"board/hypothesis_exploration:{skill}", {})
         # Reuse the exact skill from discovery so the final selector evaluates candidates under
@@ -67,6 +70,12 @@ async def select_final_features(conn, exploration, plan, skill, ask, submit_tool
     ]
     try:
         response = await ask(plan, messages, tools=[submit_tool])
+        rejected_usage = None
+        if response.get("invalid_arguments"):
+            # Motoro rejected the call before dispatch. The same frozen request can be
+            # retried once without creating a second selection or altering the prompt.
+            rejected_usage = response.get("usage_record") or {}
+            response = await ask(plan, messages, tools=[submit_tool])
     except SelectionInputTooLarge:
         raise
     except Exception as exc:
@@ -81,6 +90,8 @@ async def select_final_features(conn, exploration, plan, skill, ask, submit_tool
     # Compare payload["candidates"] (all offered names) with columns (the agent's validated
     # choices). Save both below; explore() next calls concept_feature_matching.handoff().
     decision = {"columns": columns, "input": payload, "usage_record": response.get("usage_record")}
+    if rejected_usage is not None:
+        decision["rejected_attempt_usage"] = rejected_usage
     reason = args.get("exclusion_reason")
     if not columns and isinstance(reason, str) and reason.strip():
         decision["exclusion_reason"] = reason.strip()

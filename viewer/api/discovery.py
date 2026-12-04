@@ -16,7 +16,7 @@ import queries
 import run_artifacts
 import discovery_sources
 
-QUESTION_FIELDS = "question_id, question_contract, text, okf_tags, rationale, origin_run, origin_wave, times_used, best_auc, status, created_at, writer"
+QUESTION_FIELDS = "question_id, question_contract, text, source_tags, rationale, origin_run, origin_wave, times_used, best_auc, status, created_at, writer"
 
 
 async def question_list(before: int = 0, source: str = 'all', query: str = '') -> dict[str, Any]:
@@ -25,13 +25,13 @@ async def question_list(before: int = 0, source: str = 'all', query: str = '') -
         rows = await conn.fetch(f"SELECT {QUESTION_FIELDS} FROM memstara_questions "
                                 "WHERE status <> 'cleared' AND ($1::integer = 0 OR question_id < $1) "
                                 "AND ($2::text[] IS NULL OR coalesce(origin_run, '') = ANY($2)) "
-                                "AND ($3::text = '' OR strpos(lower(text || ' ' || coalesce(rationale, '') || ' ' || coalesce(okf_tags::text, '')), lower($3)) > 0) "
+                                "AND ($3::text = '' OR strpos(lower(text || ' ' || coalesce(rationale, '') || ' ' || coalesce(source_tags::text, '')), lower($3)) > 0) "
                                 "ORDER BY question_id DESC LIMIT 121", before, tags, query)
-        items = [{**dict(row), 'okf_tags': scene._jsonb(row['okf_tags'], []),
+        items = [{**dict(row), 'source_tags': scene._jsonb(row['source_tags'], []),
                   'question_contract': scene._jsonb(row.get('question_contract'), {}),
                   'created_at': scene._iso(row['created_at'])} for row in rows[:120]]
         cleared_through = await conn.fetchval("SELECT coalesce(max(question_id), 0) FROM memstara_questions WHERE status='cleared'")
-        total = await conn.fetchval("SELECT count(*) FROM memstara_questions WHERE status <> 'cleared' AND ($1::text[] IS NULL OR coalesce(origin_run, '') = ANY($1)) AND ($2::text = '' OR strpos(lower(text || ' ' || coalesce(rationale, '') || ' ' || coalesce(okf_tags::text, '')), lower($2)) > 0)", tags, query)
+        total = await conn.fetchval("SELECT count(*) FROM memstara_questions WHERE status <> 'cleared' AND ($1::text[] IS NULL OR coalesce(origin_run, '') = ANY($1)) AND ($2::text = '' OR strpos(lower(text || ' ' || coalesce(rationale, '') || ' ' || coalesce(source_tags::text, '')), lower($2)) > 0)", tags, query)
         return {'source': source, 'total': total, 'cleared_through': cleared_through, 'questions': items, 'next_before': items[-1]['question_id'] if len(rows) > 120 else None}
     result = await pools.guarded('memstara', read, None)
     if result is None:
@@ -52,7 +52,7 @@ async def question_detail(question_id: int, source: str = 'all') -> dict[str, An
                                     'WHERE question_id = $1 AND ($2::text[] IS NULL OR run_tag = ANY($2))').replace('ORDER BY result_id', 'ORDER BY result_id DESC') + ' LIMIT 100', question_id, tags)
         return {
             'question': {**dict(question), 'question_contract': scene._jsonb(question.get('question_contract'), {}),
-                         'okf_tags': scene._jsonb(question['okf_tags'], [])},
+                         'source_tags': scene._jsonb(question['source_tags'], [])},
             'tasks': [{**dict(t), 'columns': scene._jsonb(t['columns'], []),
                        'columns_used': scene._jsonb(t['columns_used'], []),
                        'columns_missing': scene._jsonb(t['columns_missing'], []),
@@ -134,7 +134,7 @@ async def live_outputs(tags: list[str]) -> dict[str, Any]:
     question_rows, task_rows, result_rows, counts = rows
     questions = []
     for q in question_rows:
-        questions.append({**dict(q), 'okf_tags': scene._jsonb(q['okf_tags'], []), 'created_at': scene._iso(q['created_at'])})
+        questions.append({**dict(q), 'source_tags': scene._jsonb(q['source_tags'], []), 'created_at': scene._iso(q['created_at'])})
         event(f"question:{q['question_id']}", q['origin_run'], 'question', 'Question generated', q['text'],
               q['created_at'], q['question_id'])
     for t in task_rows:

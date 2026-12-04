@@ -1,0 +1,47 @@
+{
+  "source": "heart-failure/dataset.csv",
+  "library": "heart-failure/okf",
+  "library_label": "Heart failure research library",
+  "features": [
+    "age_years",
+    "sex",
+    "previous_myocardial_infarctions_count",
+    "essential_hypertension_stage",
+    "diabetes_mellitus_history",
+    "obesity_history",
+    "chronic_bronchitis_history",
+    "bronchial_asthma_history"
+  ],
+  "research": {
+    "name": "Heart failure complete-case software demonstration",
+    "dataset_path": "dataset.csv",
+    "knowledge_mode": "okf",
+    "skill_profile": "heart_failure",
+    "knowledge_path": "okf",
+    "excluded_columns": [],
+    "missing_policy": "reject",
+    "target": {
+      "column": "chronic_heart_failure",
+      "positive_label": "1",
+      "negative_label": "0",
+      "description": "Classify the supplied heart failure indicator. Software demonstration only; clinical endpoint adjudication is unverified.",
+      "prediction_time": "Demo assumes age, sex and prior-history fields are available at admission. Source timing requires clinical review.",
+      "horizon": "Not established by the supplied files; do not claim prospective risk prediction."
+    }
+  },
+  "preset": {
+    "name": "Heart failure study",
+    "target": {
+      "column": "chronic_heart_failure",
+      "positive_label": "1",
+      "negative_label": "0",
+      "description": "Classify the recorded chronic heart failure indicator (1 = present, 0 = absent). Software demonstration; clinical endpoint not independently validated.",
+      "prediction_time": "Timing not established in the supplied files; software demonstration only.",
+      "horizon": "Not established; do not interpret as future risk prediction."
+    },
+    "categorical_columns": [
+      "essential_hypertension_stage"
+    ],
+    "knowledge_path": ""
+  }
+}

@@ -83,7 +83,7 @@ export const actors:Actor[] = [
       ],
       "tools": [
         "Question phase: okf_list_domains, okf_search, okf_read, read_question_catalog, propose_questions",
-        "Investigation: okf_list_domains, okf_search, okf_read, describe_dataset, match_concepts, match_concept, claim_question, create_task"
+        "Investigation: okf_list_domains, okf_search, okf_read, match_concepts, match_concept, claim_question, create_task"
       ],
       "boundary": "A generated question must satisfy the question contract. Mapping candidates and plausible mechanisms are not measured predictive evidence.",
       "failure": "Invalid or duplicate questions follow exploration/repair policy. Missing task artifacts are checked before replay.",
@@ -211,6 +211,7 @@ export const actors:Actor[] = [
         "Report completion/error status"
       ],
       "tools": [
+        "get_feature_evidence",
         "read_results",
         "okf_search",
         "okf_read"

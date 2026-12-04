@@ -8,7 +8,7 @@ import json
 from copy import deepcopy
 
 from memstara.pipeline import evidence_review as review
-from memstara.knowledge_provenance import document_provenance
+from memstara.knowledge_sources.okf.knowledge_provenance import document_provenance
 
 
 FIELDS = {'type': 'Metapath Evidence', 'schema_id': 'mp001', 'terminus': 'opioid abuse', 'evidence': 'observed'}
@@ -87,7 +87,7 @@ def test_unsupported_proxy_fake_quote_and_path_are_visible_not_blocking(tmp_path
 
 def test_no_knowledge_never_opens_source_cache(tmp_path, monkeypatch):
     config, plan, mapping = case(tmp_path)
-    plan['books']['hypothesis'] = ['hiv-no-knowledge']
+    plan['knowledge_mode'] = 'llm_only'
     mapping[0].update(source_id='', evidence_quote='', evidence_path_id='', rationale='General knowledge. Timing unknown.')
     def forbidden(*a):
         raise AssertionError('No Knowledge opened a graph cache')

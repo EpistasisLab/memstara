@@ -1,0 +1,178 @@
+{
+  "hypothesis_display_titles": {
+    "addiction-sdoh": "HIV — Social Determinants of Health",
+    "hiv-no-knowledge": "HIV — No Knowledge",
+    "hiv-okf-whole-graph": "HIV — Whole Knowledge Graph (V2)",
+    "hiv-psychiatric-or-substance-use": "HIV — Psychiatric or Substance Use Disorders"
+  },
+  "final_stage_skills": {
+    "interpreter": [
+      "shared-shap",
+      "shared-lime"
+    ],
+    "report": [
+      "shared-hiv",
+      "shared-addiction",
+      "report_general"
+    ]
+  },
+  "specialist_skills": {
+    "shared-shap": [
+      "SHAP-Interpretation.md",
+      "interpreter",
+      "SHAP Interpretation"
+    ],
+    "shared-lime": [
+      "LIME-Interpretation.md",
+      "interpreter",
+      "LIME Interpretation"
+    ],
+    "shared-addiction": [
+      "Addiction-Expert-Explanation.md",
+      "report",
+      "Addiction Expert Explanation"
+    ],
+    "shared-hiv": [
+      "HIV-Expert-Explanation.md",
+      "report",
+      "HIV Expert Explanation"
+    ],
+    "shared-heart-failure-cardiovascular": [
+      "Heart-Failure-Cardiovascular-Expert-Explanation.md",
+      "report",
+      "Heart Failure — Cardiovascular Explanation"
+    ],
+    "shared-heart-failure-comorbidity": [
+      "Heart-Failure-Comorbidity-Expert-Explanation.md",
+      "report",
+      "Heart Failure — Comorbidities and Social Context Explanation"
+    ]
+  },
+  "specialist_domains": {
+    "shared-hiv": "hiv",
+    "shared-addiction": "hiv",
+    "shared-heart-failure-cardiovascular": "heart_failure",
+    "shared-heart-failure-comorbidity": "heart_failure"
+  },
+  "profiles": {
+    "hiv": {
+      "label": "HIV / Addiction knowledge corpus",
+      "hypothesis": [
+        "addiction-psychiatric-substance-use-v2-AI",
+        "sdoh-v2-AI",
+        "hiv-all-domains-v2-AI",
+        "hiv-immunology-medication-v2-AI",
+        "addiction-psychiatric",
+        "addiction-sdoh",
+        "hiv-psychiatric-or-substance-use",
+        "addiction-substance-use",
+        "hiv-okf-whole-graph",
+        "hiv-no-knowledge",
+        "hiv-medication-treatment-pathways",
+        "hiv-okf-whole-graph-v3",
+        "hiv-integrated-clinical-knowledge",
+        "hiv-model-knowledge-with-graph-augmentation",
+        "random_features"
+      ],
+      "report": [
+        "shared-hiv",
+        "shared-addiction"
+      ]
+    },
+    "heart_failure": {
+      "label": "HeartFailure knowledge corpus",
+      "hypothesis": [
+        "heart-failure-all-categories",
+        "heart-failure-all",
+        "heart-failure-cardiovascular",
+        "heart-failure-metabolic-renal",
+        "heart-failure-lifestyle-social",
+        "random_features"
+      ],
+      "report": [
+        "shared-heart-failure-cardiovascular",
+        "shared-heart-failure-comorbidity"
+      ]
+    },
+    "general": {
+      "label": "General research corpus / model knowledge",
+      "hypothesis": [
+        "hypothesis_general",
+        "random_features"
+      ],
+      "report": [
+        "report_general"
+      ]
+    }
+  },
+  "unavailable_model_skill": "hiv-model-knowledge-with-graph-augmentation",
+  "specialists": {
+    "shared-hiv": {
+      "expert": "hiv",
+      "heading": "HIV and Sexual Health"
+    },
+    "shared-addiction": {
+      "expert": "addiction",
+      "heading": "Addiction, Psychiatry, and Social Determinants of Health"
+    }
+  },
+  "superseded_skills": {
+    "heart-failure-all": "Heart failure — All categories"
+  },
+  "aliases": {
+    "report_heart_failure_cardiovascular": "shared-heart-failure-cardiovascular",
+    "report_heart_failure_cardiorenal": "shared-heart-failure-comorbidity",
+    "addiction-sdoh-v2-AI": "sdoh-v2-AI"
+  },
+  "hidden_playbooks": [
+    "addiction-psychiatric",
+    "addiction-sdoh",
+    "addiction-substance-use",
+    "heart-failure-all",
+    "hiv-medication-treatment-pathways",
+    "hiv-no-knowledge",
+    "hiv-okf-whole-graph",
+    "hiv-okf-whole-graph-v3",
+    "hiv-psychiatric-or-substance-use",
+    "interpreter_actionability",
+    "interpreter_attribution",
+    "interpreter_clinical",
+    "interpreter_factual_observations",
+    "interpreter_review_pending",
+    "interpreter_robustness",
+    "ml_default_logistic_regression",
+    "random_features"
+  ],
+  "disabled_explanation_skills": [
+    "report_clinical_explanations",
+    "report_clinician_summary",
+    "report_evidence",
+    "report_loop_learning",
+    "report_ml_results",
+    "report_research_priority",
+    "report_team_briefing",
+    "report_validation_audit",
+    "shared-ml-results"
+  ],
+  "disabled_hypothesis_skills": [
+    "comorbidity",
+    "drug-class-effect",
+    "hiv-clinical-frailty",
+    "hypothesis_research",
+    "shared-anatomy",
+    "shared-pharmacology",
+    "symptom-bridge",
+    "taxonomic",
+    "treatment-toxicity"
+  ],
+  "retired_hypothesis_skills": [
+    "hiv-integrated-clinical-knowledge",
+    "hiv-model-knowledge-with-graph-augmentation"
+  ],
+  "_front_matter_keys": [
+    "goal"
+  ],
+  "all_feature_skills": [
+    "heart-failure-all"
+  ]
+}

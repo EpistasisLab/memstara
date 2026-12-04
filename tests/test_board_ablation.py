@@ -17,7 +17,7 @@ PLAN={'y_column':'Y','hypothesis_policy':{'question_contract':'fixed_target_v1'}
 
 def test_no_okf_contract_keeps_target_and_mapping_without_fake_sources():
     contract=make_contract({'predictor_concepts':['age'],'rationale':'Age may carry predictive information.',
-                            'source_ids':[],'okf_tags':[]},PLAN)
+                            'source_ids':[],'source_tags':[]},PLAN)
     assert contract['evidence_mode']=='no_okf' and contract['source_ids']==[]
     validate_saved(contract,question_text(contract),PLAN)
     validate_mapping([{'concept':'age','column':'AGE','source_id':'','rationale':'Recorded age'}],contract,['AGE'],[])
@@ -66,14 +66,14 @@ def test_ablation_never_hydrates_persisted_knowledge_servers(monkeypatch, existi
     reconnect = create_autospec(mcp_service.reconnect_server, side_effect=connected)
     monkeypatch.setattr(evaluation, 'active_plan', lambda: PLAN)
     monkeypatch.setattr(board, 'MCPServerRegistry', Registry)
-    monkeypatch.setattr(board, 'launch_table', lambda: [('okf', 'unused'), ('memstara-data', 'command')])
+    monkeypatch.setattr(board, 'launch_table', lambda reader: [('memstara-data', 'command')] if reader.server is None else [('okf', 'unused')])
     monkeypatch.setattr(board, 'get_server_by_name', get)
     monkeypatch.setattr(board, 'register_server', register)
     monkeypatch.setattr(board, 'update_server', update)
     monkeypatch.setattr(mcp_service, 'reconnect_server', reconnect)
     async def forbidden(**kwargs):
         raise AssertionError('Persistent server hydration must not occur')
-    monkeypatch.setattr(board, 'hydrate_registry', forbidden)
+    monkeypatch.setattr('motoro.services.mcp_service.hydrate_registry', forbidden)
     registry = asyncio.run(board.setup_tools())
     assert set(registry.servers) == {server_id}
     assert len(seen) == 1

@@ -4,7 +4,7 @@ import { Maximize2, Minimize2, ArrowLeft, ArrowRight, BrainCircuit, Columns3, Fi
 import { QuestionFieldRenderer } from './QuestionFieldRenderer';
 import { angleDelta, cameraForPoint, overlaps, pointForId, project, type Camera, type Point3, type LabelRect } from './geometry';
 
-export interface SpaceQuestion { question_id: number; text: string; okf_tags: string[]; status: string; times_used: number; best_auc?:number|null }
+export interface SpaceQuestion { question_id: number; text: string; source_tags: string[]; status: string; times_used: number; best_auc?:number|null }
 export interface EvidenceSummary { hypothesis: string; features: number | null; auc: number | null; interpretations: number | null; hasRun: boolean }
 interface Props {
   emptyMessage?: string;
@@ -14,7 +14,7 @@ interface Props {
 }
 const palette = ['#769bc8', '#ac8fc7', '#71ae9e', '#ca9d65', '#ce8793'];
 const validAuc = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
-const colorFor = (q: SpaceQuestion, performance=false) => performance ? (!validAuc(q.best_auc)?'#9299a2':q.best_auc<.5?'#ce8793':q.best_auc===.5?'#ca9d65':'#769bc8') : palette[(q.okf_tags[0] || '').split('').reduce((n, c) => n + c.charCodeAt(0), 0) % palette.length];
+const colorFor = (q: SpaceQuestion, performance=false) => performance ? (!validAuc(q.best_auc)?'#9299a2':q.best_auc<.5?'#ce8793':q.best_auc===.5?'#ca9d65':'#769bc8') : palette[(q.source_tags[0] || '').split('').reduce((n, c) => n + c.charCodeAt(0), 0) % palette.length];
 const home: Camera = { yaw: .3, pitch: -.12, zoom: 1 };
 
 /** Canvas owns the animation loop; React updates only selection and readable overlays. */
@@ -202,13 +202,13 @@ export default function QuestionSpace(props: Props) {
       <div className="space-coordinate" aria-hidden="true"><span>MEMSTARA / OBSERVATORY</span><span>{props.selected?'EVIDENCE IN FOCUS':`${rendererLabel} · ${props.questions.length} questions`}</span></div>
       <div className="space-label-layer">{props.questions.map(q=><button key={q.question_id} className="space-label" ref={el=>{if(el)labels.current.set(q.question_id,el);else labels.current.delete(q.question_id);}}
         aria-label={`Explore question ${q.question_id}: ${q.text}`} onPointerEnter={()=>{hover.current=q.question_id;setHovered(q.question_id);stop();}} onClick={()=>pick(q.question_id)} onFocus={()=>{hover.current=q.question_id;stop();}} onBlur={()=>{hover.current=null;invalidate.current();}}>
-        <span>Q{q.question_id}<i>{q.okf_tags[0] || 'Source not recorded'}</i></span><strong>{q.text}</strong>
+        <span>Q{q.question_id}<i>{q.source_tags[0] || 'Source not recorded'}</i></span><strong>{q.text}</strong>
       </button>)}</div>
       {!props.selected && !props.questions.length && <div className="space-empty">{props.emptyMessage || 'No questions available.'}<small>Use the question list or adjust your search.</small></div>}
       {!props.selected && <div className="space-guide"><span className="space-guide-line"/><h2>A universe of questions.<br />A path to discovery.</h2><p>Move through the field. Select a sphere to explore its evidence.</p></div>}
       {props.selected && <div className="space-focus-layer">
         <button className="space-back" onClick={()=>{stop();props.clear();}}><ArrowLeft size={14}/> Back to question field</button>
-        <div className="space-question-core"><span className="space-core-id">Q{props.selected.question_id}</span><span className="universe-eyebrow">AGENT-PROPOSED QUESTION</span><h2 className={expandedQuestion?'expanded':''}>{props.selected.text}</h2><button className="space-read-question" onClick={()=>setExpandedId(v=>v===selectedId?null:selectedId??null)}>{expandedQuestion?'Collapse question':'Read full question'}</button><div>{props.selected.okf_tags.slice(0,2).map(tag=><span key={tag}>{tag}</span>)}</div></div>
+        <div className="space-question-core"><span className="space-core-id">Q{props.selected.question_id}</span><span className="universe-eyebrow">AGENT-PROPOSED QUESTION</span><h2 className={expandedQuestion?'expanded':''}>{props.selected.text}</h2><button className="space-read-question" onClick={()=>setExpandedId(v=>v===selectedId?null:selectedId??null)}>{expandedQuestion?'Collapse question':'Read full question'}</button><div>{props.selected.source_tags.slice(0,2).map(tag=><span key={tag}>{tag}</span>)}</div></div>
         <div className="space-satellites">{stages.map((s,i)=><button key={s.name} className={`space-satellite satellite-${i}`} aria-pressed={props.activeStage===s.name} onClick={()=>props.openStage(s.name)} style={{'--satellite-color':palette[i]} as React.CSSProperties}><span className="satellite-kicker"><s.icon size={16}/>{s.kicker}</span><h3>{s.name}</h3><strong>{s.value}</strong><p>{s.detail}</p><ArrowRight className="satellite-arrow" size={16}/></button>)}</div>
       </div>}
       {!props.selected && hoveredQuestion && <div className="space-hover" role="status"><b>Q{hoveredQuestion.question_id}</b><span>{hoveredQuestion.text}</span></div>}

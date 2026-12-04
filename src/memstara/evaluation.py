@@ -21,14 +21,16 @@ class DataQualityError(ValueError):
 
 
 CLASSIFIER_SEED_POLICY = "split_seed_v1"
-LEGACY_CLASSIFIER_SEED_POLICY = "configured_seed_v1"
 
 
 def classifier_seed_policy(snapshot=None):
-    """Missing policy in a saved run retains its historical model seed behavior."""
+    """Use the recorded split seed for every classifier."""
     if snapshot is None:
         snapshot = active_plan()
-    return snapshot.get("classifier_seed_policy", LEGACY_CLASSIFIER_SEED_POLICY) if snapshot else CLASSIFIER_SEED_POLICY
+    policy = (snapshot or {}).get("classifier_seed_policy", CLASSIFIER_SEED_POLICY)
+    if policy != CLASSIFIER_SEED_POLICY:
+        raise ValueError("Unsupported classifier seed policy")
+    return policy
 
 
 def validate(plan: dict) -> dict:
@@ -310,18 +312,17 @@ def score(
     import numpy as np
     import sklearn
     from sklearn.metrics import roc_auc_score, average_precision_score, balanced_accuracy_score, confusion_matrix
-    from sklearn.model_selection import StratifiedKFold, cross_val_score
+    from sklearn.model_selection import StratifiedKFold
     from sklearn.compose import ColumnTransformer
     from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import OneHotEncoder, StandardScaler
+    from sklearn.preprocessing import OneHotEncoder
 
     from memstara.missing_values import resolve_policy, TrainingImputer, imputation_record
     from memstara import performance_metrics as performance
 
-    metrics_policy = metrics_policy or (active_plan() or {}).get("metrics_policy", performance.LEGACY)
-    if metrics_policy not in (performance.VERSION, performance.LEGACY):
+    metrics_policy = metrics_policy or (active_plan() or {}).get("metrics_policy", performance.VERSION)
+    if metrics_policy != performance.VERSION:
         raise DataQualityError("Unsupported performance metrics policy")
-    detailed_metrics = metrics_policy == performance.VERSION
     missing_policy = missing_policy or resolve_policy()
     if missing_policy not in ("reject", "native_xgboost", "impute_train_v1"):
         raise DataQualityError("Unsupported missing-value policy")
@@ -331,19 +332,18 @@ def score(
         predictor_types = research.get("predictor_types", {})
     if imputation_categories is None:
         imputation_categories = research.get("categorical_columns", [])
-    from memstara.preprocessing_policy import analysis_ready, typed_predictors, resolve as preprocessing_version
+    from memstara.preprocessing_policy import typed_predictors, resolve as preprocessing_version
 
     policy_snapshot = {"preprocessing_policy": preprocessing_policy} if preprocessing_policy else None
-    prepared_input = analysis_ready(policy_snapshot)
     typed_input = typed_predictors(policy_snapshot)
     continuous_columns = [c for c, kind in predictor_types.items() if kind == "continuous"]
     imputation_categories = sorted(
         set(imputation_categories) | {c for c, kind in predictor_types.items() if kind == "categorical"}
     )
     seed_policy = seed_policy or classifier_seed_policy()
-    if seed_policy not in (CLASSIFIER_SEED_POLICY, LEGACY_CLASSIFIER_SEED_POLICY):
+    if seed_policy != CLASSIFIER_SEED_POLICY:
         raise DataQualityError("Unsupported classifier seed policy")
-    if prepared_input and configuration and configuration.get("scale_numeric"):
+    if configuration and configuration.get("scale_numeric"):
         raise DataQualityError("Automatic scaling is disabled; scale_numeric must be false")
     began = time.time()
     source_bytes = path.read_bytes()
@@ -362,7 +362,7 @@ def score(
         target,
         allow_missing=plan["engine"] == "xgboost",
         missing_policy=missing_policy,
-        require_numeric=prepared_input and not typed_input,
+        require_numeric=not typed_input,
     )
     X, y = df.drop(columns=[target]), df[target]
     if predictors is not None:
@@ -403,20 +403,10 @@ def score(
     for seed, train, test in splits:
         pre = (
             ColumnTransformer([("numeric", "passthrough", list(X.columns))], verbose_feature_names_out=False)
-            if prepared_input and not typed_input
+            if not typed_input
             else ColumnTransformer(
                 [
-                    (
-                        "numeric",
-                        "passthrough"
-                        if typed_input
-                        else (
-                            (StandardScaler() if configuration["scale_numeric"] else "passthrough")
-                            if configuration
-                            else ("passthrough" if plan["engine"] == "xgboost" else StandardScaler())
-                        ),
-                        numeric,
-                    ),
+                    ("numeric", "passthrough", numeric),
                     ("categorical", OneHotEncoder(handle_unknown="ignore", sparse_output=False), categorical),
                 ],
                 verbose_feature_names_out=False,
@@ -447,8 +437,7 @@ def score(
                 model.set_params(**parameters)
             # Reconcile the proposal before CV or fitting; never allow model settings
             # to replace the Data Agent split seed for a new execution.
-            if seed_policy == CLASSIFIER_SEED_POLICY:
-                model.set_params(random_state=seed)
+            model.set_params(random_state=seed)
             steps = []
             if use_imputation:
                 steps.append(
@@ -466,15 +455,10 @@ def score(
             cv_record, cv_evidence = None, None
             if fold_count:
                 cv = StratifiedKFold(n_splits=fold_count, shuffle=True, random_state=seed)
-                if detailed_metrics:
-                    cv_record, cv_evidence = performance.cross_validation(
-                        pipe, X.iloc[train], y.iloc[train], cv, threshold, missing_policy
-                    )
-                    cv_scores = [row["metrics"]["auroc"] for row in cv_record["folds"]]
-                else:
-                    cv_scores = cross_val_score(
-                        pipe, X.iloc[train], y.iloc[train], cv=cv, scoring="roc_auc", n_jobs=1, error_score="raise"
-                    )
+                cv_record, cv_evidence = performance.cross_validation(
+                    pipe, X.iloc[train], y.iloc[train], cv, threshold, missing_policy
+                )
+                cv_scores = [row["metrics"]["auroc"] for row in cv_record["folds"]]
             avg = float(np.mean(cv_scores)) if cv_scores is not None else 0.0
             if best is None or avg > best_cv:
                 best, best_cv, selected_trial = pipe, avg, trial
@@ -546,32 +530,31 @@ def score(
                 f1=float(f1_score(y.iloc[test], probability >= threshold, zero_division=0)),
                 pr_auc=float(area(recall, precision)),
             )
-        if detailed_metrics:
-            measured_test = performance.binary_metrics(y.iloc[test], probability, threshold)
-            measured_test.update(
-                scope="held_out_test",
-                uncertainty=performance.bootstrap_intervals(y.iloc[test], probability, threshold, seed),
-            )
-            runs[-1]["performance"] = {
-                "training": {
-                    "n": len(train),
-                    "purpose": "model fitting",
-                    "metrics_status": "not_computed",
-                    "reason": "Training performance is not used as a generalization estimate.",
-                },
-                "cross_validation": best_cv_record
-                or {
-                    "status": "not_performed",
-                    "fold_count": 0,
-                    "requested_folds": requested_folds,
-                    "reason": (
-                        "Insufficient training class counts for CV."
-                        if requested_folds
-                        else "Training CV is disabled for this evaluation."
-                    ),
-                },
-                "test": measured_test,
-            }
+        measured_test = performance.binary_metrics(y.iloc[test], probability, threshold)
+        measured_test.update(
+            scope="held_out_test",
+            uncertainty=performance.bootstrap_intervals(y.iloc[test], probability, threshold, seed),
+        )
+        runs[-1]["performance"] = {
+            "training": {
+                "n": len(train),
+                "purpose": "model fitting",
+                "metrics_status": "not_computed",
+                "reason": "Training performance is not used as a generalization estimate.",
+            },
+            "cross_validation": best_cv_record
+            or {
+                "status": "not_performed",
+                "fold_count": 0,
+                "requested_folds": requested_folds,
+                "reason": (
+                    "Insufficient training class counts for CV."
+                    if requested_folds
+                    else "Training CV is disabled for this evaluation."
+                ),
+            },
+            "test": measured_test,
+        }
         last = (best, train, test)
     if last is None:
         raise DataQualityError("Evaluation requires at least one train/test split")
@@ -644,21 +627,14 @@ def score(
         },
         "explanation": explanation,
     }
-    if detailed_metrics:
-        result["evaluation"]["metrics_policy"] = metrics_policy
+    result["evaluation"]["metrics_policy"] = metrics_policy
     if configuration:
         result["ml_configuration"] = configuration
-        result["data_quality"]["preprocessing"] = (
-            "Training-fold one-hot encoding; numeric "
-            + ("standard scaling." if configuration["scale_numeric"] else "passthrough.")
-            + " No cleaning, imputation or row changes."
-        )
     result["data_quality"]["preprocessing_policy"] = preprocessing_version(policy_snapshot)
-    if prepared_input:
-        result["data_quality"]["preprocessing"] = (
-            "Numeric predictors unchanged: no encoding, scaling, row removal or resampling. "
-            + ("User-approved training-only imputation." if use_imputation else "No imputation.")
-        )
+    result["data_quality"]["preprocessing"] = (
+        "Numeric predictors unchanged: no encoding, scaling, row removal or resampling. "
+        + ("User-approved training-only imputation." if use_imputation else "No imputation.")
+    )
     if typed_input:
         result["data_quality"]["preprocessing"] = (
             "Numeric measurements unchanged; categorical encoding fitted on training folds only. "
@@ -688,7 +664,7 @@ def score(
             agent_plan=json.loads(path.with_suffix(".ml-plan.json").read_text())
             if path.with_suffix(".ml-plan.json").exists()
             else None,
-            cv_artifacts=cv_artifacts if detailed_metrics else None,
+            cv_artifacts=cv_artifacts,
         )
     return result
 

@@ -1,0 +1,17 @@
+{
+  "default_mode": "okf",
+  "readers": {
+    "okf": {
+      "module": "memstara.knowledge_sources.okf.provider",
+      "bundle_env": "AGENTIC_OKF_BUNDLE_DIR"
+    },
+    "llm_only": {
+      "module": "memstara.knowledge_sources.model_only",
+      "bundle_env": null
+    },
+    "text_files": {
+      "module": "memstara.knowledge_sources.text_files",
+      "bundle_env": "MEMSTARA_TEXT_SOURCE_DIR"
+    }
+  }
+}

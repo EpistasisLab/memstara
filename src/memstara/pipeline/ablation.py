@@ -9,4 +9,5 @@ def enabled(plan):
 def filter_tools(tools, plan):
     if not enabled(plan):
         return tools
-    return [t for t in tools if t.get("server") != "okf" and not str(t.get("tool_name", "")).startswith("okf_")]
+    from memstara.knowledge_sources.exploration_sources import is_source_tool
+    return [t for t in tools if not is_source_tool(t.get("tool_name") or "", t.get("server"))]

@@ -1,5 +1,4 @@
 // To trace how this module is used, follow its import in ExecutionReplay.tsx.
-import {isConceptEvidenceReview} from '../lib/conceptEvidenceReview';
 import {useEffect, useState} from 'react';
 import {ArrowDown, ArrowUpRight, Code2, FileText, Database, Brain, Wrench, CornerDownRight} from 'lucide-react';
 import './execution-evidence-map.css';
@@ -12,12 +11,12 @@ const serialize=(v:unknown)=>typeof v==='string'?v:JSON.stringify(v,null,2);
 const source=(file:string)=>`/developer.html?view=dependencies&file=${encodeURIComponent(file)}`;
 function CodeLinks({stage,tool}:{stage:string;tool:string}) {
  const paths:[string,string][]=[['src/memstara/pipeline/board.py','call_agent → _call_agent_uncontrolled'],['src/memstara/pipeline/llm.py','PipelineLLMService · model service integration']];
- if(isConceptEvidenceReview(stage))paths.unshift(['src/memstara/pipeline/archived_concept_assessment.py','saved_review · read archived evidence']);
- else if(stage.startsWith('question'))paths.unshift(['src/memstara/pipeline/question_isolation.py','generate · isolated question phase']);
+ if(stage.startsWith('hypothesis'))paths.unshift(['src/memstara/pipeline/hypothesis_exploration.py','explore · concept discovery and feature selection']);
  if(stage.startsWith('interpret'))paths.unshift(['src/memstara/interpretation_fanout.py','expand / aggregate · interpretation branches']);
  if(stage.startsWith('report')||stage.startsWith('explanation'))paths.unshift(['src/memstara/specialist_explanation.py','prepare / execute / finish · explanation']);
  const name=tool.split(/[.:/]/).at(-1)??'';
- const files:Record<string,string>={match_concepts:'matcher',match_concept:'matcher',review_candidate:'matcher',okf_browse:'okf',okf_read:'okf',okf_search:'okf',register_concepts:'blackboard',propose_questions:'blackboard',create_task:'blackboard',submit_result:'blackboard',claim_question:'blackboard',claim_task:'blackboard',slice_columns:'data',describe_dataset:'data',train_and_score:'ml',get_ml_configuration:'ml'};
+ const files:Record<string,string>={match_concepts:'matcher',match_concept:'matcher',review_candidate:'matcher',okf_browse:'okf',okf_read:'okf',okf_search:'okf',propose_questions:'blackboard',create_task:'blackboard',submit_result:'blackboard',claim_question:'blackboard',claim_task:'blackboard',slice_columns:'data',describe_dataset:'data',train_and_score:'ml',get_ml_configuration:'ml'};
+ if(name==='register_concepts')paths.push(['src/memstara/pipeline/hypothesis_storage.py','register_proposals · concept registration']);
  if(files[name])paths.push([`src/memstara/mcp_servers/${files[name]}.py`,`${name} · tool implementation`]);
  return <div className="evidence-code"><p>Current source references — not a captured runtime stack. Historical code may differ. No claim that every listed function ran.</p>{paths.map(([file,label])=><a key={file} href={source(file)} target="_blank" rel="noreferrer"><Code2 size={16}/><span><b>{label}</b><code>{file}</code></span><ArrowUpRight size={14}/></a>)}</div>;
 }

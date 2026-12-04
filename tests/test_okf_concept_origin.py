@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from memstara.pipeline import okf_concept_origin as origin
+from memstara.knowledge_sources.okf import okf_concept_origin as origin
 from memstara.pipeline import question_isolation as isolation
 from memstara.pipeline.stage_contracts import question_tool_names
 
@@ -93,7 +93,8 @@ def test_published_mcp_schema_exposes_origin_fields():
     definitions=tool.inputSchema['$defs']
     assert 'concept_origins' in definitions['QuestionProposal']['properties']
     assert 'concept_origins' not in definitions['QuestionProposal']['required']  # NK compatibility
-    assert set(definitions['ConceptOrigin']['required'])=={'concept','packet_id','source_id','evidence_quote'}
+    origins = definitions['QuestionProposal']['properties']['concept_origins']['items']
+    assert origins['type'] == 'object' and not origins.get('required')  # Reader validates its own fields.
 
 
 @pytest.mark.parametrize('json_encoded',[False,True])
@@ -103,7 +104,7 @@ def test_real_mcp_argument_validation_preserves_concept_origins(receipt,monkeypa
     from memstara.mcp_servers.blackboard import mcp
     plan,item=receipt
     plan={**PLAN,**plan}
-    item={**item,'okf_tags':['synthetic'],'rationale':'The source links Condition Alpha to Condition Beta.'}
+    item={**item,'source_tags':['synthetic'],'rationale':'The source links Condition Alpha to Condition Beta.'}
     captured=[]
     async def inspect_contract(contract,active):
         captured.append(contract)
@@ -122,7 +123,7 @@ def test_real_mcp_argument_validation_preserves_concept_origins(receipt,monkeypa
 def test_saved_review_revalidates_from_original_packets(receipt):
     plan, item = receipt
     entry = item["concept_origins"][0]
-    plan["hypothesis_policy"] = {"concept_path_citations": True, "concept_path_review": "concept_path_review_v1"}
+    plan["hypothesis_policy"] = {"concept_path_citations": True, "concept_path_review": "concept_path_review_v2"}
     visible = {entry["packet_id"]: set()}
     entry.update(path_citations=[], path_review={"declaration": "none_reviewed", "excluded": []})
     checked = origin.validate(item, {**plan, "offered_review_paths": visible})
@@ -133,7 +134,7 @@ def test_saved_review_revalidates_from_original_packets(receipt):
 
 
 def test_interpreted_label_keeps_verified_quote_and_roundtrips(receipt):
-    from memstara.pipeline.source_discovery import AGENT_LABEL
+    from memstara.knowledge_sources.okf.source_discovery import AGENT_LABEL
 
     plan, item = receipt
     plan["hypothesis_policy"] = {"concept_label_policy": AGENT_LABEL}

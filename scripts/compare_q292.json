@@ -1,0 +1,109 @@
+{
+  "target": "HIV_DETECTABLE",
+  "groups": {
+    "BASE": [
+      "LAB__CD4",
+      "LAB__CD4 ABS #",
+      "CURRENT_AGE",
+      "CAT__SEX__Male"
+    ],
+    "LIVER": [
+      "LAB__ALT (SGPT)",
+      "LAB__AST (SGOT)",
+      "LAB__BILIRUBIN TOTAL",
+      "LAB__ALKALINE PHOSPHATASE",
+      "LAB__SERUM ALBUMIN",
+      "CAT__ALCOHOL_STATUS__Yes",
+      "CAT__ALCOHOL_STATUS__No",
+      "CAT__ALCOHOL_STATUS__Not currently",
+      "CAT__ALCOHOL_STATUS__Unknown",
+      "DX__F10.10__Alcohol abuse",
+      "DX__K74.60__Cirrhosis of liver without mention of alcohol (HCC)",
+      "DX__K76.0__Fatty (change of) liver, not elsewhere classified",
+      "DX__K76.6__Portal hypertension"
+    ],
+    "IMMUNE": [
+      "DX__D84.9__Immunosuppression (HCC)",
+      "DX__Z79.52__Long term (current) use of systemic steroids"
+    ],
+    "HEMATOLOGY": [
+      "LAB__HEMOGLOBIN",
+      "LAB__MEAN CORPUSCULAR VOLUME",
+      "LAB__HEMATOCRIT",
+      "LAB__RED CELL DISTRIBUTION WIDTH"
+    ]
+  },
+  "arms": {
+    "base": [
+      "BASE"
+    ],
+    "knowledge": [
+      "BASE",
+      "LIVER",
+      "IMMUNE"
+    ],
+    "enriched": [
+      "BASE",
+      "LIVER",
+      "IMMUNE",
+      "HEMATOLOGY"
+    ],
+    "hematology_only": [
+      "BASE",
+      "HEMATOLOGY"
+    ],
+    "without_liver": [
+      "BASE",
+      "IMMUNE"
+    ],
+    "without_immune": [
+      "BASE",
+      "LIVER"
+    ]
+  },
+  "pairs": [
+    [
+      "knowledge",
+      "base"
+    ],
+    [
+      "enriched",
+      "knowledge"
+    ],
+    [
+      "enriched",
+      "hematology_only"
+    ],
+    [
+      "hematology_only",
+      "base"
+    ],
+    [
+      "knowledge",
+      "without_liver"
+    ],
+    [
+      "knowledge",
+      "without_immune"
+    ]
+  ],
+  "references": {
+    "source_question": 292,
+    "related_results": [
+      298,
+      295,
+      282
+    ]
+  },
+  "limitations": [
+    "Q292 has no completed ML result; this is a reconstructed phenotype comparison.",
+    "Q292 asks about SUD, whereas this experiment fixes HIV detectability as the endpoint.",
+    "No direct Everolimus or Aspergillosis measurement is available.",
+    "Cirrhosis code is not alcohol-specific; no drug-path causality can be inferred.",
+    "Features and dataset were previously explored; held-out rows are not a fresh external holdout.",
+    "Baseline is a provisional CD4/age/sex comparator, not a clinician-approved standard model.",
+    "Temporal ordering and repeated-patient independence have not been established.",
+    "Bootstrap intervals condition on fitted models and do not correct adaptive selection.",
+    "Repeated splits overlap and are sensitivity analyses, not independent replicates."
+  ]
+}

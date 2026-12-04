@@ -84,11 +84,6 @@ async def get_ml_configuration(path: str = "", y_column: str = "", task_id: int 
             raise ValueError("Target differs from the run target")
         plan, _ = load_effective(p, snapshot, snapshot["evaluation"])
         settings = context(for_dataset(snapshot, p), plan, editable_only=True)
-        handoff = json.loads(p.with_suffix(".comparison.json").read_text()) if snapshot.get("hybrid_policy") else {}
-        if handoff.get("hybrid"):
-            settings["hybrid_evaluation"] = {
-                "minimum_training_cv_folds": 2,
-            }
         return json.dumps(settings)
     except MLInputError as exc:
         return json.dumps(exc.response())

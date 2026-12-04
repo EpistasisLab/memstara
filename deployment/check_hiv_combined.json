@@ -1,0 +1,16 @@
+{
+  "research": "hiv-combined-research.json",
+  "selection": "hiv-combined-selection.json",
+  "expected_skill_profile": "hiv",
+  "reader_checks": {
+    "catalog_directory": "HIV-Suppression-Literature",
+    "literature_domain": "hiv-suppression",
+    "required_prefix": "addiction-kb/mechanisms/",
+    "query": "housing food insecurity stigma",
+    "document": "hiv-suppression/social-structural-determinants/36449782_Harp",
+    "domains": [
+      "addiction-kb",
+      "hiv-suppression"
+    ]
+  }
+}

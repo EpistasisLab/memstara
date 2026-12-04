@@ -1,5 +1,5 @@
 # Local dependencies used here include ../src/memstara/pipeline/checkpoint.py and
-# ../src/memstara/pipeline/feature_audit.py.
+# ../src/memstara/audits/feature_audit.py.
 """Refresh experiment CSVs without changing running pipeline code or checkpoints."""
 
 import argparse
@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from memstara.pipeline.checkpoint import atomic_json
-from memstara.pipeline.feature_audit import generate_experiment
+from memstara.audits.feature_audit import generate_experiment
 
 LOG = logging.getLogger("feature-audit-worker")
 

@@ -3,7 +3,7 @@
 # For concrete inputs and expected outcomes, see
 # ../../../tests/integration/test_hypothesis_exploration_postgres.py and
 # ../../../tests/integration/test_hypothesis_storage_postgres.py.
-"""Durable replicate, concept and accepted feature identities for OKF exploration."""
+"""Durable replicate, concept and accepted feature identities for hypothesis exploration."""
 
 import hashlib
 import json
@@ -30,12 +30,12 @@ async def register_concept(conn, exploration_id, question_id, position, name, ra
     """May share the caller's question-registration transaction. Replays preserve evidence."""
     concept_id = await conn.fetchval(
         """INSERT INTO memstara_hypothesis_concepts AS c
-               (exploration_id, question_id, concept_position, concept_name, rationale, okf_evidence)
+               (exploration_id, question_id, concept_position, concept_name, rationale, concept_evidence)
            VALUES ($1, $2, $3, $4, $5, $6)
            ON CONFLICT (exploration_id, question_id, concept_position)
            DO UPDATE SET concept_position = EXCLUDED.concept_position
-           WHERE (c.concept_name, c.rationale, c.okf_evidence)
-               = (EXCLUDED.concept_name, EXCLUDED.rationale, EXCLUDED.okf_evidence)
+           WHERE (c.concept_name, c.rationale, c.concept_evidence)
+               = (EXCLUDED.concept_name, EXCLUDED.rationale, EXCLUDED.concept_evidence)
            RETURNING concept_id""",
         exploration_id, question_id, position, name, rationale, json.dumps(evidence, allow_nan=False),
     )
@@ -81,7 +81,7 @@ async def complete_matches(conn, exploration_id, concept_id, scores):
 async def register_proposals(conn, plan, wave, writer, proposals):
     """Return durable IDs in submission order, without reading any feature matches."""
     from memstara.pipeline.question_contract import make_contract, question_text
-    from memstara.pipeline.okf_concept_origin import validate as validate_origins
+    from memstara.knowledge_sources.exploration_sources import provider_for
 
     accepted = []
     rejected = []
@@ -104,66 +104,28 @@ async def register_proposals(conn, plan, wave, writer, proposals):
             belongs = (run["replicate"] - 1) // plan["trials"] == wave
         if not belongs:
             raise ValueError("Proposal wave differs from the assigned exploration")
-        if plan.get("hypothesis_policy", {}).get("concept_path_review") and not plan.get("no_knowledge_condition"):
-            from memstara.pipeline.graph_path_assessment import offered_paths
-
-            state = json.loads(run["resume_state"])
-            messages = state.get("messages", [])[state.get("source_start", 0):]
-            if plan["hypothesis_policy"].get("source_discovery"):
-                from memstara.pipeline.source_discovery import SEARCH, SHARED
-
-                groups = ("all",) if plan["hypothesis_policy"]["source_discovery"] in SHARED else SEARCH
-                if state.get("source_group") not in groups:
-                    raise ValueError("No active source discovery session")
-                plan = {**plan, "_discovery_group": state["source_group"]}
-            if plan.get("_source_extraction"):
-                # This separate model decision follows every read in the exploration transcript.
-                messages = [*messages, {"role": "assistant"}]
-            plan = {**plan, "offered_review_paths": offered_paths(messages)}
+        provider = provider_for(plan)
+        plan = provider.registration_context(plan, run["resume_state"])
         for index, item in enumerate(proposals):
             try:
                 if not isinstance(item, dict):
                     raise ValueError("Each proposal must be an object")
-                general = plan.get("no_knowledge_condition", False)
-                if general and set(item) != {"predictor_concepts", "rationale"}:
-                    raise ValueError("Submit only predictor_concepts and a general-knowledge rationale")
                 item = {**item, "origin_wave": wave}
                 contract = make_contract(item, plan)
-                if general:
-                    tags = []
-                    origins = [{} for _ in contract["predictor_concepts"]]
-                else:
-                    if "concept_origins" not in contract:
-                        contract["concept_origins"] = validate_origins(item, plan)
-                    origins = contract["concept_origins"]
-                    if not plan.get("_discovery_group") and plan.get("hypothesis_policy", {}).get("prediction_edge_review"):
-                        from memstara.pipeline.graph_path_assessment import missing_prediction_evidence
-
-                        gap = missing_prediction_evidence(messages, origins)
-                        if gap:
-                            raise ValueError(gap)
-                    cited = [source for o in origins for source in (o, *o.get("additional_sources", []))]
-                    tags = ([o["discovery_source"] for o in cited] if plan.get("_discovery_group") == "all"
-                            else item.get("okf_tags"))
-                    if not isinstance(tags, list) or not tags or any(not isinstance(t, str) or not t.strip() for t in tags):
-                        raise ValueError("Supply nonempty OKF tags")
+                tags, origins, evidence_key = provider.registration(item, contract, plan)
             except ValueError as exc:
                 rejected.append({"proposal_index": index, "reason": str(exc)})
                 continue
             text = question_text(contract)
             digest = hashlib.sha256(json.dumps(contract["predictor_concepts"], ensure_ascii=False).encode()).hexdigest()
             key = f"exploration:{run['exploration_id']}:{digest}"
-            if not general and (group := plan.get("_discovery_group")):
-                evidence = [(o["source_id"], o["evidence_quote"], [r["path_id"] for r in o["path_citations"]])
-                            for o in cited]
-                citation_key = hashlib.sha256(json.dumps(evidence, ensure_ascii=False).encode()).hexdigest()
-                key += f":{group}:{citation_key}"
+            key += evidence_key
             qid = await conn.fetchval(
                 """INSERT INTO memstara_questions AS q
-                       (text, text_key, okf_tags, rationale, origin_run, origin_wave, writer, question_contract)
+                       (text, text_key, source_tags, rationale, origin_run, origin_wave, writer, question_contract)
                    VALUES ($1,$2,$3::jsonb,$4,$5,$6,'hypothesis',$7::jsonb)
                    ON CONFLICT (text_key) DO UPDATE SET text_key = EXCLUDED.text_key
-                   WHERE q.question_contract = EXCLUDED.question_contract AND q.okf_tags = EXCLUDED.okf_tags
+                   WHERE q.question_contract = EXCLUDED.question_contract AND q.source_tags = EXCLUDED.source_tags
                    RETURNING question_id""",
                 text, key, json.dumps(tags), contract["rationale"], plan["run_tag"], wave, json.dumps(contract),
             )

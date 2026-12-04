@@ -10,8 +10,8 @@ test('HTML and malformed payloads cannot enter the Universe renderer',async()=>{
 });
 test('question identity is checked and legacy tags are normalized',async()=>{
  await assert.rejects(readDiscoveryResponse(Response.json({question:{question_id:2,text:'Other'},tasks:[],results:[]}),'/api/discovery/questions/1'),/does not match/);
- const data=await readDiscoveryResponse(Response.json({questions:[{question_id:1,text:'Question',okf_tags:null}]}),'/api/discovery/questions?before=0');
- assert.deepEqual(data.questions[0].okf_tags,[]);
+ const data=await readDiscoveryResponse(Response.json({questions:[{question_id:1,text:'Question',source_tags:null}]}),'/api/discovery/questions?before=0');
+ assert.deepEqual(data.questions[0].source_tags,[]);
 });
 test('linked evidence for another question is rejected',async()=>{
  await assert.rejects(readDiscoveryResponse(Response.json({question:{question_id:1,text:'Question'},tasks:[],results:[{result_id:10,question_id:2}]}),'/api/discovery/questions/1'),/question/);

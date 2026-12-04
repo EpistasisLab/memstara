@@ -6,7 +6,7 @@
 import json
 from typing import Any
 
-from memstara.pipeline.exploration_sources import freeze_reading_policy
+from memstara.knowledge_sources.exploration_sources import freeze_reading_policy
 
 VERSION = "independent_replicates_v1"
 MATCH_COSINE_MINIMUM = 0.85
@@ -14,8 +14,8 @@ MAX_MATCHES_PER_CONCEPT = 5
 
 
 def final_selection_record(fields):
-    """Read the selection settings or counts saved under either persisted name."""
-    return fields.get("final_feature_selection", fields.get("final_feature_review"))
+    """Read the final selection settings or counts."""
+    return fields.get("final_feature_selection")
 
 
 def enabled(plan):
@@ -41,6 +41,11 @@ def freeze(state, args: Any, previous=None):
         state["hypothesis_policy"] = previous.get("hypothesis_policy", {})
         if "experiment_policy" in previous:
             state["experiment_policy"] = previous["experiment_policy"]
+        hypothesis = state["hypothesis_policy"]
+        if hypothesis.get("mode") == "matcher_no_feedback":
+            if (hypothesis.get("max_matches_per_concept") != MAX_MATCHES_PER_CONCEPT
+                    or not hypothesis.get("final_feature_selection")):
+                raise ValueError("Unsupported hypothesis selection policy. Start a new experiment.")
         return
     if state.get("mode") == "report_only":
         return

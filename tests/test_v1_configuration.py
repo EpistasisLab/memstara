@@ -1,9 +1,5 @@
 # This test imports local code from ../src/memstara/evaluation.py and
 # ../src/memstara/comparisons.py.
-# Cases include "user skill is versioned and role scoped" and "frozen review names preserve
-# historical config hash".
-# Some cases replace StandardScaler.fit with test doubles; follow those substitutions when
-# interpreting the assertions.
 """User-facing V1 contracts, immutable skills and executable evaluation policies."""
 
 import asyncio
@@ -254,29 +250,9 @@ def test_failed_tasks_do_not_keep_retry_loop_alive():
     assert retries == []
 
 
-def test_encoding_statistics_never_include_holdout(clean_data, monkeypatch):
-    from sklearn.preprocessing import StandardScaler
-    from sklearn.model_selection import train_test_split
-    frame = pd.read_csv(clean_data)
-    train, test = train_test_split(np.arange(len(frame)), test_size=25, random_state=42,
-                                   stratify=frame["outcome"])
-    frame.loc[test, "x"] = 1_000_000.0
-    frame.to_csv(clean_data, index=False)
-    captured = []
-    original_fit = StandardScaler.fit
-
-    def track(self, X, y=None):
-        fitted = original_fit(self, X, y)
-        captured.append(self.mean_.copy())
-        return fitted
-
-    monkeypatch.setattr(StandardScaler, "fit", track)
-    score(clean_data, "outcome", {"engine": "logistic_regression"},
-          preprocessing_policy='legacy_encoding_v1')
-    assert len(captured) == 2  # Original fit plus independent reproducibility refit.
-    for fitted_mean in captured:
-        assert fitted_mean[0] == pytest.approx(frame.iloc[train]["x"].mean())
-        assert fitted_mean[0] != pytest.approx(frame["x"].mean())
+def test_retired_preprocessing_policy_is_rejected(clean_data):
+    with pytest.raises(ValueError, match="Unsupported feature preprocessing policy"):
+        score(clean_data, "outcome", {}, preprocessing_policy="legacy_encoding_v1")
 
 
 def test_threshold_evidence_and_replicates_are_measured(clean_data):
@@ -412,7 +388,7 @@ def test_hypothesis_mode_is_frozen_per_execution(clean_data, tmp_path):
     assert freeze(args, tmp_path, {}) == frozen
 
 
-def test_frozen_review_names_preserve_historical_config_hash(clean_data, tmp_path):
+def test_archived_reviewer_snapshot_is_rejected(clean_data, tmp_path):
     import hashlib
 
     args = SimpleNamespace(run_tag="review-resume", question="Predict outcome", hypothesis_agents=1,
@@ -428,7 +404,8 @@ def test_frozen_review_names_preserve_historical_config_hash(clean_data, tmp_pat
     state["config_hash"] = hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
     (tmp_path / "config.json").write_text(json.dumps(state))
     args.resume = True
-    assert freeze(args, tmp_path, books) == state
+    with pytest.raises(ValueError, match="different configuration"):
+        freeze(args, tmp_path, books)
 
 
 @pytest.mark.parametrize("direct", [False, True])

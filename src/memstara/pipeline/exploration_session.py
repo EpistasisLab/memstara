@@ -36,16 +36,9 @@ TEXT = {"type": "string"}
 STRINGS = {"type": "array", "items": TEXT}
 
 
-# Use the registration name and argument key expected by the saved experiment.
-def proposal_contract(plan):
-    if plan.get("hypothesis_policy", {}).get("concept_registration_tool") == "register_concepts":
-        return "register_concepts", "proposals"
-    return "propose_questions", "questions"
-
-
 # A single registration request can contain several proposals.
-def proposal_tool(schema, name="register_concepts", field="proposals"):
-    return tool(name, {field: {"type": "array", "items": schema, "minItems": 1}}, [field])
+def proposal_tool(schema):
+    return tool("register_concepts", {"proposals": {"type": "array", "items": schema, "minItems": 1}}, ["proposals"])
 
 
 REJECTED_TOOL_ARGUMENTS = "invalid_tool_arguments"
@@ -233,7 +226,7 @@ class DiscoverySession:
         """Sources may checkpoint additional progress from a successful read."""
 
     async def advance(self, plan, turns):
-        """Return 'continue' or 'finished' when a source handles this iteration."""
+        """Return 'continue' for more reading, a recorded stop reason, or None for a normal turn."""
 
     async def check_empty_session(self, plan, turns):
         """A source may require additional evidence before an empty session can close."""
@@ -281,17 +274,16 @@ class DiscoverySession:
                 self.state.setdefault("interrupted_turns", []).append(self.state.pop("awaiting_turn"))
                 await save_state(self.conn, self.eid, self.state)
             action = await self.advance(plan, turns)
-            if action == "finished":
-                break
             if action == "continue":
                 continue
-            if self.state.get("finished") or turns >= 15:
-                reason = await self.completion_reason(plan, turns)
+            if action or self.state.get("finished") or turns >= 15:
+                reason = action or await self.completion_reason(plan, turns)
                 if reason is None:
                     continue
                 await self.conn.execute(
                     """UPDATE memstara_hypothesis_explorations SET exploration_finished=TRUE,
-                       stop_reason=$2 WHERE exploration_id=$1""", self.eid, reason,
+                       stop_reason=$2, resume_state=$3 WHERE exploration_id=$1""",
+                    self.eid, reason, json.dumps(self.state),
                 )
                 break
             turns = await request_turn(self.conn, self.eid, self.state, turns, plan, self.ask)
@@ -310,11 +302,9 @@ class ModelKnowledgeSession(DiscoverySession):
     """Only the registration tool is available in a replicate without external evidence."""
 
     def tools(self, plan):
-        name, field = proposal_contract(plan)
-        return [proposal_tool(GENERAL_KNOWLEDGE_PROPOSAL, name, field)]
+        return [proposal_tool(GENERAL_KNOWLEDGE_PROPOSAL)]
 
     async def dispatch(self, conn, run, plan, wave, name, args):
-        registration, field = proposal_contract(plan)
-        if name != registration:
+        if name != "register_concepts":
             return {"error": "unknown_tool"}
-        return await register_proposals(conn, plan, wave, str(run["registration_writer"]), args[field])
+        return await register_proposals(conn, plan, wave, str(run["registration_writer"]), args["proposals"])

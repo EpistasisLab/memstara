@@ -65,7 +65,7 @@ def test_retry_cannot_silently_change_policy_or_inputs():
 def test_independent_contract_rejects_lineage_and_feedback_tools():
     value = state()
     policy.freeze(value, SimpleNamespace())
-    item = {'predictor_concepts': ['age'], 'source_ids': ['source'], 'okf_tags': ['cardiac'],
+    item = {'predictor_concepts': ['age'], 'source_ids': ['source'], 'source_tags': ['cardiac'],
             'rationale': 'The supplied source describes the measured predictor.', 'parent_task_ids': [7]}
     with pytest.raises(ValueError, match='prior task outcomes'):
         make_contract(item, value)
@@ -88,7 +88,7 @@ def test_catalog_never_reads_historical_questions_or_scores(monkeypatch):
 
 
 def test_discovery_runs_with_first_draw_and_stays_available_alongside_source_tools():
-    from memstara.pipeline import okf_exploration as exploration, source_discovery as discovery
+    from memstara.knowledge_sources.okf import okf_exploration as exploration, source_discovery as discovery
 
     plan = {**state(), "knowledge_hashes": {"addiction-kb/predictions/edges/example.md": "digest"}}
     policy.freeze(plan, SimpleNamespace())
@@ -116,7 +116,7 @@ def test_discovery_runs_with_first_draw_and_stays_available_alongside_source_too
 
 
 def test_recommended_row_requires_a_matching_read_and_an_explicit_decision():
-    from memstara.pipeline import okf_exploration as exploration, source_discovery as discovery
+    from memstara.knowledge_sources.okf import okf_exploration as exploration, source_discovery as discovery
 
     plan = {**state(), "knowledge_hashes": {"addiction-kb/predictions/edges/example.md": "digest"}}
     policy.freeze(plan, SimpleNamespace())
@@ -148,7 +148,7 @@ def test_recommended_row_requires_a_matching_read_and_an_explicit_decision():
 def test_pending_decision_packet_is_delivered_without_marking_a_new_read():
     from contextlib import nullcontext
     from unittest.mock import AsyncMock, Mock
-    from memstara.pipeline import okf_exploration as exploration
+    from memstara.knowledge_sources.okf import okf_exploration as exploration
 
     review = {"status": "opened", "packet_id": "earlier-packet"}
     plan = {"hypothesis_policy": {"prediction_lead_review": "selected_row_v1"},
@@ -171,7 +171,7 @@ def test_pending_decision_packet_is_delivered_without_marking_a_new_read():
 
 
 def test_existing_graph_compares_distinct_evidence_only_after_an_exclusion():
-    from memstara.pipeline import source_discovery as discovery
+    from memstara.knowledge_sources.okf import source_discovery as discovery
 
     a = {"source_id": "addiction-kb/mechanisms/a", "schema_id": "s1"}
     b = {"source_id": "addiction-kb/mechanisms/b", "schema_id": "s2"}
@@ -211,8 +211,8 @@ def test_existing_graph_compares_distinct_evidence_only_after_an_exclusion():
 @pytest.mark.parametrize("wrong_tool", [False, True])
 def test_graph_alternative_recovery_after_exp40_response(wrong_tool):
     from unittest.mock import AsyncMock
-    from memstara.pipeline import okf_exploration as ex, source_discovery as sd
-    from memstara.pipeline.graph_path_assessment import offered_paths
+    from memstara.knowledge_sources.okf import okf_exploration as ex, source_discovery as sd
+    from memstara.knowledge_sources.okf.graph_path_assessment import offered_paths
 
     plan = {**state(), "knowledge_hashes": {"addiction-kb/mechanisms/a.md": "h"}}
     policy.freeze(plan, SimpleNamespace())
@@ -246,7 +246,7 @@ def test_graph_alternative_recovery_after_exp40_response(wrong_tool):
 
 def test_separate_graph_decision_preserves_exploration_turn_count():
     from unittest.mock import AsyncMock
-    from memstara.pipeline import okf_exploration as ex
+    from memstara.knowledge_sources.okf import okf_exploration as ex
     conn = AsyncMock()
     s = {"messages": [{"role": "user", "content": "{}"}], "model_calls": {"15": {"old": True}}}
     ask = AsyncMock(return_value={"role": "assistant", "content": "", "usage_record": {"new": True}})
@@ -258,7 +258,7 @@ def test_separate_graph_decision_preserves_exploration_turn_count():
 
 def test_model_selected_graph_alternative_keeps_its_actor():
     from unittest.mock import AsyncMock
-    from memstara.pipeline import okf_exploration as ex
+    from memstara.knowledge_sources.okf import okf_exploration as ex
     s = {"source_followup": {"existing_graph": {"row_reviews": {"p2": {}}}}}
     plan = {"_graph_review": {"first_packet_id": "p1", "alternative_packet_id": "p2",
                               "status": "registered"}}

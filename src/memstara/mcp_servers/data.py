@@ -140,7 +140,7 @@ def slice_columns(columns: list[str], y_column: str, tag: str) -> str:
 
     Args:
         columns: a LIST of column names, one name per element, e.g.
-            ["BMI", "LAB__HDL CHOLESTEROL, DIRECT", "CURRENT_AGE"]. Pass them
+            ["measurement A", "reading, adjusted"]. Pass them
             exactly as `describe_dataset` or the matcher spelled them, commas
             and all — this is a list, not a comma-separated string.
         y_column: name of the outcome column.
@@ -151,13 +151,7 @@ def slice_columns(columns: list[str], y_column: str, tag: str) -> str:
         columns_missing means those names are not in the dataset — check the
         spelling against describe_dataset and report what stays missing.
 
-    A LIST rather than a comma-separated string, because 158 of this cohort's
-    1,393 columns carry a comma inside the name (`DX__E78.5__Hyperlipidemia,
-    unspecified`, `LAB__HDL CHOLESTEROL, DIRECT`). Splitting on commas cut each
-    of those into two names that exist nowhere, and the old docstring told the
-    agent to read that as "the knowledge source's names diverged from the
-    dataset's" — a wrong diagnosis of a bug in this function. `match_concepts`
-    already takes a list; the two tools now agree.
+    A column name can contain a comma. Passing names as separate list items preserves them exactly.
     """
     from memstara.evaluation import active_plan
 

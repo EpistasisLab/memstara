@@ -1,10 +1,10 @@
-# This test imports local code from ../src/memstara/pipeline/source_discovery.py and
+# This test imports local code from ../src/memstara/knowledge_sources/okf/source_discovery.py and
 # ../src/memstara/pipeline/hypothesis_exploration.py.
 # Cases include "partial grouped and explicit no review" and "graph document and row results both
 # remain openable".
 import pytest
 
-from memstara.pipeline.graph_path_assessment import PREVIOUS_VERSION, VERSION, validate_path_decision
+from memstara.knowledge_sources.okf.graph_path_assessment import VERSION, validate_path_decision
 
 offered = {"packet": {("graph", "one"), ("graph", "two"), ("graph", "three")}}
 used = [{"packet_id": "packet", "source_id": "graph", "path_id": "one"}]
@@ -19,7 +19,8 @@ def test_partial_grouped_and_explicit_no_review():
     assert validate_path_decision(review(["two"]), used, offered, version=VERSION)["unconfirmed_count"] == 1
     assert validate_path_decision(review(["two", "three"]), used, offered, version=VERSION)["unconfirmed_count"] == 0
     none = review(declaration="none_reviewed")
-    assert validate_path_decision(none, [], offered, version=PREVIOUS_VERSION)["status"] == "none_reviewed"
+    with pytest.raises(ValueError, match="Unsupported"):
+        validate_path_decision(none, [], offered, version="concept_path_review_v1")
     with pytest.raises(ValueError, match="Assess a visible graph row"):
         validate_path_decision(none, [], offered, version=VERSION)
     assert validate_path_decision(none, [], {}, version=VERSION)["status"] == "no_paths_offered"
@@ -34,7 +35,7 @@ def test_invalid_or_contradictory_declaration(decision):
 
 def test_review_inventory_ends_before_the_proposal_turn():
     import json
-    from memstara.pipeline.graph_path_assessment import offered_paths
+    from memstara.knowledge_sources.okf.graph_path_assessment import offered_paths
 
     def turn(name, identifier):
         return {"role": "assistant", "tool_calls": [{"id": identifier, "function": {"name": name}}]}
@@ -53,7 +54,7 @@ def test_review_inventory_ends_before_the_proposal_turn():
 
 def test_resumed_exploration_uses_frozen_submission_schema():
     from types import SimpleNamespace
-    from memstara.pipeline.okf_exploration import exploration_tools
+    from memstara.knowledge_sources.okf.okf_exploration import exploration_tools
     from memstara.pipeline.experiment_policy import freeze
 
     old_policy = {"concept_registration_tool": "register_concepts", "concept_path_citations": True}
@@ -71,7 +72,7 @@ def test_resumed_exploration_uses_frozen_submission_schema():
 
 
 def test_prediction_review_checks_visible_hits_without_forcing_citation():
-    from memstara.pipeline.graph_path_assessment import missing_prediction_evidence
+    from memstara.knowledge_sources.okf.graph_path_assessment import missing_prediction_evidence
     import json
 
     def call(name):
@@ -118,7 +119,7 @@ def test_prediction_review_only_for_new_runs_with_prediction_tables():
 
 
 def test_graph_document_and_row_results_both_remain_openable():
-    from memstara.pipeline.source_discovery import record_followup, search_read_gaps
+    from memstara.knowledge_sources.okf.source_discovery import record_followup, search_read_gaps
 
     progress = {"existing_graph": {"row_reviews": {}}}
     doc = "addiction-kb/mechanisms/alcohol-use-disorder"

@@ -22,18 +22,22 @@ def source_identity(config):
     mode = config.get('knowledge_mode') or settings.get('knowledge_mode')
     if mode == 'llm_only' or policy.get('mode') == 'no_okf':
         return 'none', 'No knowledge source'
+    mode = mode or "okf"
+    if not isinstance(mode, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,47}", mode):
+        return "unknown", "Source unknown"
+    prefix = mode + "/"
     hashes = config.get('knowledge_hashes') or {}
     hashes = hashes if isinstance(hashes, dict) else {}
     if not hashes:
         artifacts = profile.get('artifact_hashes')
         artifacts = artifacts if isinstance(artifacts, dict) else {}
-        hashes = {k[4:]: v for k, v in artifacts.items() if isinstance(k, str) and k.startswith('okf/')}
-    documents = {k: v for k, v in hashes.items() if isinstance(k, str) and k.lower().endswith('.md') and isinstance(v, str)}
+        hashes = {k[len(prefix):]: v for k, v in artifacts.items() if isinstance(k, str) and k.startswith(prefix)}
+    documents = {k: v for k, v in hashes.items() if isinstance(k, str) and (mode != 'okf' or k.lower().endswith('.md')) and isinstance(v, str)}
     if not documents:
         return 'unknown', 'Source unknown'
     digest = hashlib.sha256(json.dumps(documents, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     name = settings.get('knowledge_name') or settings.get('name')
-    return 'okf_' + digest, str(name)[:160] if name else ''
+    return mode + '_' + digest, str(name)[:160] if name else ''
 
 
 async def catalog():
@@ -57,10 +61,10 @@ async def catalog():
         group['runs'].append(row['run_tag'])
     for key, group in groups.items():
         group['label'] = sorted(names.get(key, []))[0] if names.get(key) else (
-            'Source unknown' if key == 'unknown' else 'No knowledge source' if key == 'none' else 'Recorded OKF')
+            'Source unknown' if key == 'unknown' else 'No knowledge source' if key == 'none' else 'Recorded ' + key.rsplit('_', 1)[0].upper())
         # Distinguish revisions and independently registered sources with the same label.
-        if key.startswith('okf_'):
-            group['label'] += ' · ' + key[4:12]
+        if key not in ('none', 'unknown'):
+            group['label'] += ' · ' + key.rsplit('_', 1)[1][:8]
     for tag, (key, _) in identities.items():
         if key in groups and tag not in groups[key]['runs']:
             groups[key]['runs'].append(tag)
@@ -76,6 +80,6 @@ async def sources():
 async def scope(source):
     if source == 'all':
         return None
-    if source not in ('none', 'unknown') and not re.fullmatch(r'okf_[a-f0-9]{64}', source):
+    if source not in ('none', 'unknown') and not re.fullmatch(r'[a-z][a-z0-9_-]{0,47}_[a-f0-9]{64}', source):
         raise HTTPException(422, 'Invalid knowledge source.')
     return (await catalog()).get(source, {}).get('runs', [])

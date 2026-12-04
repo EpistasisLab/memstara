@@ -1,0 +1,25 @@
+{
+  "skill": "addiction-psychiatric-substance-use-v2-AI",
+  "cases": {
+    "free": [],
+    "literature": [
+      "hiv-suppression/mental-health-substance-use/36541638_Lang"
+    ],
+    "observed": [
+      "addiction-kb/mechanisms/comorbidity/mp010-comorbidity-psychiatric"
+    ],
+    "predicted": [
+      "addiction-kb/predictions/edges/diseaseassociateswithdisease-p9"
+    ],
+    "unknown": [
+      "addiction-kb/mechanisms/treatment-toxicity/mp004-treatment-toxicity-psychiatric/bipolar-disorder"
+    ],
+    "mixed_document": [
+      "addiction-kb/predictions/metapaths/shared-pharmacology/pmp001-shared-pharmacology-psychiatric/bipolar-disorder"
+    ],
+    "combined": [
+      "hiv-suppression/mental-health-substance-use/36541638_Lang",
+      "addiction-kb/predictions/edges/diseaseassociateswithdisease-p9"
+    ]
+  }
+}

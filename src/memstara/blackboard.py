@@ -238,7 +238,7 @@ CREATE TABLE IF NOT EXISTS memstara_questions (
     -- point of the table: a question that cannot name a tag the corpus actually carries
     -- is a question the knowledge source cannot answer, and asking it anyway is what
     -- forced the agent to invent citations. Empty here means the generator failed.
-    okf_tags     JSONB       NOT NULL DEFAULT '[]'::jsonb,
+    source_tags     JSONB       NOT NULL DEFAULT '[]'::jsonb,
 
     -- Why this question was proposed — which corpus gap, or which prior result. On the
     -- second wave onward this is where the feedback loop becomes readable by a person.
@@ -394,12 +394,30 @@ CREATE TABLE IF NOT EXISTS memstara_hypothesis_concepts (
     concept_position INTEGER NOT NULL CHECK (concept_position >= 0),
     concept_name TEXT NOT NULL,
     rationale TEXT NOT NULL,
-    okf_evidence JSONB NOT NULL,
+    -- Evidence supplied by the selected research source.
+    concept_evidence JSONB NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'technical_error')),
     attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     last_error TEXT NOT NULL DEFAULT '',
     UNIQUE (exploration_id, question_id, concept_position)
 );
+
+-- Rename in place so existing JSON and row identities survive the upgrade.
+DO $$
+BEGIN
+    IF EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'memstara_questions'::regclass
+               AND attname = 'okf_tags' AND NOT attisdropped) THEN
+        ALTER TABLE memstara_questions RENAME COLUMN okf_tags TO source_tags;
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'memstara_hypothesis_concepts'::regclass
+               AND attname = 'okf_evidence' AND NOT attisdropped) THEN
+        ALTER TABLE memstara_hypothesis_concepts RENAME COLUMN okf_evidence TO concept_evidence;
+    END IF;
+END $$;
 
 ALTER TABLE memstara_hypothesis_concepts ADD COLUMN IF NOT EXISTS match_requested BOOLEAN NOT NULL DEFAULT FALSE;
 

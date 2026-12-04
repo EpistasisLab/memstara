@@ -2,17 +2,10 @@
 # For concrete inputs and expected outcomes, see ../../../tests/test_same_item_repair.py.
 """Bounded working feedback; full operational evidence stays outside prompts."""
 
-import asyncio
-from contextvars import ContextVar
-import hashlib
 import json
-from pathlib import Path
 
-from memstara.pipeline.checkpoint import atomic_json
-from memstara.pipeline.continuation_review import record
 
 MAX_FEEDBACK_BYTES = 8192
-attempt_context = ContextVar("repair_attempt", default="")
 
 
 def text(value, limit):
@@ -52,46 +45,3 @@ def compact(response):
             result["omitted_items"] += 1
         result["truncated"] = True
     return result
-
-
-def signature(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-
-
-# For a worked input to observe(), see
-# test_unchanged_obstacle_pauses_without_advancing_then_resumes in
-# ../../../tests/test_same_item_repair.py.
-async def observe(root, identity, state, path, basis, *, wait=None):
-    """Pause on an unchanged consecutive obstacle, not a total-attempt ceiling.
-
-    Resume acknowledges the obstacle and allows a fresh attempt in the same item.
-    Cancellation propagates. No downstream task or schedule position is fabricated.
-    """
-    fingerprint = signature(basis)
-    repeated = state.get("last_obstacle") == fingerprint
-    state["last_obstacle"] = fingerprint
-    state["obstacle_basis"] = basis
-    if repeated:
-        state["status"] = "waiting_for_review"
-        atomic_json(path, state)
-        record(root, identity, "repair_paused", reason="Consecutive attempts returned the same recorded obstacle without a changed candidate or validation response.",
-               basis=basis, decision="pause_same_item", action="Review the saved evidence, then use Resume to permit another attempt. No item was skipped.")
-        Path(root, "pause.request").touch(mode=0o600, exist_ok=True)
-        from memstara.pipeline.exploration import record_round, write_progress
-        record_round(Path(root), identity["wave"] + 1, "running", "Paused for repeated repair obstacle; Resume retries the same item.")
-        write_progress(Path(root), identity["wave"] + 1, "hypothesis")
-        if wait:
-            await wait()
-        else:
-            while Path(root, "pause.request").exists():
-                await asyncio.sleep(0.25)
-        state.pop("last_obstacle", None)
-        state["status"] = "regenerating"
-        atomic_json(path, state)
-        record(root, identity, "repair_resumed", decision="retry_same_item", previous_obstacle=fingerprint)
-    else:
-        atomic_json(path, state)
-        record(root, identity, "repair_strategy", basis=basis,
-               decision="retry_same_item_with_latest_feedback",
-               action="Recheck validator feedback and permitted evidence; change the supported concepts or mapping, not the frozen target or eligibility rules.")
-        await asyncio.sleep(0)  # cancellation point, no retained DB connection

@@ -21,7 +21,7 @@ from memstara import evaluation
 from memstara import ml_configuration as config
 from memstara import paired_ml
 from memstara import data_allocation as allocation
-from memstara.data_allocation import prepare, VERSION
+from memstara.data_allocation import prepare
 from memstara.comparisons import write_context
 
 
@@ -34,7 +34,7 @@ def experiment(tmp_path, monkeypatch):
                 'dataset_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),
                 'evaluation':evaluation.validate({'engine':'xgboost'}),
                 'ml_configuration_policy':config.policy(),
-                'data_allocation_policy':{'version':allocation.PREVIOUS_VERSION},
+                'data_allocation_policy':{'version':allocation.VERSION},
                 'books':{'data':['data_balanced_stratified'],'ml':['ml_xgboost']},
                 'prompts':{'board/data:data_balanced_stratified':{'system_prompt':'synthetic'}},
                 'validation_partition':evaluation.discovery_partition(pd.read_csv(source).Y,42),
@@ -46,7 +46,7 @@ def experiment(tmp_path, monkeypatch):
     subset = tmp_path/'subset.csv'
     subset.write_bytes(source.read_bytes())
     task = {'task_id':1,'trial':0,'columns':list('abcd'),'y_column':'Y','evaluation':{}}
-    record = prepare({'test_size':.5,'seed':7,'stratify':True},task,snapshot,subset)
+    record = prepare({'test_size':.5,'seed':7,'stratify':True, 'validation_seed': 42, 'validation_size': .2, 'replicates': 1},task,snapshot,subset)
     assert record
     write_context(subset,task,snapshot,data_allocation=record)
     effective=record['effective_evaluation']
@@ -228,7 +228,6 @@ def test_real_tool_pair_and_replay(experiment, monkeypatch):
     payloads=[json.loads(c.args[2]) for c in connection.execute.call_args_list
               if c.args[0].startswith('UPDATE memstara_blackboard SET evaluation=')]
     assert payloads[0]['model_results']==result['model_results']
-
 
 
 def test_ml_agent_random_states_are_editable_and_recorded(experiment):

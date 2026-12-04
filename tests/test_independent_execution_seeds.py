@@ -1,7 +1,5 @@
 # This test imports local code from ../src/memstara/evaluation.py and
 # ../src/memstara/comparisons.py.
-# Cases include "new experiments follow data settings seed mode" and "existing incrementing runs
-# keep original seeds on resume".
 # Some cases replace seed_schedule.create with test doubles; follow those substitutions when
 # interpreting the assertions.
 """Data settings seed modes, recorded replay and end-to-end split/model identity.
@@ -56,11 +54,10 @@ def test_duplicate_execution_seed_in_record_blocks_recovery(recovery):
                     ('seed_schedule', 'dataset_sha256', 'y_column')})))
 
 
-@pytest.mark.parametrize('policy', ['shared_replicates', 'pipeline_sequence_v1', 'independent_pipelines'])
+@pytest.mark.parametrize('policy', ['shared_replicates', 'independent_pipelines'])
 def test_historical_records_are_preserved_without_new_draws(monkeypatch, policy):
     original = state()
-    original['seed_schedule'] = (seed_schedule.sequential(2, 3, 708) if policy == 'pipeline_sequence_v1'
-                                 else seed_schedule.create(2, 3, policy))
+    original['seed_schedule'] = seed_schedule.create(2, 3, policy)
     original['seed_policy'] = seed_schedule.VERSION
     def unexpected(*args, **kwargs):
         pytest.fail('Recovery redrew a historical seed')
@@ -175,18 +172,10 @@ def test_sixteen_pipelines_two_replicates_have_thirty_two_seed_identities(order,
         assert seed_schedule.task_seed(retry, n) == pairs[identity['combination'], identity['repetition']]
 
 
-@pytest.mark.parametrize('order', ['all_pipelines_first', 'pipeline_replicates_first'])
-def test_existing_incrementing_runs_keep_original_seeds_on_resume(order, monkeypatch):
+@pytest.mark.parametrize('policy', ['execution_sequence_v1', 'pipeline_sequence_v1'])
+def test_retired_seed_schedules_are_rejected_on_resume(policy):
     original = state('data_training_heavy')
-    original['combination_plan']['execution_order'] = order
     original['seed_policy'] = seed_schedule.VERSION
-    original['seed_schedule'] = seed_schedule.mode_schedule(2, 3, 708, manual=False,
-                                                           plan=original['combination_plan'])
-    monkeypatch.setattr(seed_schedule, 'create', lambda *a: pytest.fail('Do not rewrite historical seeds'))
-    for retry in (False, True):
-        restored = state('data_training_heavy')
-        restored['combination_plan']['execution_order'] = order
-        args = SimpleNamespace(retry_source_run='original', retry_seed_schedule=json.dumps({
-            k: original[k] for k in ('seed_schedule', 'dataset_sha256', 'y_column')})) if retry else SimpleNamespace()
-        seed_schedule.freeze(restored, args, None if retry else original)
-        assert [seed_schedule.task_seed(restored, n) for n in range(6)] == list(range(708, 714))
+    original['seed_schedule'] = {'version': seed_schedule.VERSION, 'policy': policy}
+    with pytest.raises(ValueError, match='Unsupported recorded seed schedule'):
+        seed_schedule.freeze(state(), SimpleNamespace(), original)

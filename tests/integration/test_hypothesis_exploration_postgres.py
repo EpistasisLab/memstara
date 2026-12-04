@@ -17,7 +17,7 @@ from memstara import blackboard
 from memstara.mcp_servers.data import slice_columns
 from memstara.pipeline.hypothesis_exploration import ExplorationInterrupted, explore
 from memstara.pipeline.concept_feature_matching import accepted_scores
-from memstara.pipeline.okf_concept_origin import VERSION, save_packet
+from memstara.knowledge_sources.okf.okf_concept_origin import VERSION, save_packet
 
 pytestmark = pytest.mark.integration
 
@@ -34,6 +34,7 @@ def call(name, args):
 def scenario(tmp_path, monkeypatch):
     plan = {
         "run_tag": "sample",
+        "knowledge_mode": "okf",
         "trials": 1,
         "y_column": "Y",
         "question": "Study symptoms",
@@ -57,6 +58,17 @@ def scenario(tmp_path, monkeypatch):
             "question_contract": "fixed_target_v1",
         },
     }
+    from memstara.pipeline import hypothesis_exploration
+    from memstara.pipeline.prompts import load_prompt
+
+    plan["hypothesis_policy"]["final_feature_selection"] = {
+        "prompt": load_prompt("board/final_feature_selection")["system_prompt"],
+    }
+    async def select_candidates(plan, messages, *, tools):
+        assert tools[0]["function"]["name"] == "submit_final_features"
+        return call("submit_final_features", {"columns": json.loads(messages[-1]["content"])["candidates"]})
+
+    monkeypatch.setattr(hypothesis_exploration, "model_turn", select_candidates)
     path = tmp_path / "config.json"
     path.write_text(json.dumps(plan))
     monkeypatch.setenv("MEMSTARA_RUN_CONFIG", str(path))
@@ -72,7 +84,7 @@ def scenario(tmp_path, monkeypatch):
         "predictor_concepts": concepts,
         "source_ids": ["doc"],
         "rationale": "Reported symptoms",
-        "okf_tags": ["symptoms"],
+        "source_tags": ["symptoms"],
         "concept_origins": [
             {"concept": c, "packet_id": packet, "source_id": "doc", "evidence_quote": quote,
              "path_citations": [citation] if c == "Fatigue" else []} for c in concepts
@@ -89,10 +101,11 @@ async def test_receipt_omits_dataset_columns_and_handoff_is_idempotent(database,
     from memstara.pipeline import no_knowledge
     from memstara.pipeline.prompts import load_prompt
 
-    skill = no_knowledge.SKILL if general else "hiv-medication-treatment-pathways"
+    skill = "hiv-no-knowledge" if general else "hiv-medication-treatment-pathways"
     template = "board/exploration_instruction"
-    if condition == "llm_only":
-        skill = "hypothesis_general"
+    if general:
+        if condition == "llm_only":
+            skill = "hypothesis_general"
         template = "board/exploration_instruction_no_knowledge"
         plan["knowledge_mode"] = "llm_only"
         plan["knowledge_policy"] = {"mode": "no_okf", "retrieval_enabled": False}
@@ -220,7 +233,7 @@ async def test_final_turn_and_technical_error_recovery(database, tmp_path, scena
     await database.execute("UPDATE memstara_hypothesis_explorations SET model_turns=14")
 
     async def ask(plan, messages):
-        return call("propose_questions", {"questions": [proposal]})
+        return call("register_concepts", {"proposals": [proposal]})
 
     attempts = []
 
@@ -253,7 +266,6 @@ def test_unrounded_scores_and_full_scope():
     assert list(accepted_scores(matcher, "symptom", allowed)) == ["1", "10", "100", "101", "102"]
     assert accepted_scores(matcher, "symptom", {"0", "10"}) == {"10": 0.85}
     assert accepted_scores(matcher, "symptom", {"0"}) == {}
-    assert len(accepted_scores(matcher, "symptom", allowed, limit=None)) == 118
 
 
 @pytest.mark.parametrize("saved_minimum", [None, 0.70, 0.99])
@@ -297,7 +309,7 @@ async def test_source_to_matcher_and_interrupted_model_turn(database, tmp_path, 
             proposal["source_ids"] = [source]
             for origin in proposal["concept_origins"]:
                 origin.update(packet_id=packet["packet_id"], source_id=source)
-            return call("propose_questions", {"questions": [proposal]})
+            return call("register_concepts", {"proposals": [proposal]})
         return {"role": "assistant", "content": "Done"}
 
     monkeypatch.setattr("memstara.matcher.service.get_matcher", lambda: matcher)
@@ -319,7 +331,7 @@ async def test_frozen_reviewer_is_skipped_at_handoff(database, tmp_path, scenari
 
     async def ask(config, messages):
         if len(messages) == 2:
-            return call("propose_questions", {"questions": [proposal]})
+            return call("register_concepts", {"proposals": [proposal]})
         return {"role": "assistant", "content": "Finished."}
 
     task = await explore(database, tmp_path, plan, 0, 0, ask=ask, score=lambda c, a: {"first": 0.85})
@@ -334,7 +346,7 @@ async def test_transient_and_permanent_errors(database, tmp_path, scenario, succ
 
     async def ask(config, messages):
         if len(messages) == 2:
-            return call("propose_questions", {"questions": [proposal]})
+            return call("register_concepts", {"proposals": [proposal]})
         return {"role": "assistant", "content": "Done"}
 
     def score(concept, allowed):
@@ -355,8 +367,8 @@ async def test_transient_and_permanent_errors(database, tmp_path, scenario, succ
     assert attempts.count("Fatigue") == expected_attempts
 
 
-@pytest.mark.parametrize(("registration", "field"), [("propose_questions", "questions"), ("register_concepts", "proposals")])
-async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypatch, registration, field):
+async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypatch):
+    registration, field = "register_concepts", "proposals"
     from litellm import ModelResponse
     from motoro.services import llm_service
     from unittest.mock import AsyncMock
@@ -367,8 +379,7 @@ async def test_native_model_tool_boundary(database, tmp_path, scenario, monkeypa
     with monkeypatch.context() as fresh:
         fresh.delenv("MEMSTARA_RUN_CONFIG")
         plan["prompts"]["board/hypothesis_exploration:"] = load_prompt("board/exploration_instruction")
-    if registration == "register_concepts":
-        plan["hypothesis_policy"]["concept_registration_tool"] = registration
+    plan["hypothesis_policy"]["concept_registration_tool"] = registration
     profile = {"provider": "openai", "model": "gpt-4o-mini"}
     plan["stage_models"] = {"non_explanation_agents": profile, "explanation_agent": profile}
     monkeypatch.setattr(
@@ -435,7 +446,7 @@ async def test_database_reconnect_at_match_save(database, tmp_path, scenario, mo
 
     async def ask(config, messages):
         if len(messages) == 2:
-            return call("propose_questions", {"questions": [proposal]})
+            return call("register_concepts", {"proposals": [proposal]})
         return {"role": "assistant", "content": "Finished"}
 
     monkeypatch.setattr(concept_feature_matching, "complete_matches", interrupted_save)
@@ -506,7 +517,7 @@ async def test_replicate_isolation_at_external_boundaries(database, tmp_path, sc
         if len(messages) == 2:
             return call("okf_list_domains", {})
         if messages[-1].get("tool_call_id") == "okf_list_domains":
-            return call("propose_questions", {"questions": [proposal]})
+            return call("register_concepts", {"proposals": [proposal]})
         return {"role": "assistant", "content": "Finished"}
 
     options = dict(ask=ask, read_source=read_okf, score=lambda c, allowed: {"first": 0.85})
@@ -538,7 +549,7 @@ async def test_rejected_arguments_get_a_user_turn_before_recovery(database, tmp_
             assert [m["role"] for m in messages][-2:] == ["assistant", "user"]
             if visits == 2:
                 raise asyncio.CancelledError()
-            return call("propose_questions", {"questions": [proposal]})
+            return call("register_concepts", {"proposals": [proposal]})
         return {"role": "assistant", "content": "Done"}
 
     options = dict(ask=ask, score=lambda concept, allowed: {"first": 0.85})
@@ -548,36 +559,32 @@ async def test_rejected_arguments_get_a_user_turn_before_recovery(database, tmp_
     assert visits == 4
 
 
-@pytest.mark.parametrize("count", [1, 64, 65, 530])
-async def test_matched_feature_sampling_at_handoff(database, scenario, tmp_path, count):
+async def test_handoff_requires_saved_selection(database, scenario, tmp_path):
     from memstara.pipeline.concept_feature_matching import handoff, verify_task
     from memstara.pipeline.hypothesis_storage import open_exploration, register_concept, complete_matches
 
     plan, proposal = scenario
-    # Historical snapshots must replay the original overflow draw.
-    plan["hypothesis_policy"]["uniform_subset_on_overflow"] = 64
-    names = [f"column_{i}" for i in range(count)]
+    names = ["column_a", "column_b"]
     plan["feature_context"]["features"] = [{"column": name} for name in names]
     eid = await open_exploration(database, plan["run_tag"], tmp_path, None, 1)
     for i, concept in enumerate(proposal["predictor_concepts"]):
         cid = await register_concept(database, eid, 1, i, concept, "test", proposal["concept_origins"][i])
         await complete_matches(database, eid, cid, dict.fromkeys(names, 0.9))
     await database.execute("UPDATE memstara_hypothesis_explorations SET exploration_finished=true WHERE exploration_id=$1", eid)
+    with pytest.raises(ValueError, match="Missing final hypothesis agent selection"):
+        await handoff(database, eid, plan, 0)
+    assert await database.fetchval("SELECT count(*) FROM memstara_blackboard") == 0
+    await database.execute("UPDATE memstara_hypothesis_explorations SET final_feature_selection=$2 WHERE exploration_id=$1",
+                           eid, json.dumps({"columns": [names[1]]}))
     task_id = await handoff(database, eid, plan, 0)
     assert await handoff(database, eid, plan, 0) == task_id
     row = dict(await database.fetchrow("SELECT * FROM memstara_blackboard WHERE task_id=$1", task_id))
     evaluation = json.loads(row["evaluation"])
     columns = json.loads(row["columns"])
-    if count <= 64:
-        assert columns == names and "matched_feature_draw" not in evaluation
-    else:
-        assert 1 <= len(columns) <= 64
-        assert columns == [name for name in names if name in columns]
-        assert evaluation["matched_feature_draw"]["candidate_count"] == count
-        assert evaluation["matched_feature_draw"]["selected_count"] == len(columns)
+    assert columns == [names[1]]
     assert len(evaluation["feature_mapping"]) == len(columns) * 2
     assert {item["column"] for item in evaluation["feature_mapping"]} == set(columns)
-    assert await database.fetchval("SELECT count(*) FROM memstara_hypothesis_feature_matches") == count * 2
+    assert await database.fetchval("SELECT count(*) FROM memstara_hypothesis_feature_matches") == len(names) * 2
     await verify_task(database, row, evaluation, plan, task_id)
     with pytest.raises(ValueError, match="predictors differ"):
         await verify_task(database, {**row, "columns": []}, evaluation, plan, task_id)
@@ -602,7 +609,7 @@ async def test_no_proposal_requires_resolution(database, tmp_path, scenario, end
         if messages[-1]["role"] == "user":
             assert json.loads(messages[-1]["content"])["registered"] == 0
             if ending == "recover":
-                return call("propose_questions", {"questions": [proposal]})
+                return call("register_concepts", {"proposals": [proposal]})
             if ending == "abstain":
                 return {"role": "assistant", "content": "INSUFFICIENT_EVIDENCE: Sources do not support the relationship."}
         return {"role": "assistant", "content": ""}
@@ -709,7 +716,7 @@ async def test_final_selection_controls_data_handoff(database, scenario, tmp_pat
     row = dict(await database.fetchrow("SELECT * FROM memstara_blackboard WHERE task_id=$1", task))
     evaluation = json.loads(row["evaluation"])
     assert json.loads(row["columns"]) == selected
-    from memstara.pipeline.feature_audit import match_evidence
+    from memstara.audits.feature_audit import match_evidence
 
     mapping = evaluation["feature_mapping"][0]
     evidence = match_evidence(evaluation, plan, mapping, mapping["column"])
@@ -838,7 +845,7 @@ async def test_forced_okf_prediction_reaches_selected_column(database, scenario,
                               "packet_id": reply["packet_id"], "source_id": source, "path_ids": [path["path_id"]],
                               "reason": "Only the diagnosis label was used, independently of this relationship."}]})
             proposal = dict(predictor_concepts=[concept], rationale="Test diagnosis coding",
-                            source_ids=[source], okf_tags=["diagnosis"], concept_origins=[origin])
+                            source_ids=[source], source_tags=["diagnosis"], concept_origins=[origin])
             return call("register_concepts", {"proposals": [proposal]})
         if "registered" in reply:
             if citation_mode == "invalid_id":
@@ -880,7 +887,7 @@ async def test_forced_okf_prediction_reaches_selected_column(database, scenario,
 
 async def test_multi_source_candidate_is_one_stored_concept(database, scenario, tmp_path):
     from unittest.mock import AsyncMock
-    from memstara.pipeline import source_discovery as sd, source_extraction as extraction
+    from memstara.knowledge_sources.okf import source_discovery as sd, source_extraction as extraction
     from memstara.pipeline.exploration_session import tool
     from memstara.pipeline.hypothesis_storage import complete_matches, open_exploration
 
@@ -906,9 +913,171 @@ async def test_multi_source_candidate_is_one_stored_concept(database, scenario, 
         return call(extraction.TOOL, {"all_candidates": [{"concept": "Fatigue", "rationale": "Reported symptoms", "sources": refs}]})
     ids = await extraction.collect(database, run, state, plan, 0, ask, AsyncMock(), tool, None)
     assert len(ids) == 1, state["source_candidate_extraction"]
-    stored = json.loads(await database.fetchval("SELECT okf_evidence FROM memstara_hypothesis_concepts WHERE concept_id=$1", ids[0]))
+    stored = json.loads(await database.fetchval("SELECT concept_evidence FROM memstara_hypothesis_concepts WHERE concept_id=$1", ids[0]))
     sources = [stored, *stored["additional_sources"]]
     assert [s["discovery_source"] for s in sources] == list(sd.SEARCH)
     assert [p["status"] for s in sources for p in s["path_citations"]] == ["observed", "predicted"]
     await complete_matches(database, eid, ids[0], {"first": 0.91})
     assert await database.fetchval("SELECT count(*) FROM memstara_hypothesis_feature_matches WHERE concept_id=$1", ids[0]) == 1
+
+
+async def test_registered_json_reader_reaches_data_and_result_evidence(database, tmp_path, monkeypatch, scenario):
+    """An external reader supplies a JSON record key, without Markdown packets or graph paths."""
+    import hashlib
+    from pathlib import Path
+    from memstara import feature_evidence, research_inputs
+    from memstara.env import missing_vars
+    from memstara.knowledge_sources import model_only
+    from memstara.knowledge_sources.exploration_sources import PROVIDERS
+    from memstara.pipeline.exploration_session import ModelKnowledgeSession, proposal_tool, tool, STRINGS, TEXT
+
+    class JsonSession(ModelKnowledgeSession):
+        def tools(self, plan):
+            schema = {"type": "object", "properties": {"predictor_concepts": STRINGS, "rationale": TEXT, "record": TEXT},
+                      "required": ["predictor_concepts", "rationale", "record"]}
+            return [proposal_tool(schema), tool("read_entry", {})]
+
+        async def dispatch(self, conn, run, plan, wave, name, args):
+            if name == "read_entry":
+                return json.loads((Path(self.plan["knowledge_path"]) / "entries.json").read_text())
+            return await super().dispatch(conn, run, plan, wave, name, args)
+
+    plan, _ = scenario
+    records = {"r17": "Bearing vibration"}
+    folder = tmp_path / "records"
+    folder.mkdir()
+    (folder / "entries.json").write_text(json.dumps(records))
+
+    def inventory(root, issue):
+        file = root / "entries.json"
+        return {"documents": len(json.loads(file.read_text())), "domains": [],
+                "hashes": {"entries.json": hashlib.sha256(file.read_bytes()).hexdigest()}}
+
+    def origins(item, concepts, plan):
+        record = item["record"]
+        entries = json.loads((Path(plan["knowledge_path"]) / "entries.json").read_text())
+        if [entries.get(record)] != concepts:
+            raise ValueError("Concept does not match its record")
+        return {"concept_origins": [{"record": record, "value": entries[record]}]}
+
+    reader = SimpleNamespace(
+        external=True, server=None, bundle_env="MEMSTARA_TEST_JSON_LIBRARY", required_files=("entries.json",),
+        display_name="JSON records", inspect_bundle=inventory,
+        discovery_session=lambda *args, **kwargs: JsonSession(*args),
+        validate_label=model_only.validate_label, registration_context=model_only.registration_context,
+        evidence_mode=lambda plan: {}, source_ids=lambda item, plan: [item["record"]],
+        origin_fields=origins, registration=lambda item, contract, plan: ([], contract["concept_origins"], ""),
+        cited_source_ids=lambda origin: [origin["record"]],
+        feature_evidence=lambda origin, match: [{"source_id": origin["record"], "evidence_quote": origin["value"]}],
+    )
+    monkeypatch.setitem(PROVIDERS, "records", reader)
+    monkeypatch.setenv("MEMSTARA_RESEARCH_INPUTS_DIR", str(tmp_path / "input-registry"))
+    import os
+    dataset = tmp_path / "records-study.csv"
+    dataset.write_text("vibration_rms,temperature,load,speed,fault\n" + "".join(f"{i%7},{i%11},{i%3},{i%13},{i%2}\n" for i in range(80)))
+    config = {"name": "Records test", "knowledge_mode": "records", "knowledge_path": str(folder),
+              "dataset_path": str(dataset),
+              "target": {"column": "fault", "positive_label": "1", "negative_label": "0", "description": "Equipment failure"}}
+    record = research_inputs.register(config)
+    assert record["input_checks_passed"], record["issues"]
+    prepared = research_inputs.prepare(record["id"])
+    research_inputs.activate(prepared)
+    saved = Path(os.environ[reader.bundle_env])
+    assert (saved / "entries.json").is_file() and not (saved / "index.md").exists()
+    assert not any(reader.bundle_env in p or "AGENTIC_OKF" in p for p in missing_vars(knowledge_mode="records"))
+    plan.update(knowledge_mode="records", knowledge_path=str(saved), y_column="fault",
+                question="Predict equipment failure", feature_context={"features": [
+                    {"column": col} for col in ("vibration_rms", "temperature", "load", "speed")]})
+    turns = iter(("read", "register", "finish"))
+
+    async def ask(plan, messages):
+        turn = next(turns)
+        if turn == "read":
+            return call("read_entry", {})
+        if turn == "register":
+            assert json.loads(messages[-1]["content"]) == records
+            return call("register_concepts", {"proposals": [{"predictor_concepts": ["Bearing vibration"],
+                        "record": "r17", "rationale": "Recorded sensor measurement"}]})
+        assert json.loads(messages[-1]["content"])["registered"]
+        return {"role": "assistant", "content": "Done"}
+
+    task = await explore(database, tmp_path, plan, 0, 0, ask=ask, score=lambda concept, allowed: {"vibration_rms": 0.91})
+    row = dict(await database.fetchrow("SELECT * FROM memstara_blackboard WHERE task_id=$1", task))
+    row.update(columns=json.loads(row["columns"]), evaluation=json.loads(row["evaluation"]), result_id=1)
+    assert json.loads(row["okf_concept_ids"]) == ["r17"]
+    mapping, = row["evaluation"]["feature_mapping"]
+    assert (mapping["concept"], mapping["column"], mapping["source_id"]) == ("Bearing vibration", "vibration_rms", "r17")
+    # Exercise the production read_results projection, including decoded JSONB columns.
+    from memstara.mcp_servers.blackboard import claim_task, submit_result, read_results
+    from memstara.mcp_servers.ml import train_and_score
+    from memstara import report_inputs
+    (tmp_path / "config.json").write_text(json.dumps(plan))
+    data = json.loads(await claim_task("data", plan["run_tag"], "data-worker"))
+    assert data["task_id"] == task, data
+    subset = json.loads(slice_columns(row["columns"], "fault", plan["run_tag"]))
+    assert json.loads(await submit_result(task, subset_path=subset["path"], worker="data-worker"))["ok"]
+    ml = json.loads(await claim_task("ml", plan["run_tag"], "ml-worker"))
+    fitted = json.loads(train_and_score(ml["subset_path"], "fault"))
+    assert fitted["features"] == ["vibration_rms"], fitted
+    assert json.loads(await submit_result(task, worker="ml-worker"))["ok"]
+    assert json.loads(await claim_task("interpret", plan["run_tag"], "interpreter"))["task_id"] == task
+    assert json.loads(await submit_result(task, interpretation="Synthetic interpretation", worker="interpreter"))["ok"]
+
+    async def read(registry, name, query):
+        assert name == "read_results"
+        return json.loads(await read_results(**query))
+
+    async def explain(system, prompt, **kwargs):
+        record = json.loads(prompt)
+        assert record["interpretation"] == "Synthetic interpretation"
+        evidence = feature_evidence.lookup(tmp_path, plan["run_tag"], record["feature_evidence_reference"], "vibration_rms")
+        citation, = evidence["features"]["vibration_rms"]
+        assert (citation["concept"], citation["source_id"], citation["evidence_quote"]) == ("Bearing vibration", "r17", "Bearing vibration")
+        return "Synthetic report from r17.", {"status": "completed"}
+
+    report_tool = {"server": "memstara-blackboard", "tool_name": feature_evidence.TOOL}
+    text, receipt = await report_inputs.execute(plan, 1, tmp_path, ("report",),
+                                                {"registry": None, "tools": [report_tool]}, explain, read)
+    assert receipt["status"] == "completed" and "r17" in text
+    from memstara.audits.feature_audit import audit_rows
+    saved_result, = (await read(None, "read_results", {"run_tag": plan["run_tag"]}))["results"]
+    rows, _ = audit_rows([saved_result], {plan["run_tag"]: (tmp_path, plan)})
+    saved_origin, = json.loads(rows[0]["Cited concept sources JSON"])
+    assert saved_origin["source_id"] == "r17" and rows[0]["Actual feature"] == "vibration_rms"
+    assert rows[0]["Concept source category"] == "JSON records"
+
+
+async def test_text_documents_with_unseen_names_register_and_match_without_a_plugin(database, tmp_path, scenario):
+    from memstara.knowledge_sources import text_files
+
+    plan, _ = scenario
+    root = tmp_path / "source"
+    root.mkdir()
+    (root / "test-bench.log").write_text("Motor vibration indicates bearing wear.")
+    (root / "calibration.csv").write_text("speed,load\n10,15\n")
+    plan.update(knowledge_mode="text_files", knowledge_path=str(root), y_column="fault",
+                question="Predict equipment failure",
+                feature_context={"features": [{"column": "vibration_rms"}]},
+                knowledge_hashes=text_files.inspect_bundle(root, lambda *issue: pytest.fail(str(issue)))["hashes"])
+    actions = iter(["list", "read", "register", "finish"])
+
+    async def ask(plan, messages):
+        action = next(actions)
+        if action == "list":
+            return call("list_documents", {})
+        if action == "read":
+            assert json.loads(messages[-1]["content"])["documents"] == ["calibration.csv", "test-bench.log"]
+            return call("read_document", {"source_id": "test-bench.log"})
+        if action == "register":
+            page = json.loads(messages[-1]["content"])
+            return call("register_concepts", {"proposals": [{"predictor_concepts": ["Motor vibration"],
+                        "rationale": "Sensor evidence of wear", "source_id": page["source_id"],
+                        "offset": page["offset"], "quote": page["text"]}]})
+        assert json.loads(messages[-1]["content"])["registered"]
+        return {"role": "assistant", "content": "Done"}
+
+    task = await explore(database, tmp_path, plan, 0, 0, ask=ask, score=lambda *_: {"vibration_rms": 0.91})
+    result = await database.fetchval("SELECT evaluation FROM memstara_blackboard WHERE task_id=$1", task)
+    mapping, = json.loads(result)["feature_mapping"]
+    assert mapping["source_citations"] == [{"source_id": "test-bench.log", "offset": 0,
+                                           "evidence_quote": "Motor vibration indicates bearing wear."}]

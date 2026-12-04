@@ -16,7 +16,7 @@ import pytest
 pytest.importorskip("motoro", reason="Requires optional Motoro runtime; exercised in the full development suite")
 
 from memstara import evaluation
-from memstara.pipeline import iteration_learning as learning, question_contract as qc, board
+from memstara.pipeline import iteration_learning as learning, question_contract as qc
 from memstara.mcp_servers import blackboard as bb
 
 
@@ -41,7 +41,7 @@ def item(**extra):
     return {'target': 'TARGET', 'predictor_concepts': ['alternate mechanism'],
             'rationale': 'Knowledge suggests an alternative to weak prior AUC.', 'origin_wave': 1,
             'parent_task_ids': [7], 'learning_goal': 'Test whether the alternative mechanism explains the observation.',
-            'okf_tags': ['mechanisms'], **extra}
+            'source_tags': ['mechanisms'], **extra}
 
 
 def test_feedback_excludes_foreign_future_and_unfinished_tasks(plan):
@@ -84,23 +84,6 @@ def test_feedback_file_cannot_be_reused_by_another_run(plan):
     learning.save_feedback(learning.summarize([task()], plan, 1))
     with pytest.raises(ValueError, match='different run'):
         learning.read_feedback({**plan, 'run_tag': 'other'}, 1)
-
-
-def test_next_question_turn_receives_observed_results(plan, monkeypatch):
-    async def tool(registry, name, args):
-        if name == 'read_board':
-            assert args == {'run_tag': 'this-run', 'feedback_before_trial': 1}
-            return {'tasks': [task()]}
-        return {'questions': []}
-    monkeypatch.setattr(board, 'call_board_tool', tool)
-    call = AsyncMock()
-    monkeypatch.setattr(board, 'call_agent', call)
-    asyncio.run(board.questions_for_wave(None, {'hypothesis': 'agent'}, {'question': []},
-                                        run_tag='this-run', wave=1, want=1))
-    prompt = call.call_args.args[1]
-    assert '0.54' in prompt and 'Weak predictive evidence' in prompt
-    assert json.loads(prompt)['prior_iteration']['evidence'][0]['task_id'] == 7
-    assert 'Do not use previous AUC' not in prompt
 
 
 def test_propose_persists_followup_and_allows_changed_nearby_question(plan, monkeypatch):
@@ -146,16 +129,6 @@ def test_iterative_scoring_preserves_reserve_and_provenance(plan, tmp_path, monk
     assert result['evaluation']['validation_reserve']['status'] == 'reserved_not_evaluated'
     assert 'exploration_rows' not in result['evaluation']['validation_reserve']
     json.dumps(result, allow_nan=False)
-
-
-def test_missing_feedback_never_silently_becomes_an_independent_question(plan, monkeypatch):
-    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(side_effect=[{'questions': []}, {'error': 'DB unavailable'}]))
-    call = AsyncMock()
-    monkeypatch.setattr(board, 'call_agent', call)
-    with pytest.raises(RuntimeError, match='prior iteration'):
-        asyncio.run(board.questions_for_wave(None, {'hypothesis': 'agent'}, {'question': []},
-                                            run_tag='this-run', wave=1, want=1))
-    call.assert_not_called()
 
 
 def test_create_task_persists_lineage_and_rejects_wrong_iteration(plan, monkeypatch):

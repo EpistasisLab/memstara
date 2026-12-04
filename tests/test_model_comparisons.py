@@ -134,12 +134,12 @@ def test_real_data_to_ml_artifact_includes_baseline_and_comparisons(experiment, 
     assert 'Y' not in artifact['features']
 
 
-def test_control_transports_baseline_and_blocks_target(monkeypatch):
+def test_control_rejects_fixed_baseline_additions_and_target(monkeypatch):
     from memstara.control.request import build_argv
     for role in ('QUESTION', 'HYPOTHESIS', 'DATA', 'ML', 'INTERPRETATION', 'EXPLANATION'):
         monkeypatch.setenv(f'MEMSTARA_{role}_PROVIDER', 'openai')
         monkeypatch.setenv(f'MEMSTARA_{role}_MODEL', 'test')
-    args = build_argv({'baseline_columns': ['age', '', 'age'], 'y_column': 'Y'}, [])
-    assert json.loads(args[args.index('--baseline-columns') + 1]) == ['age']
+    with pytest.raises(ValueError, match='matched predictors only'):
+        build_argv({'baseline_columns': ['age', '', 'age'], 'y_column': 'Y'}, [])
     with pytest.raises(ValueError, match='target'):
         build_argv({'baseline_columns': ['Y'], 'y_column': 'Y'}, [])

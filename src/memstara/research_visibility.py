@@ -20,7 +20,7 @@ def selection_policy(inputs=None):
     if not path.exists():
         return {"register_bundled_demo": True, "hidden_research_ids": []}
     value = json.loads(path.read_text())
-    if not isinstance(value, dict) or set(value) - {"register_bundled_demo", "hidden_research_ids", "allowed_sources", "new_experiment_knowledge_path"}:
+    if not isinstance(value, dict) or set(value) - {"register_bundled_demo", "hidden_research_ids", "allowed_sources", "new_experiment_knowledge_path", "new_experiment_knowledge_mode"}:
         raise ValueError("Invalid app research selection configuration")
     enabled = value.get("register_bundled_demo", True)
     hidden = value.get("hidden_research_ids", [])
@@ -34,19 +34,24 @@ def selection_policy(inputs=None):
     if sources is not None and (
         not isinstance(sources, dict)
         or set(sources) != {"dataset_path", "knowledge_path"}
-        or not isinstance(sources["dataset_path"], str)
-        or not Path(sources["dataset_path"]).is_absolute()
     ):
         raise ValueError("Invalid allowed research sources")
     if sources is not None:
-        knowledge = sources["knowledge_path"]
-        choices = knowledge if isinstance(knowledge, list) else [knowledge]
-        if not choices or any(not isinstance(path, str) or not Path(path).is_absolute() for path in choices):
-            raise ValueError("Invalid allowed research sources")
+        for paths in sources.values():
+            choices = paths if isinstance(paths, list) else [paths]
+            if not choices or any(not isinstance(path, str) or not Path(path).is_absolute() for path in choices):
+                raise ValueError("Invalid allowed research sources")
     pinned = value.get("new_experiment_knowledge_path")
-    if pinned is not None and (not sources or pinned not in choices):
+    if pinned is not None and (not sources or pinned not in (
+        sources["knowledge_path"] if isinstance(sources["knowledge_path"], list) else [sources["knowledge_path"]]
+    )):
         raise ValueError("New experiment knowledge path must be an allowed source")
-    return {"new_experiment_knowledge_path": pinned, "register_bundled_demo": enabled, "hidden_research_ids": hidden, "allowed_sources": sources}
+    mode = value.get("new_experiment_knowledge_mode")
+    if mode is not None:
+        from memstara.knowledge_sources.exploration_sources import provider_for
+        if not pinned or not provider_for({"knowledge_mode": mode}).external:
+            raise ValueError("A pinned knowledge format requires an external source and its folder")
+    return {"new_experiment_knowledge_mode": mode, "new_experiment_knowledge_path": pinned, "register_bundled_demo": enabled, "hidden_research_ids": hidden, "allowed_sources": sources}
 
 
 def visible_records(records, inputs=None):
@@ -81,9 +86,10 @@ def require_source_access(configuration, inputs=None):
 
 
 def require_new_knowledge(configuration, policy=None):
-    """Apply the source pin to new OKF experiments, independently of historical access."""
+    """Apply the source pin to new experiments using research documents, independently of historical access."""
     pinned = (selection_policy() if policy is None else policy).get("new_experiment_knowledge_path")
-    if pinned and configuration.get("knowledge_mode", "okf") == "okf":
+    from memstara.knowledge_sources.exploration_sources import provider_for
+    if pinned and provider_for(configuration).external:
         actual = configuration.get("knowledge_path")
         if not actual or Path(actual).resolve() != Path(pinned).resolve():
-            raise ValueError(f"Select the saved research input using {Path(pinned).name} for new OKF experiments")
+            raise ValueError(f"Select the saved research input using {Path(pinned).name} for new experiments using research documents")

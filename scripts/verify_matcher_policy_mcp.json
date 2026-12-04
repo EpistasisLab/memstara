@@ -1,0 +1,19 @@
+{
+  "concepts": [
+    "CD4",
+    "BIKTARVY",
+    "ALT"
+  ],
+  "single_request": {
+    "concept": "BIKTARVY",
+    "feature_type": "medication"
+  },
+  "expected_single": [
+    "MED__BIKTARVY"
+  ],
+  "exclude_in_probe": [
+    "LAB__CD4",
+    "MED__BIKTARVY"
+  ],
+  "retained_feature": "LAB__ALT (SGPT)"
+}

@@ -118,16 +118,11 @@ def configuration_for_retry(record, configuration, pipeline_id, *, incomplete=Fa
         if key in frozen
     }
     if graph_recovery:
-        from memstara.pipeline.source_discovery import GRAPH_COMPARISON
-
-        policy = result["_retry_experiment_policy"].get("hypothesis_policy", {})
-        if not incomplete or policy.get("existing_graph_review") != GRAPH_COMPARISON:
-            raise ValueError("Graph recovery requires an incomplete schedule with existing graph comparison")
-        policy["recover_graph_alternative"] = True
-        if source_extraction:
-            from memstara.pipeline.source_extraction import VERSION
-
-            policy["source_candidate_extraction"] = VERSION
+        from memstara.knowledge_sources.exploration_sources import provider_for
+        configure = getattr(provider_for(frozen), "configure_graph_recovery", None)
+        if configure is None:
+            raise ValueError("The selected knowledge reader does not support graph recovery")
+        configure(result["_retry_experiment_policy"].get("hypothesis_policy", {}), incomplete, source_extraction)
     if updated_feature_selection:
         from memstara.pipeline.prompts import load_prompt
         from memstara.pipeline.experiment_policy import final_selection_record

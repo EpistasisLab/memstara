@@ -44,8 +44,9 @@ def flags(argv: list[str]) -> dict[str, str]:
 
 def test_an_empty_body_is_the_default_run():
     """A form nobody touched starts what the CLI with no flags would start."""
+    from memstara.knowledge_sources.exploration_sources import DEFAULT_MODE
     got = flags(build_argv({}, OFFERED))
-    assert got == {"--explanation-words": "250", "--trials": "3", "--waves": "1",
+    assert got == {"--knowledge-mode": DEFAULT_MODE, "--explanation-words": "250", "--trials": "3", "--waves": "1",
                    "--hypothesis-agents": "1", "--interpret-agents": "1",
                    "--y-column": "outcome", "--provider": "openai",
                    "--model": "test-deployment", "--skill": "", "--hypothesis-mode": "matcher_no_feedback"}

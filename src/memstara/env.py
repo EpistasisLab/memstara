@@ -57,7 +57,6 @@ from memstara.servers import SCANNED_MODULES, source_of
 
 #: Required for any run, whichever entry point started it.
 BASE_VARS = {
-    "AGENTIC_OKF_BUNDLE_DIR": "the knowledge-source folder",
     "MEMSTARA_DATASET_PATH": "the data csv",
     "MEMSTARA_OUTPUT_DIR": "where the subsets go",
     "MOTORO_DATABASE_URL": "core's DB — the agents and the run history",
@@ -105,22 +104,25 @@ def configuration_source() -> dict:
     return dict(_provenance)
 
 
-def missing_vars(provider: str = "", *, knowledge_mode: str = "okf", data_mode: str = "dataset") -> list[str]:
+def missing_vars(provider: str = "", *, knowledge_mode: str | None = None, data_mode: str = "dataset") -> list[str]:
     """Return every missing environment variable **at once**. An empty list means ready.
 
     Reported together so that fixing one and re-running does not simply reveal the
     next one.
     """
-    if knowledge_mode not in ("okf", "llm_only") or data_mode not in ("dataset", "proposal"):
+    from memstara.knowledge_sources.exploration_sources import provider_for
+    reader = provider_for({"knowledge_mode": knowledge_mode} if knowledge_mode else {})
+    if data_mode not in ("dataset", "proposal"):
         raise ValueError("Select supported knowledge and data modes")
     omitted = set()
-    if knowledge_mode == "llm_only":
-        omitted.add("AGENTIC_OKF_BUNDLE_DIR")
+    required = dict(BASE_VARS)
+    if reader.external:
+        required[reader.bundle_env] = "the knowledge-source folder"
     if data_mode == "proposal":
         omitted.add("MEMSTARA_DATASET_PATH")
     problems = [
         f"{name} is not set — {hint}"
-        for name, hint in BASE_VARS.items()
+        for name, hint in required.items()
         if name not in omitted and not os.environ.get(name, "").strip()
     ]
     if provider:
@@ -199,7 +201,7 @@ def allowlist_gaps() -> list[str]:
     #
     # PYDEVD_* is set by `mcp_servers/debug_hook.py` **inside its own process**, so it need not come
     # from the parent. PATH and friends are already on core's default list.
-    always = {"AGENTIC_OKF_BUNDLE_DIR", "PATH", "HOME", "PYDEVD_DISABLE_FILE_VALIDATION"}
+    always = {"PATH", "HOME", "PYDEVD_DISABLE_FILE_VALIDATION"}
 
     return sorted(name for name in read - allowed - always)
 

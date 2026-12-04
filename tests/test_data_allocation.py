@@ -32,7 +32,7 @@ def experiment(tmp_path, monkeypatch):
     plan = {'run_tag': 'run', 'config_hash': 'config', 'y_column': 'Y', 'evaluation': shared,
             'dataset_sha256': hashlib.sha256(source.read_bytes()).hexdigest(),
             'comparison_policy': {'baseline_columns': []},
-            'data_allocation_policy': {'version': allocation.PREVIOUS_VERSION},
+            'data_allocation_policy': {'version': allocation.VERSION},
             'validation_partition': evaluation.discovery_partition(frame.Y, 42),
             'combination_plan': {'total_loops': 2, 'combinations': 2,
                                 'skills': {s: [{'id': key} for key in skills] if s == 'data'
@@ -50,7 +50,7 @@ def experiment(tmp_path, monkeypatch):
     (0,.31,False),(1,.5,True),(1,.49,False),(1,.51,False),(0,float('nan'),False)])
 def test_skill_bounds(experiment, trial, fraction, accepted):
     _, plan = experiment
-    value = {'test_size': fraction, 'seed': 7, 'stratify': True}
+    value = {'test_size': fraction, 'seed': 7, 'stratify': True, 'validation_seed': 42, 'validation_size': .2, 'replicates': 1}
     spec = allocation.request(plan, trial)
     if accepted:
         assert allocation.validate(value, spec, plan['evaluation'])['test_size'] == fraction
@@ -64,7 +64,7 @@ def test_skill_bounds(experiment, trial, fraction, accepted):
 def test_invalid_agent_plans(experiment, change):
     _, plan = experiment
     with pytest.raises(ValueError):
-        allocation.validate({'test_size': .2, 'seed': 7, 'stratify': True, **change},
+        allocation.validate({'test_size': .2, 'seed': 7, 'stratify': True, 'validation_seed': 42, 'validation_size': .2, 'replicates': 1, **change},
                             allocation.request(plan, 0), plan['evaluation'])
 
 
@@ -78,7 +78,7 @@ def test_actual_ml_uses_data_plan_and_preserves_reserve(experiment, trial, fract
     source, plan = experiment
     subset = source.with_name(f'subset-{trial}.csv')
     subset.write_bytes(source.read_bytes())
-    record = allocation.prepare({'test_size': fraction, 'seed': 7, 'stratify': True},
+    record = allocation.prepare({'test_size': fraction, 'seed': 7, 'stratify': True, 'validation_seed': 42, 'validation_size': .2, 'replicates': 1},
                                 task(trial), plan, subset)
     write_context(subset, task(trial), plan, data_allocation=record)
     first = record['replicates'][0]
@@ -176,7 +176,7 @@ def test_reordered_rows_and_missing_plan_block_before_ml(experiment):
     subset = source.with_name('reordered.csv')
     pd.read_csv(source).iloc[::-1].to_csv(subset, index=False)
     with pytest.raises(ValueError, match='changed rows'):
-        allocation.prepare({'test_size': .2, 'seed': 7, 'stratify': True}, task(0), plan, subset)
+        allocation.prepare({'test_size': .2, 'seed': 7, 'stratify': True, 'validation_seed': 42, 'validation_size': .2, 'replicates': 1}, task(0), plan, subset)
     with pytest.raises(ValueError, match='requires data_plan'):
         allocation.prepare(None, task(0), plan, source)
     with pytest.raises(ValueError, match='handoff is required'):
@@ -202,7 +202,7 @@ def test_web_submit_result_routes_plan_into_ml(experiment, monkeypatch):
                'subset_path': '', 'perspective': 'fixture', 'hypothesis': 'fixture'}
     conn.fetchrow.return_value = current
     monkeypatch.setattr(bb.asyncpg, 'connect', AsyncMock(return_value=conn))
-    value = {'test_size': .5, 'seed': 7, 'stratify': True}
+    value = {'test_size': .5, 'seed': 7, 'stratify': True, 'validation_seed': 42, 'validation_size': .2, 'replicates': 1}
     result = json.loads(asyncio.run(bb.submit_result(2, subset_path=str(source), worker='data', data_plan=value)))
     assert result.get('ok'), result
     payloads = [json.loads(c.args[2]) for c in conn.execute.call_args_list
@@ -221,8 +221,10 @@ def test_web_configuration_freezes_both_skill_requests(experiment, monkeypatch, 
     source, _ = experiment
     stages = ['hypothesis','data','ml','interpreter','report']
     choices = {s: list(allocation.SKILLS) if s == 'data' else [s] for s in stages}
+    choices['hypothesis'] = ['hypothesis_general']
+    stages_by_skill = {key: stage for stage, keys in choices.items() for key in keys}
     monkeypatch.setattr(catalog, 'resolve', lambda key: {'id': key, 'title': key, 'hash': key,
-                        'stage': 'data' if key in allocation.SKILLS else key})
+                        'stage': stages_by_skill[key]})
     monkeypatch.setattr('memstara.pipeline.snapshot.load_prompt',
                         lambda role, book='', include_skill_body=False: {'system_prompt': book or role, 'goal': role,
                                                                       **({'skill_body': book} if include_skill_body else {})})

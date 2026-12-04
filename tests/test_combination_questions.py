@@ -73,12 +73,12 @@ def test_same_question_allowed_across_combinations_but_not_within_loop(monkeypat
     async def insert(sql, text, key, tags, rationale, run, wave, writer, contract):
         assert not any(r['key'] == key for r in stored)
         stored.append({'question_id': len(stored)+1, 'text': text, 'key': key,
-                       'okf_tags': tags, 'origin_run': run, 'origin_wave': wave})
+                       'source_tags': tags, 'origin_run': run, 'origin_wave': wave})
         return len(stored)
     conn.fetch.side_effect = fetch
     conn.fetchval.side_effect = insert
     monkeypatch.setattr(bb.asyncpg, 'connect', AsyncMock(return_value=conn))
-    item = {'predictor_concepts': ['age', 'history'], 'okf_tags': ['cardiac'],
+    item = {'predictor_concepts': ['age', 'history'], 'source_tags': ['cardiac'],
             'rationale': 'Supported by documented cardiac evidence.'}
     async def submit(wave):
         return json.loads(await bb.propose_questions([item], origin_run='test', origin_wave=wave))
@@ -92,22 +92,6 @@ def test_same_question_allowed_across_combinations_but_not_within_loop(monkeypat
     assert asyncio.run(submit(2))['duplicates']
 
 
-def test_combination_prompt_does_not_require_novelty_or_prior_ml_feedback(monkeypatch):
-    from memstara.pipeline import board
-    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: plan())
-    tools = AsyncMock(return_value={'questions': []})
-    agent = AsyncMock()
-    monkeypatch.setattr(board, 'call_board_tool', tools)
-    monkeypatch.setattr(board, 'call_agent', agent)
-    assert asyncio.run(board.questions_for_wave(None, {'hypothesis': 'agent'}, {'question': []},
-                                               run_tag='test', wave=3, want=1)) == ([], True)
-    prompt = agent.call_args.args[1]
-    assert json.loads(prompt)['origin_wave'] == 3
-    assert json.loads(prompt)['submission_status'] == 'no_persisted_question'
-    assert 'Do not repeat an already banked question' not in prompt
-    assert all(call.args[1] != 'read_board' for call in tools.call_args_list)
-
-
 def test_proposal_database_error_is_preserved_as_failure_feedback(tmp_path, monkeypatch):
     from memstara.mcp_servers import blackboard as bb
     p = plan()
@@ -116,7 +100,7 @@ def test_proposal_database_error_is_preserved_as_failure_feedback(tmp_path, monk
     monkeypatch.setenv('MEMSTARA_RUN_CONFIG', str(tmp_path / 'config.json'))
     monkeypatch.setattr(bb.asyncpg, 'connect', AsyncMock(side_effect=ConnectionError('fixture unavailable')))
     response = json.loads(asyncio.run(bb.propose_questions([{
-        'predictor_concepts': ['age'], 'okf_tags': ['cardiac'],
+        'predictor_concepts': ['age'], 'source_tags': ['cardiac'],
         'rationale': 'Supported by documented evidence.'}], origin_run='test', origin_wave=1)))
     assert response['error']
     checkpoint = Checkpoint(tmp_path)

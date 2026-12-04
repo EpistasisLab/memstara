@@ -13,14 +13,12 @@ import re
 import os
 from pathlib import Path
 
-from memstara.pipeline.archived_concept_assessment import is_archived_assessment_stage
+
+from memstara.knowledge_sources.exploration_sources import PROVIDERS
 
 VERSION = "durable_paused_agents_v1"
 TOOLS = frozenset(
     {
-        "okf_list_domains",
-        "okf_search",
-        "okf_read",
         "describe_dataset",
         "match_concepts",
         "match_concept",
@@ -39,11 +37,10 @@ TOOLS = frozenset(
         "read_context_payload",
         # Local, run-scoped reads/receipts. Interrupted tools still require a
         # durable pause receipt; preview budgets are persisted across restarts.
-        "okf_browse",
         "lookup_predictor_catalog",
         "review_candidate",
     }
-)
+).union(*(provider.read_tools for provider in PROVIDERS.values()))
 
 
 def digest(value):
@@ -71,8 +68,7 @@ def metadata(root, args, kwargs, phase):
         "run_tag": config.get("run_tag"),
     }
     record["safe"] = bool(
-        re.fullmatch(r"(question[\d-]*|(?:concept-evidence-review|question-review)-\d+|hypothesis\d*|data#?\d*|ml#?\d*|interpret(?:er)?#?\d*|report)", stage)
-        and (not is_archived_assessment_stage(stage) or not tools)
+        re.fullmatch(r"(question[\d-]*|hypothesis\d*|data#?\d*|ml#?\d*|interpret(?:er)?#?\d*|report)", stage)
         and set(tools) <= TOOLS
         and record["config_hash"]
         and record["run_tag"]

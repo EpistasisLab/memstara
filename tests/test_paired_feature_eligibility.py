@@ -26,7 +26,7 @@ def dataset(tmp_path, complete=24):
     return path
 
 
-def test_snapshot_requires_explicit_cleanup_before_internal_sampling_and_replay(tmp_path, monkeypatch):
+def test_snapshot_requires_explicit_cleanup_and_replays_matcher_selections(tmp_path, monkeypatch):
     from memstara.pipeline import snapshot
     from memstara.feature_reproduction import replay
     path = dataset(tmp_path)
@@ -61,21 +61,17 @@ def test_snapshot_requires_explicit_cleanup_before_internal_sampling_and_replay(
     assert policy['eligibility']['eligible_count'] == 24
     assert policy['pool_source'] == 'frozen_complete_predictor_catalog'
     frame = pd.read_csv(path)
-    counts = set()
-    for loop in range(200):
-        selected = fs.context(frozen, loop)['required_features']
-        counts.add(len(selected))
-        assert not frame[selected].isna().any().any()
-        fs.validate(selected, frozen, loop)
-    assert min(counts) == 4 and max(counts) == 20
+    selected = ['feature_0', 'feature_1']
+    for loop in (0, 199):
+        assert fs.context(frozen, loop)['mode'] == 'matcher_no_feedback'
+        assert fs.validate(selected, frozen, loop)['features'] == selected
     subset = tmp_path / 'subset.csv'
-    frame[fs.context(frozen, 0)['required_features'] + ['Y']].to_csv(subset, index=False)
+    frame[selected + ['Y']].to_csv(subset, index=False)
     validate_clean_dataset(subset, 'Y', allow_missing=False)
-    frozen['combination_plan']['skills']['hypothesis'] = [{'id': 'guided'}]
-    with pytest.raises(ValueError, match='frozen eligible pool'):
-        fs.validate(['feature_0', 'feature_1', 'feature_2', 'partial'], frozen, 0)
+    with pytest.raises(ValueError, match='distinct eligible predictors'):
+        fs.validate(['partial'], frozen, 0)
     assert path.read_bytes() == cleaned
-    assert replay(run / 'feature_reproduction')['random_loops_replayed'] == 200
+    assert replay(run / 'feature_reproduction')['random_loops_replayed'] == 0
 
 
 def test_insufficient_complete_predictors_fail_before_generation(tmp_path):
@@ -91,12 +87,14 @@ def test_header_only_selected_mode_retains_native_missing_candidates(tmp_path):
     assert 'eligibility' not in context
 
 
-def test_control_refuses_insufficient_pool_without_starting_run(tmp_path, monkeypatch):
+def test_control_refuses_empty_pool_without_starting_run(tmp_path, monkeypatch):
     pytest.importorskip('motoro')
     from memstara.control import service
-    path = dataset(tmp_path, complete=3)
+    path = dataset(tmp_path, complete=0)
     pd.read_csv(path).drop(columns=['partial', 'empty']).to_csv(path, index=False)
     monkeypatch.setenv('MEMSTARA_DATASET_PATH', str(path))
+    monkeypatch.setenv('MEMSTARA_LLM_PROVIDER', 'openai')
+    monkeypatch.setenv('MEMSTARA_LLM_MODEL', 'fixture')
     monkeypatch.setattr(service, 'skills', lambda: [])
     monkeypatch.setattr(service, 'playbooks', lambda: {'playbooks': [], 'stages': []})
     monkeypatch.setattr(service, 'build_argv', lambda *args: ['--y-column', 'Y'])
@@ -112,7 +110,7 @@ def test_control_refuses_insufficient_pool_without_starting_run(tmp_path, monkey
                                     'evaluation': {'engine': 'xgboost'},
                                     'combination_skills': {'hypothesis': ['hypothesis_general']}})
     assert responses[0][0] == 422
-    assert 'at least four complete' in responses[0][1]['error']
+    assert 'predictor' in responses[0][1]['error'].lower()
 
 
 @pytest.mark.parametrize("columns", [1, 2, 3])

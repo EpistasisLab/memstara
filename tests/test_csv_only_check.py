@@ -19,8 +19,9 @@ def test_csv_check_needs_only_file_and_preserves_source(tmp_path):
     assert path.read_bytes() == raw
     assert 'configuration' not in result
     assert 'execution_ready' not in result
+    assert config({'name': 'study', 'dataset_path': str(path)})['knowledge_mode'] == 'llm_only'
     with pytest.raises(ValueError, match='knowledge_path is required'):
-        config({'name': 'study', 'dataset_path': str(path)})
+        config({'name': 'study', 'dataset_path': str(path), 'knowledge_mode': 'text_files'})
 
 
 @pytest.mark.parametrize('raw', [b'', b'age,age\n1,2\n', b'age,target\n1\n', b'age\n\xff\n', b'age\n\0\n'])
@@ -50,7 +51,9 @@ def test_binary_suggestions_only_cover_exact_observed_zero_one(tmp_path):
 
 def test_heart_failure_preset_is_explicit_and_schema_specific():
     from memstara.dataset_upload import setup_options
-    from memstara.heart_failure_demo import FEATURES, TARGET
+    from memstara.bundled_study import recipe_for
+    recipe = recipe_for()
+    FEATURES, TARGET = recipe["features"], recipe["research"]["target"]["column"]
     options = setup_options([*FEATURES, TARGET])
     assert options['preset']['target']['column'] == TARGET
     assert options['preset']['target']['positive_label'] == '1'

@@ -1,7 +1,5 @@
 # This test imports local code from ../src/memstara/pipeline/core.py and
 # ../src/memstara/pipeline/board.py.
-# Cases include "startup preflight accepts isolated tools but rejects missing required tool" and
-# "final submission is verified before reporting empty".
 # Some cases replace core.ModelConfig and core._ensure_agent with test doubles; follow those
 # substitutions when interpreting the assertions.
 import asyncio
@@ -19,7 +17,7 @@ from test_question_contract import PLAN, ITEM
 
 
 def plan():
-    return {**PLAN, 'question_input_policy': qi.VERSION,
+    return {**PLAN, 'knowledge_mode': 'okf', 'question_input_policy': qi.VERSION,
             'question_feasibility_policy': 'explicit_columns_v1',
             'feature_context': {'features': [{'column': 'PRIVATE_CSV_COLUMN', 'meaning': 'PRIVATE_DEFINITION'}]},
             'research_profile': {'configuration': {'dataset_path': '/secret.csv', 'predictor_types': {'PRIVATE_CSV_COLUMN': 'continuous'}}},
@@ -38,14 +36,15 @@ def test_startup_preflight_accepts_isolated_tools_but_rejects_missing_required_t
     if condition == 'no_okf':
         p['knowledge_policy'] = {'mode': 'no_okf'}
     monkeypatch.setattr('memstara.evaluation.active_plan', lambda: p)
-    names = qi.TOOLS | {'read_question_catalog', 'lookup_predictor_catalog', 'review_candidate'}
+    reader_tools = {'okf_read', 'okf_search', 'okf_list_domains'}
+    names = qi.TOOLS | reader_tools | {'read_question_catalog', 'lookup_predictor_catalog', 'review_candidate'}
     registry = SimpleNamespace(
         servers={'s': SimpleNamespace(name='memstara-blackboard', owner_id=None)},
         get_all_tools=lambda **kw: [{'server': 'memstara-blackboard', 'tool_name': n} for n in names],
     )
     required = core.question_tool_names(p)
     available = core.tools_for(registry, core.QUESTION_SERVERS, only=required)
-    assert {t['tool_name'] for t in available} == (qi.TOOLS if condition == 'okf' else {'propose_questions'})
+    assert {t['tool_name'] for t in available} == (qi.TOOLS | reader_tools if condition == 'okf' else {'propose_questions'})
     require_tools({'question': available}, {'question': required}, tmp_path)
     assert not (tmp_path / 'pipeline_failure.json').exists()
     for missing in required:
@@ -56,7 +55,7 @@ def test_startup_preflight_accepts_isolated_tools_but_rejects_missing_required_t
 
 
 def test_legacy_startup_requirements_are_not_rewritten():
-    assert core.question_tool_names(PLAN) == core.QUESTION_TOOLS
+    assert core.question_tool_names({**PLAN, 'knowledge_mode': 'okf'}) == core.QUESTION_TOOLS | {'okf_read', 'okf_search', 'okf_list_domains'}
     assert 'read_question_catalog' in core.question_tool_names(PLAN)
 
 
@@ -95,38 +94,6 @@ def test_question_cannot_submit_column_mapping(field):
         qc.make_contract({**ITEM, field: [{'column': 'PRIVATE_CSV_COLUMN'}]}, plan())
 
 
-@pytest.mark.parametrize('no_knowledge', [False, True])
-def test_separate_question_agent_never_receives_dataset_or_repair_context(monkeypatch, no_knowledge):
-    p = plan()
-    if no_knowledge:
-        from memstara.pipeline.no_knowledge import VERSION
-        p.update(no_knowledge_condition=True, no_knowledge_isolation=VERSION)
-        p['books']['hypothesis'] = ['hiv-no-knowledge']
-        p['prompts']['board/question:hiv-no-knowledge'] = p['prompts']['board/question:addiction-psychiatric']
-    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: p)
-    monkeypatch.setattr('memstara.stage_models.for_stage', lambda *a: {})
-    monkeypatch.setattr(core, 'ModelConfig', lambda **kw: {})
-    ensure = AsyncMock(return_value=SimpleNamespace(id='question-only-agent'))
-    monkeypatch.setattr(core, '_ensure_agent', ensure)
-    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(side_effect=[{'questions': []}, {'questions': [
-        {'question_id': 1, 'origin_run': 'new-run', 'origin_wave': 0, 'writer': 'hypothesis'}]}]))
-    call = AsyncMock(return_value=('saved', {}))
-    monkeypatch.setattr(board, 'call_agent', call)
-    monkeypatch.setattr('memstara.pipeline.question_repair.retry_instructions', lambda *a: pytest.fail('repair leak'))
-    monkeypatch.setattr('memstara.pipeline.question_regeneration.writer_feedback', lambda *a: pytest.fail('feedback leak'))
-    monkeypatch.setattr('memstara.pipeline.mapping_feedback.instructions', lambda *a: pytest.fail('mapping feedback leak'))
-    rows, _ = asyncio.run(board.questions_for_wave(None, {'hypothesis': 'mapping-agent'},
-        {'question': [{'tool_name': 'lookup_predictor_catalog'}, {'tool_name': 'propose_questions'}]},
-        run_tag='new-run', wave=0, want=1))
-    assert rows[0]['question_id'] == 1
-    assert call.call_args.args[0] == 'question-only-agent'
-    serialized = json.dumps(call.call_args.args) + json.dumps(call.call_args.kwargs['tools'])
-    for secret in ['PRIVATE_CSV_COLUMN', 'PRIVATE_DEFINITION', '/secret.csv']:
-        assert secret not in serialized
-    assert ensure.call_args.kwargs['system_prompt'] == 'Frozen question skill'
-    assert {t['tool_name'] for t in call.call_args.kwargs['tools']} == {'propose_questions'}
-
-
 def test_historical_question_execution_fails_closed_without_model_call(monkeypatch):
     monkeypatch.setattr('memstara.evaluation.active_plan', lambda: PLAN)
     monkeypatch.setattr(board, 'require_ownership', lambda: None)
@@ -152,8 +119,8 @@ def test_submission_prompt_does_not_require_mapping(monkeypatch):
     assert json.loads(qi.instructions(plan())) == {"target": plan()["y_column"]}
 
 
-@pytest.mark.parametrize('stage', ['question0-1', 'concept-evidence-review-7'])
-def test_call_boundary_does_not_append_research_or_feature_metadata(monkeypatch, stage):
+def test_call_boundary_does_not_append_research_or_feature_metadata(monkeypatch):
+    stage = "question0-1"
     p = plan()
     monkeypatch.setattr('memstara.evaluation.active_plan', lambda: p)
     monkeypatch.setattr(board, 'require_ownership', lambda: None)
@@ -165,7 +132,7 @@ def test_call_boundary_does_not_append_research_or_feature_metadata(monkeypatch,
     monkeypatch.setattr(board, 'create_run', create)
     with pytest.raises(Captured):
         asyncio.run(board._call_agent_uncontrolled('question-only', qi.instructions(p),
-                    tools=[] if stage.startswith('concept-evidence-review') else [{'tool_name': 'propose_questions'}],
+                    tools=[{'tool_name': 'propose_questions'}],
                     registry=None, stage=stage))
     content = create.call_args.kwargs['user_input']
     assert json.loads(content) == {'target': p['y_column']}
@@ -190,31 +157,3 @@ def test_answering_task_can_map_concept_only_question(tmp_path, monkeypatch):
     result = json.loads(asyncio.run(bb.create_task('new-run', 0, qc.question_text(contract), qc.hypothesis_text(contract),
                          ['X', 'Z'], 'FIXED_TARGET', ['source'], 1, mapping)))
     assert result.get('task_id') == 123, result
-
-
-@pytest.mark.parametrize('outcome', ['saved', 'empty', 'unavailable'])
-def test_final_submission_is_verified_before_reporting_empty(monkeypatch, outcome):
-    p = plan()
-    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: p)
-    monkeypatch.setattr('memstara.stage_models.for_stage', lambda *a: {})
-    monkeypatch.setattr(core, 'ModelConfig', lambda **kw: {})
-    monkeypatch.setattr(core, '_ensure_agent', AsyncMock(return_value=SimpleNamespace(id='question-agent')))
-    rejected = {'question_id': 31, 'origin_run': 'r', 'origin_wave': 106, 'writer': 'hypothesis'}
-    replacement = {**rejected, 'question_id': 32}
-    final = {'questions': [rejected, replacement]} if outcome == 'saved' else (
-        {'error': 'database unavailable'} if outcome == 'unavailable' else {'questions': [rejected]})
-    read = AsyncMock(side_effect=[{'questions': [rejected]}, {'questions': [rejected]}, final])
-    monkeypatch.setattr(board, 'call_board_tool', read)
-    call = AsyncMock()
-    monkeypatch.setattr(board, 'call_agent', call)
-    operation = qi.generate(board, None, {'hypothesis': 'mapper'}, {'question': []},
-                            run_tag='r', wave=106, want=1,
-                            excluded_question_ids=frozenset({31}), writer='hypothesis')
-    if outcome == 'unavailable':
-        with pytest.raises(RuntimeError, match='Question bank unavailable'):
-            asyncio.run(operation)
-    else:
-        rows, _ = asyncio.run(operation)
-        assert rows == ([replacement] if outcome == 'saved' else [])
-    assert read.await_count == 3
-    assert call.await_count == 2

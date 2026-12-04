@@ -1,0 +1,226 @@
+{
+  "target": "outcome",
+  "intercept": -0.3,
+  "strong_weights": {
+    "LBXGH": 1.1,
+    "BMXBMI": 0.9,
+    "RIDAGEYR": 0.7,
+    "BPXSY1": 0.6
+  },
+  "weak_weights": {
+    "LBDLDL": 0.25,
+    "LBXCRP": 0.2
+  },
+  "signals": {
+    "RIDAGEYR": [
+      "normal",
+      58,
+      13,
+      18,
+      95,
+      0
+    ],
+    "BMXBMI": [
+      "normal",
+      28.5,
+      5.8,
+      15,
+      55,
+      1
+    ],
+    "LBXGH": [
+      "normal",
+      6.1,
+      1.3,
+      4.0,
+      14.0,
+      1
+    ],
+    "BPXSY1": [
+      "normal",
+      131,
+      18,
+      85,
+      210,
+      0
+    ],
+    "LBDLDL": [
+      "normal",
+      115,
+      33,
+      35,
+      260,
+      0
+    ],
+    "LBXCRP": [
+      "lognormal",
+      0.4,
+      0.9,
+      0.1,
+      60,
+      2
+    ]
+  },
+  "decoys": {
+    "BPXDI1": [
+      74,
+      11,
+      40,
+      120,
+      0
+    ],
+    "BMXWAIST": [
+      98,
+      15,
+      55,
+      160,
+      1
+    ],
+    "BMXHT": [
+      167,
+      10,
+      140,
+      200,
+      1
+    ],
+    "LBXTC": [
+      190,
+      38,
+      90,
+      340,
+      0
+    ],
+    "LBDHDD": [
+      53,
+      15,
+      20,
+      120,
+      0
+    ],
+    "LBXTR": [
+      135,
+      70,
+      30,
+      600,
+      0
+    ],
+    "LBXSAL": [
+      4.2,
+      0.35,
+      2.5,
+      5.5,
+      2
+    ],
+    "LBXSATSI": [
+      24,
+      11,
+      5,
+      120,
+      0
+    ],
+    "LBXSASSI": [
+      23,
+      9,
+      6,
+      110,
+      0
+    ],
+    "LBXSCR": [
+      0.9,
+      0.25,
+      0.3,
+      3.0,
+      2
+    ],
+    "LBXSUA": [
+      5.5,
+      1.4,
+      2.0,
+      12.0,
+      1
+    ],
+    "LBXWBCSI": [
+      7.2,
+      2.0,
+      2.0,
+      18.0,
+      1
+    ],
+    "LBXHGB": [
+      14.0,
+      1.5,
+      8.0,
+      19.0,
+      1
+    ],
+    "LBXPLTSI": [
+      250,
+      60,
+      80,
+      500,
+      0
+    ],
+    "LBXSNASI": [
+      139,
+      2.5,
+      128,
+      150,
+      0
+    ],
+    "LBXSKSI": [
+      4.1,
+      0.4,
+      2.8,
+      6.0,
+      1
+    ],
+    "URXUMA": [
+      18,
+      45,
+      1,
+      900,
+      1
+    ],
+    "LBXSTB": [
+      0.7,
+      0.3,
+      0.1,
+      3.0,
+      2
+    ]
+  },
+  "noise_columns": 16,
+  "documents": {
+    "aging_demographics.md": "---\ntype: risk_factor\ntitle: Chronological age as a baseline risk axis\ndescription: Age explains baseline risk in nearly every outcome model.\ntags:\n  - demographic\n  - baseline\n  - strong-evidence\nvariables:\n  - RIDAGEYR\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Chronological age as a baseline risk axis\n\nAge correlates broadly with the other risk factors, so omitting it inflates their apparent effects. For prediction it carries substantial explanatory power on its own.\n",
+    "bilirubin.md": "---\ntype: biomarker\ntitle: Total bilirubin\ndescription: Bilirubin reflects haem turnover and hepatic conjugation.\ntags:\n  - laboratory\n  - hepatic\nvariables:\n  - LBXSTB\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Total bilirubin\n\nBilirubin rises in haemolysis and in hepatic dysfunction, and is mildly elevated in Gilbert syndrome, which is benign and common.\n",
+    "central_adiposity.md": "---\ntype: risk_factor\ntitle: Waist circumference as central adiposity\ndescription: Waist circumference is proposed as a measure of central fat distribution.\ntags:\n  - metabolic\n  - anthropometric\nvariables:\n  - BMXWAIST\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Waist circumference as central adiposity\n\nWaist circumference is argued to capture visceral fat better than body mass index. Measurement protocols differ between studies, which limits comparability.\n",
+    "cohort_description.md": "---\ntype: metadata\ntitle: Cohort composition\ndescription: Summary of the cohort this bundle refers to.\ntags:\n  - study-design\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Cohort composition\n\nA retrospective cohort of adult outpatients. Children and pregnant patients were excluded. Context, not grounds for selecting a variable.\n",
+    "diastolic_pressure.md": "---\ntype: risk_factor\ntitle: Diastolic blood pressure\ndescription: Diastolic pressure is part of the standard blood pressure pair.\ntags:\n  - cardiovascular\n  - vital-sign\nvariables:\n  - BPXDI1\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Diastolic blood pressure\n\nDiastolic pressure is recorded alongside systolic. Its prognostic value is weaker in older cohorts, where arterial stiffening lowers it while risk rises.\n",
+    "dietary_sodium.md": "---\ntype: risk_factor\ntitle: Dietary sodium intake\ndescription: Daily sodium intake is thought to affect outcome through blood pressure.\ntags:\n  - lifestyle\n  - nutrition\nvariables:\n  - DR1TSODI\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Dietary sodium intake\n\nTwenty-four-hour urinary excretion is the reference measurement but is almost never present in clinical records.\n\n**Note**: this variable is not present in every dataset.\n",
+    "electrolytes.md": "---\ntype: biomarker\ntitle: Serum sodium and potassium\ndescription: Sodium and potassium are the routine electrolyte pair.\ntags:\n  - laboratory\nvariables:\n  - LBXSNASI\n  - LBXSKSI\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Serum sodium and potassium\n\nElectrolytes are tightly regulated, so values outside the reference range usually reflect acute illness or medication rather than chronic risk.\n",
+    "glycemic_control.md": "---\ntype: risk_factor\ntitle: Glycemic control and adverse outcome risk\ndescription: Glycated haemoglobin is the most consistently reported correlate of outcome risk across cohorts.\ntags:\n  - metabolic\n  - diabetes\n  - strong-evidence\nvariables:\n  - LBXGH\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Glycemic control and adverse outcome risk\n\nGlycated haemoglobin reflects average blood glucose over the preceding two to three months. Observational studies repeatedly find outcome risk rising monotonically with each percentage point, and an independent contribution persists after adjusting for other metabolic markers.\n\nRelated: [adiposity](obesity_adiposity), [inflammation](inflammatory_burden)\n",
+    "haemoglobin.md": "---\ntype: biomarker\ntitle: Haemoglobin concentration\ndescription: Haemoglobin defines anaemia and varies with sex.\ntags:\n  - laboratory\n  - haematology\nvariables:\n  - LBXHGB\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Haemoglobin concentration\n\nHaemoglobin is used to define anaemia. Thresholds differ by sex, so an unadjusted value is hard to interpret.\n",
+    "hdl_cholesterol.md": "---\ntype: risk_factor\ntitle: HDL cholesterol\ndescription: HDL cholesterol is conventionally described as protective.\ntags:\n  - cardiovascular\n  - laboratory\nvariables:\n  - LBDHDD\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# HDL cholesterol\n\nHDL cholesterol is inversely associated with cardiovascular events in observational data, though trials raising it have not reduced events.\n",
+    "hypertension_systolic.md": "---\ntype: risk_factor\ntitle: Systolic blood pressure and vascular risk\ndescription: Systolic pressure indexes vascular load and is associated with outcome.\ntags:\n  - cardiovascular\n  - vital-sign\n  - strong-evidence\nvariables:\n  - BPXSY1\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Systolic blood pressure and vascular risk\n\nSystolic blood pressure is a basic element of cardiovascular risk stratification. In older populations the systolic value discriminates outcome better than the diastolic one. Single readings vary considerably.\n",
+    "index.md": "# Sample OKF bundle\n\nSynthetic bundle holding 29 concepts.\n\n- [Glycemic control and adverse outcome risk](glycemic_control) — Glycated haemoglobin is the most consistently reported correlate of outcome risk across cohorts.\n- [Adiposity as a modifiable risk factor](obesity_adiposity) — Body mass index is the archetypal modifiable factor raising outcome risk through metabolic pathways.\n- [Systolic blood pressure and vascular risk](hypertension_systolic) — Systolic pressure indexes vascular load and is associated with outcome.\n- [Chronological age as a baseline risk axis](aging_demographics) — Age explains baseline risk in nearly every outcome model.\n- [LDL cholesterol in risk models](lipid_ldl) — LDL cholesterol is associated with cardiovascular outcome, though the effect is moderate.\n- [Systemic inflammation](inflammatory_burden) — C-reactive protein reflects systemic inflammatory burden and shows a weak association with outcome.\n- [Diastolic blood pressure](diastolic_pressure) — Diastolic pressure is part of the standard blood pressure pair.\n- [Waist circumference as central adiposity](central_adiposity) — Waist circumference is proposed as a measure of central fat distribution.\n- [Standing height](stature) — Standing height, a component of body mass index.\n- [Total cholesterol](total_cholesterol) — Total cholesterol aggregates the lipid fractions into one figure.\n- [HDL cholesterol](hdl_cholesterol) — HDL cholesterol is conventionally described as protective.\n- [Serum triglycerides](triglycerides) — Triglycerides reflect recent dietary intake as much as chronic state.\n- [Serum albumin](serum_albumin) — Albumin is used as a nutritional and hepatic synthetic marker.\n- [Hepatic transaminases](liver_enzymes) — Alanine and aspartate aminotransferase indicate hepatocellular injury.\n- [Serum creatinine](renal_function) — Creatinine is the routine index of glomerular filtration.\n- [Serum uric acid](uric_acid) — Uric acid has been proposed as a cardiometabolic marker.\n- [White blood cell count](leukocyte_count) — Leukocyte count is a coarse inflammatory index.\n- [Haemoglobin concentration](haemoglobin) — Haemoglobin defines anaemia and varies with sex.\n- [Platelet count](platelets) — Platelet count relates to thrombotic and inflammatory states.\n- [Serum sodium and potassium](electrolytes) — Sodium and potassium are the routine electrolyte pair.\n- [Urinary albumin](urinary_albumin) — Urinary albumin indicates glomerular leakage.\n- [Total bilirubin](bilirubin) — Bilirubin reflects haem turnover and hepatic conjugation.\n- [Weekly physical activity volume](physical_activity) — Weekly minutes of moderate activity are repeatedly reported to lower outcome risk.\n- [Dietary sodium intake](dietary_sodium) — Daily sodium intake is thought to affect outcome through blood pressure.\n- [Sleep duration and efficiency](sleep_quality) — Reduced sleep efficiency has been linked to worse metabolic outcomes.\n- [Socioeconomic position](socioeconomic_status) — Income-to-poverty ratio is frequently named as a social determinant of outcome.\n- [Cohort composition](cohort_description) — Summary of the cohort this bundle refers to.\n- [Measurement protocol notes](measurement_protocol) — How and when measurements were taken.\n- [Missingness patterns](missingness_notes) — Observations about the pattern of missing values.\n",
+    "inflammatory_burden.md": "---\ntype: biomarker\ntitle: Systemic inflammation\ndescription: C-reactive protein reflects systemic inflammatory burden and shows a weak association with outcome.\ntags:\n  - inflammation\n  - laboratory\n  - moderate-evidence\nvariables:\n  - LBXCRP\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Systemic inflammation\n\nC-reactive protein is heavily skewed, so a log transform is customary. It rises sharply during acute infection, which makes a single reading hard to interpret.\n",
+    "leukocyte_count.md": "---\ntype: biomarker\ntitle: White blood cell count\ndescription: Leukocyte count is a coarse inflammatory index.\ntags:\n  - laboratory\n  - inflammation\nvariables:\n  - LBXWBCSI\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# White blood cell count\n\nWhite cell count rises in infection, in smoking and under stress, making it a blunt inflammatory marker compared with specific acute-phase proteins.\n",
+    "lipid_ldl.md": "---\ntype: risk_factor\ntitle: LDL cholesterol in risk models\ndescription: LDL cholesterol is associated with cardiovascular outcome, though the effect is moderate.\ntags:\n  - cardiovascular\n  - laboratory\n  - moderate-evidence\nvariables:\n  - LBDLDL\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# LDL cholesterol in risk models\n\nLDL cholesterol has been studied for decades, but its independent contribution often shrinks once other metabolic markers enter the model. Statin use is a common confounder.\n",
+    "liver_enzymes.md": "---\ntype: biomarker\ntitle: Hepatic transaminases\ndescription: Alanine and aspartate aminotransferase indicate hepatocellular injury.\ntags:\n  - laboratory\n  - hepatic\nvariables:\n  - LBXSATSI\n  - LBXSASSI\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Hepatic transaminases\n\nThe transaminases rise with hepatocellular injury of any cause. Their ratio is sometimes used to suggest aetiology, with weak discrimination.\n",
+    "log.md": "# Change log\n\n- {{stamp}} · process:make_sample_data · bundle created (29 concepts)\n",
+    "measurement_protocol.md": "---\ntype: metadata\ntitle: Measurement protocol notes\ndescription: How and when measurements were taken.\ntags:\n  - study-design\n  - quality\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Measurement protocol notes\n\nBlood was drawn fasting. Blood pressure is the mean of two seated readings after five minutes of rest. Not grounds for selecting a variable.\n",
+    "missingness_notes.md": "---\ntype: metadata\ntitle: Missingness patterns\ndescription: Observations about the pattern of missing values.\ntags:\n  - quality\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Missingness patterns\n\nLaboratory tests are ordered on clinical indication, so missingness is unlikely to be at random. Not grounds for selecting a variable.\n",
+    "obesity_adiposity.md": "---\ntype: risk_factor\ntitle: Adiposity as a modifiable risk factor\ndescription: Body mass index is the archetypal modifiable factor raising outcome risk through metabolic pathways.\ntags:\n  - metabolic\n  - anthropometric\n  - strong-evidence\nvariables:\n  - BMXBMI\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Adiposity as a modifiable risk factor\n\nBody mass index is derived from height and weight and is present in almost every clinical record. It acts on outcome through insulin resistance and chronic inflammation. It overlaps with glycaemic markers but retains independent explanatory power.\n\nRelated: [glycemic control](glycemic_control)\n",
+    "physical_activity.md": "---\ntype: risk_factor\ntitle: Weekly physical activity volume\ndescription: Weekly minutes of moderate activity are repeatedly reported to lower outcome risk.\ntags:\n  - lifestyle\n  - behavioral\nvariables:\n  - PAQ620\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Weekly physical activity volume\n\nActivity volume shows a protective effect across cohorts, though self-report introduces considerable measurement error.\n\n**Note**: this variable is not present in every dataset.\n",
+    "platelets.md": "---\ntype: biomarker\ntitle: Platelet count\ndescription: Platelet count relates to thrombotic and inflammatory states.\ntags:\n  - laboratory\n  - haematology\nvariables:\n  - LBXPLTSI\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Platelet count\n\nPlatelet count is elevated as an acute-phase response and reduced in hypersplenism, so it moves for many unrelated reasons.\n",
+    "renal_function.md": "---\ntype: biomarker\ntitle: Serum creatinine\ndescription: Creatinine is the routine index of glomerular filtration.\ntags:\n  - laboratory\n  - renal\nvariables:\n  - LBXSCR\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Serum creatinine\n\nCreatinine depends on muscle mass as well as filtration, so it misclassifies at the extremes of body composition.\n",
+    "serum_albumin.md": "---\ntype: biomarker\ntitle: Serum albumin\ndescription: Albumin is used as a nutritional and hepatic synthetic marker.\ntags:\n  - laboratory\n  - nutrition\nvariables:\n  - LBXSAL\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Serum albumin\n\nAlbumin falls in inflammation and in liver disease, so it is nonspecific as a marker of any one condition.\n",
+    "sleep_quality.md": "---\ntype: risk_factor\ntitle: Sleep duration and efficiency\ndescription: Reduced sleep efficiency has been linked to worse metabolic outcomes.\ntags:\n  - lifestyle\n  - behavioral\nvariables:\n  - SLD012\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Sleep duration and efficiency\n\nSleep efficiency is measured by actigraphy or polysomnography. Most studies are small, so the evidence is weak.\n\n**Note**: this variable is not present in every dataset.\n",
+    "socioeconomic_status.md": "---\ntype: risk_factor\ntitle: Socioeconomic position\ndescription: Income-to-poverty ratio is frequently named as a social determinant of outcome.\ntags:\n  - demographic\n  - social\nvariables:\n  - INDFMPIR\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Socioeconomic position\n\nIncome position acts on outcome through access to care and health behaviours. Definitions differ between cohorts.\n\n**Note**: this variable is not present in every dataset.\n",
+    "stature.md": "---\ntype: descriptor\ntitle: Standing height\ndescription: Standing height, a component of body mass index.\ntags:\n  - anthropometric\nvariables:\n  - BMXHT\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Standing height\n\nHeight is recorded as a component of body mass index. On its own it is rarely treated as a risk factor.\n",
+    "total_cholesterol.md": "---\ntype: risk_factor\ntitle: Total cholesterol\ndescription: Total cholesterol aggregates the lipid fractions into one figure.\ntags:\n  - cardiovascular\n  - laboratory\nvariables:\n  - LBXTC\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Total cholesterol\n\nTotal cholesterol sums the lipid fractions and so obscures the opposing directions of the HDL and LDL components. Fraction-specific measures are usually preferred.\n",
+    "triglycerides.md": "---\ntype: risk_factor\ntitle: Serum triglycerides\ndescription: Triglycerides reflect recent dietary intake as much as chronic state.\ntags:\n  - metabolic\n  - laboratory\nvariables:\n  - LBXTR\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Serum triglycerides\n\nTriglycerides vary strongly with fasting status and recent meals, so a single measurement is noisy.\n",
+    "uric_acid.md": "---\ntype: biomarker\ntitle: Serum uric acid\ndescription: Uric acid has been proposed as a cardiometabolic marker.\ntags:\n  - laboratory\n  - metabolic\nvariables:\n  - LBXSUA\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Serum uric acid\n\nUric acid is associated with metabolic syndrome components, but whether the association is causal remains contested.\n",
+    "urinary_albumin.md": "---\ntype: biomarker\ntitle: Urinary albumin\ndescription: Urinary albumin indicates glomerular leakage.\ntags:\n  - laboratory\n  - renal\nvariables:\n  - URXUMA\ngenerated:\n  by: process:make_sample_data\n  at: {{stamp}}\nstatus: draft\n---\n\n# Urinary albumin\n\nUrinary albumin is highly variable between collections, so single untimed samples are unreliable.\n"
+  }
+}

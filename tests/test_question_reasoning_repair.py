@@ -1,7 +1,5 @@
 # This test imports local code from ../src/memstara/pipeline/board.py and
 # ../src/memstara/pipeline/no_knowledge.py.
-# Cases include "refusal is audited but not reinjected after resume" and "empty submission has
-# actionable feedback without database".
 # Some cases replace regen.retry_delay and board.require_ownership with test doubles; follow those
 # substitutions when interpreting the assertions.
 """Regressions for the actual whole-graph empty-proposal feedback loop."""
@@ -10,40 +8,13 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from memstara.pipeline import question_contract as qc, question_regeneration as regen
+from memstara.pipeline import question_contract as qc
 
 PLAN = {'run_tag': 'test', 'config_hash': 'h', 'y_column': 'HIV_DETECTABLE',
         'hypothesis_policy': {'version': 'knowledge_only_v1', 'question_contract': qc.VERSION}}
 FALSE_REFUSAL = ('The 14 anchors with metapaths are HIV complications or antiretroviral drug classes; '
                  'using them to predict HIV_DETECTABLE would be leakage. '
                  'No direct edge to the target exists, so no question is possible.')
-
-
-@pytest.mark.asyncio
-async def test_refusal_is_audited_but_not_reinjected_after_resume(tmp_path, monkeypatch):
-    monkeypatch.setattr(regen, 'retry_delay', AsyncMock())
-    waits = 0
-    async def stop():
-        nonlocal waits
-        waits += 1
-        if waits == 2:
-            raise asyncio.CancelledError
-    async def empty():
-        regen.remember_writer('hypothesis', FALSE_REFUSAL)
-        return [], True
-    import asyncio
-    args = dict(root=tmp_path, wave=128, run_tag='r', config_hash='h')
-    with pytest.raises(asyncio.CancelledError):
-        await regen.until_saved(empty, **args, wait=stop)
-    files = list((tmp_path / 'question_regeneration/loop-129').glob('*.json'))
-    assert any(json.loads(f.read_text()).get('response') == FALSE_REFUSAL for f in files)
-    async def resumed():
-        prompt = regen.writer_feedback('hypothesis')
-        assert FALSE_REFUSAL not in prompt
-        assert json.loads(prompt)['generation_round'] == 2
-        assert 'previous_response_sha256' in prompt
-        return [{'question_id': 5}], False
-    assert await regen.until_saved(resumed, **args) == ([{'question_id': 5}], False)
 
 
 @pytest.mark.asyncio

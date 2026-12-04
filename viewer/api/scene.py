@@ -296,8 +296,8 @@ def _trace_groups(trace: Any, asked: list[str], used: list[str]) -> list[dict[st
       `present` it also survived into the model.
 
     A group with no chosen candidate is normal and is not a bug in this function.
-    `harvest_match_trace` files the turn's whole matcher record on **every** task the
-    same turn created (`src/memstara/pipeline/board.py:913-921`), so one result's trace
+    Legacy records stored the turn's whole matcher record on **every** task the
+    same turn created, so one result's trace
     legitimately carries concepts matched for a sibling task. Nothing here hides that: the
     groups are returned in call order, none is dropped, and none is merged with another
     of the same name — two calls for one concept with different `top_k` are two different

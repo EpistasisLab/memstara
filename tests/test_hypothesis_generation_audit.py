@@ -1,6 +1,4 @@
 # This test imports local code from ../viewer/api/main.py and ../viewer/api/run_artifacts.py.
-# Cases include "no knowledge uses its recorded inputs without claiming internal reasoning" and
-# "review calls link their own frozen prompt".
 # Some cases replace Path.glob and main.result with test doubles; follow those substitutions when
 # interpreting the assertions.
 """Generation provenance must never cross execution boundaries or invent evidence."""
@@ -185,16 +183,3 @@ def test_recording_failure_cannot_replay_or_change_a_scientific_action(tmp_path,
     monkeypatch.setattr(writer,'write_private',unavailable)
     writer.record(tmp_path,call,'original')
     assert call==before
-
-
-@pytest.mark.parametrize("stage,prompt", [
-    ("concept-evidence-review-7", "board/concept_evidence_review:"),
-    ("question-review-7", "board/question_review:"),
-])
-def test_review_calls_link_their_own_frozen_prompt(tmp_path, stage, prompt):
-    config, _, call, _ = fixture(tmp_path)
-    call["stage"] = stage
-    config["prompts"][prompt] = {"system_prompt": "Assess the supplied evidence"}
-    context = audit.loop_context("original", 1, config, tmp_path, candidates=[call])
-    instructions = context["calls"][0]["frozen_instructions"]
-    assert [entry["key"] for entry in instructions] == [prompt]

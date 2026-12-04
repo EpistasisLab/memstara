@@ -1,28 +1,14 @@
 # To trace how this module is used, follow its import in snapshot.py and call_policy.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_selection_search.py and
 # ../../../tests/test_v1_configuration.py.
-"""Per-condition isolation for the HIV model-knowledge control."""
+"""Isolate model-only discovery using the frozen retrieval condition."""
 
 VERSION = "isolated_no_knowledge_v1"
-SKILL = "hiv-no-knowledge"
 
 
 def selected(plan, wave):
-    if not plan:
-        return False
-    if plan.get("no_knowledge_condition") or plan.get("hypothesis_policy", {}).get("llm_only_exploration"):
-        return True
-    if plan.get("combination_plan"):
-        from memstara.combinations import loop_flavors
-
-        books = [
-            a["id"] for a in loop_flavors(plan["combination_plan"], wave + 1)["agents"] if a["stage"] == "hypothesis"
-        ]
-    else:
-        books = plan.get("books", {}).get("hypothesis", [])
-    if SKILL in books and books != [SKILL]:
-        raise ValueError("Run no-knowledge and OKF hypotheses in separate scheduled conditions")
-    return books == [SKILL]
+    from memstara.knowledge_sources.exploration_sources import provider_for
+    return bool(plan) and not provider_for(plan).external
 
 
 # For a worked input to scope(), see
@@ -31,7 +17,7 @@ def selected(plan, wave):
 def scope(plan, wave):
     if not selected(plan, wave):
         return plan
-    if plan.get("no_knowledge_isolation") != VERSION:
+    if plan.get("no_knowledge_isolation") != VERSION and plan.get("knowledge_policy", {}).get("mode") != "no_okf":
         raise ValueError(
             "This historical no-knowledge execution was not isolated. Start a new execution; "
             "existing results cannot be relabeled as an OKF-free control."
@@ -77,7 +63,7 @@ def tools_for_condition(tools, plan=None):
         if name == "propose_questions":
             item["description"] = (
                 "Save a model-knowledge question for this run and wave. Use predictor_concepts, "
-                "rationale and proposed_mapping with exact CSV columns. Set source_ids=[] and okf_tags=[], "
+                "rationale and proposed_mapping with exact CSV columns. Set source_ids=[] and source_tags=[], "
                 'and source_id="" in every mapping. No retrieved evidence or prior-outcome lineage is permitted.'
             )
         elif name == "create_task":

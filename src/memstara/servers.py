@@ -61,33 +61,28 @@ class Server:
 
 #: The five, in the order the pipelines register them.
 SERVERS: tuple[Server, ...] = (
-    # okf runs core's own server through a wrapper rather than core's module directly.
-    # The wrapper turns off one YAML behaviour so `list_concepts` stops failing on
-    # bundles core did not write — this synthetic bundle, for one. Core's tools
-    # themselves are unchanged; they are only wrapped. See mcp_servers/okf.py.
-    Server("okf", "memstara.mcp_servers.okf", "knowledge lookup over the OKF bundle"),
     Server("memstara-data", "memstara.mcp_servers.data", "the cohort CSV: describe it, slice columns out of it"),
     Server("memstara-ml", "memstara.mcp_servers.ml", "train a model on a subset and score it"),
     Server("memstara-blackboard", "memstara.mcp_servers.blackboard", "the shared work board the agents read and write"),
-    # PROTOTYPE semantic matcher: OKF concept name -> EcoXAI column name. Without it
-    # the hypothesis agent picks column names by eye off `describe_dataset`, which is
-    # the thing the matcher was built to replace — and the two pipelines then choose
-    # columns by different means, so their AUCs are not comparable.
-    # Needs the cache: `python scripts/build_matcher_cache.py`.
-    Server("semantic-matcher", "memstara.mcp_servers.matcher", "OKF concept name -> cohort column name"),
+    Server("semantic-matcher", "memstara.mcp_servers.matcher", "rank dataset column names for a predictor concept"),
 )
 
 #: `name -> Server`, for the callers that hold a name and want the rest.
 BY_NAME = {s.name: s for s in SERVERS}
 
 
-def launch_table() -> list[tuple[str, str]]:
-    """`(name, command)` for every server, ready for `register_server`.
+def servers_for(reader):
+    """Only the selected reader can add a source server to this run."""
+    if not reader.server:
+        return SERVERS
+    source = Server(reader.server, reader.server_module, reader.display_name)
+    if source.name in BY_NAME:
+        raise ValueError(f"Source server name collides with a core server: {source.name}")
+    return (source, *SERVERS)
 
-    Returns:
-        The list the two pipelines used to write out by hand.
-    """
-    return [(s.name, s.command()) for s in SERVERS]
+
+def launch_table(reader) -> list[tuple[str, str]]:
+    return [(server.name, server.command()) for server in servers_for(reader)]
 
 
 #: The sources `memstara.env.allowlist_gaps()` scrapes — the five servers, plus the

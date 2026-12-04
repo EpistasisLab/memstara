@@ -1,0 +1,49 @@
+{
+  "target": "HIV_DETECTABLE",
+  "labels": {
+    "0": 0,
+    "1": 1
+  },
+  "keep": [
+    "CURRENT_AGE",
+    "BMI",
+    "SEX",
+    "ETHNIC_GROUP",
+    "RACE_1",
+    "MARITAL_STATUS",
+    "TOBACCO_LAST_STATUS",
+    "ILL_DRUG_LAST_STATUS",
+    "ALCOHOL_LAST_STATUS"
+  ],
+  "numeric": [
+    "CURRENT_AGE",
+    "BMI"
+  ],
+  "lists": [
+    {
+      "column": "DX_NAME_LIST",
+      "count": "n_diagnoses",
+      "prefix": "dx",
+      "separator": "|"
+    },
+    {
+      "column": "MED_NAME_LIST",
+      "count": "n_medications",
+      "prefix": "med",
+      "separator": "|"
+    },
+    {
+      "column": "SURGERY_PROC_LIST",
+      "count": "n_surgeries",
+      "prefix": null,
+      "separator": "|"
+    },
+    {
+      "column": "GENERAL_LAB_COMPONENTS_LIST",
+      "count": "n_lab_components",
+      "prefix": null,
+      "separator": "|"
+    }
+  ],
+  "output": "hiv_cohort.csv"
+}

@@ -157,16 +157,9 @@ def test_cv_predictions_persist_reconstruct_metrics_and_replay(clean_data, bound
     assert replay(bundle)['status'] == 'integrity_mismatch'
 
 
-def test_test_predictions_and_selected_candidate_match_legacy(clean_data, bounded_bootstrap):
-    plan = {'engine': 'logistic_regression', 'folds': 3, 'search_trials': 3}
-    legacy = evaluation.score(clean_data, 'outcome', plan, explain=False, persist=False,
-                              metrics_policy=performance.LEGACY)
-    rich = evaluation.score(clean_data, 'outcome', plan, explain=False, persist=False,
-                            metrics_policy=performance.VERSION)
-    old = legacy['evaluation']['replicates'][0]
-    new = rich['evaluation']['replicates'][0]
-    assert {k: v for k, v in new.items() if k != 'performance'} == old
-    assert 'performance' not in old
+def test_retired_metrics_policy_is_rejected(clean_data):
+    with pytest.raises(evaluation.DataQualityError, match="Unsupported performance metrics policy"):
+        evaluation.score(clean_data, "outcome", {}, metrics_policy="legacy_auc_only")
 
 
 def test_cv_disabled_is_distinguished_from_missing_metrics(clean_data, bounded_bootstrap):

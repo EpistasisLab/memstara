@@ -70,7 +70,7 @@ def test_receipts_reject_fabricated_columns_foreign_runs_and_traversal(setup):
 def test_no_knowledge_can_map_but_question_stage_has_no_column_access(setup):
     from memstara.pipeline import no_knowledge as nk, feature_selection, question_isolation
     p, _ = setup
-    p.update(no_knowledge_isolation=nk.VERSION, question_input_policy=question_isolation.VERSION)
+    p.update(knowledge_mode="llm_only", no_knowledge_isolation=nk.VERSION, question_input_policy=question_isolation.VERSION)
     names = ['match_concepts', 'match_concept', 'lookup_predictor_catalog', 'propose_questions',
              'create_task', 'okf_read', 'read_context_payload', 'describe_dataset']
     tools = [{'tool_name': n} for n in names]

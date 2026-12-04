@@ -31,17 +31,15 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from memstara.knowledge_sources.exploration_sources import DEFAULT_MODE, PROVIDERS as KNOWLEDGE_PROVIDERS
+from memstara.research_inputs import valid_target_name
+
 #: The providers `board.py` accepts (`src/memstara/pipeline/board.py:1823`). Copied
 #: rather than imported for the reason in the module docstring — importing board.py
 #: pulls in asyncpg, litellm and motoro. `tests/test_control_request.py` reads the
 #: real `add_argument` line out of the source and compares, so the copy cannot drift
 #: without a test failing.
 PROVIDERS = ("anthropic", "azure_foundry", "openai", "openrouter", "local", "bedrock")
-
-#: A column name. Not a whitelist of real columns — the control service does not open
-#: the cohort file, and it must not: that is the one place patient data lives. This
-#: only rejects what could not be a column name in any dataset.
-_COLUMN = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}\Z")
 
 #: A model identifier: `claude-sonnet-4-6`, `gpt-4.1`, `azure_foundry/whatever`.
 _MODEL = re.compile(r"[A-Za-z0-9._:/-]{1,120}\Z")
@@ -88,7 +86,7 @@ def normalize_agent_configuration(body):
 
 DEFAULTS: dict[str, Any] = {
     "research_input_id": "",
-    "knowledge_mode": "okf",
+    "knowledge_mode": DEFAULT_MODE,
     "hypothesis_mode": "matcher_no_feedback",
     "data_mode": "dataset",
     "research_objective": "",
@@ -204,7 +202,7 @@ def build_argv(
             "y_column": config["target"]["column"] or "outcome",
         }
     knowledge_mode, data_mode = _text(body, "knowledge_mode"), _text(body, "data_mode")
-    if knowledge_mode not in ("okf", "llm_only") or data_mode not in ("dataset", "proposal"):
+    if knowledge_mode not in KNOWLEDGE_PROVIDERS or data_mode not in ("dataset", "proposal"):
         raise ValueError("Select supported knowledge and data modes")
     objective = _text(body, "research_objective")
     if len(objective) > 8000 or (data_mode == "proposal" and not objective):
@@ -237,7 +235,7 @@ def build_argv(
         y_column = "outcome"  # Internal placeholder; no dataset is evaluated.
     if data_mode == "dataset" and not y_column:
         raise ValueError("Select a target column in Data & target, or select a saved research input")
-    if not _COLUMN.match(y_column):
+    if not valid_target_name(y_column):
         raise ValueError(f"y_column {y_column!r} is not a column name")
 
     # Validate legacy request fields, but deployment configuration controls execution.
@@ -290,7 +288,8 @@ def build_argv(
     # are rejected by validate_new_design before reaching this execution adapter.
     from memstara.pipeline.prompts import RETIRED_HYPOTHESIS_SKILLS
 
-    known = set(playbooks) | {"random_features", "heart-failure-all"} | RETIRED_HYPOTHESIS_SKILLS
+    from memstara.study_skills import CATALOG
+    known = set(playbooks) | {"random_features"} | set(CATALOG["superseded_skills"]) | RETIRED_HYPOTHESIS_SKILLS
     if combination_plan:
         known.update(item["id"] for entries in combination_plan["skills"].values() for item in entries)
     markable = set(playbook_stages)
@@ -365,19 +364,17 @@ def build_argv(
         "--skill",
         skill,
     ]
-    from memstara.corpus_skills import corpus_profile
+    from memstara.research_inputs import validate_skills
 
-    if research_id or knowledge_mode == "llm_only" or data_mode == "proposal" or corpus_profile() != "general":
-        from memstara.research_inputs import validate_skills
-
+    if research_id:
         selected_books = {stage: value.split(",") for stage, value in chosen}
         if combination_plan:
             selected_books = {
                 stage: [item["id"] for item in entries] for stage, entries in combination_plan["skills"].items()
             }
         validate_skills(selected_books, profile if research_id else None, knowledge_mode=knowledge_mode)
-        if research_id:
-            argv += ["--research-input-id", research_id]
+    if research_id:
+        argv += ["--research-input-id", research_id]
     from memstara.pipeline.stage_contracts import new_hypothesis_mode
 
     mode = new_hypothesis_mode(knowledge_mode, data_mode)
@@ -391,8 +388,7 @@ def build_argv(
         if baseline:
             raise ValueError("matcher_no_feedback uses matched predictors only; fixed baseline additions are incompatible")
         argv += ["--hypothesis-mode", "matcher_no_feedback"]
-    if knowledge_mode != "okf":
-        argv += ["--knowledge-mode", knowledge_mode]
+    argv += ["--knowledge-mode", knowledge_mode]
     if data_mode != "dataset":
         argv += ["--data-mode", data_mode]
     if objective:

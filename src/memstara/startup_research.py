@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from memstara import research_inputs
-from memstara.heart_failure_demo import prepare
+from memstara.bundled_study import prepare, recipe_for
 from memstara.paths import REPO_ROOT, output_dir
 
 
@@ -52,21 +52,24 @@ def bootstrap(root=REPO_ROOT, inputs=None, destination=None):
         from memstara.research_visibility import selection_policy
 
         result: dict[str, Any] = {"bundled": None, "user_inputs": [], "execution_started": False}
-        if selection_policy(inputs)["register_bundled_demo"]:
-            source = root / "examples/heart-failure/dataset.csv"
-            corpus = root / "examples/heart-failure/okf"
-            prepared = destination / ("heart-failure-v1-" + research_inputs.digest(source))
+        recipe = recipe_for(root) if selection_policy(inputs)["register_bundled_demo"] else None
+        if recipe:
+            library = root / "examples"
+            source = library / recipe["source"]
+            corpus = library / recipe["library"]
+            recipe_hash = research_inputs.digest(library / "bundled-study.json")
+            prepared = destination / ("study-" + recipe_hash + "-" + research_inputs.digest(source))
             if not prepared.exists():
                 with tempfile.TemporaryDirectory(dir=destination) as temporary:
                     staging = Path(temporary) / "prepared"
-                    prepare(source, corpus, staging)
+                    prepare(source, corpus, staging, recipe)
                     value = json.loads((staging / "research.json").read_text())
                     value["dataset_path"] = "dataset.csv"
                     (staging / "research.json").write_text(json.dumps(value, indent=2) + "\n")
                     staging.rename(prepared)
             evidence = json.loads((prepared / "preparation.json").read_text())
             if research_inputs.digest(prepared / "dataset.csv") != evidence["derived_sha256"]:
-                raise ValueError("Prepared HeartFailure data changed; restore it before startup")
+                raise ValueError("Prepared study data changed; restore it before startup")
             result["bundled"] = register_file(prepared / "research.json")
         # One folder per study; never recursively scan arbitrary private files.
         for manifest in sorted(inputs.glob("*/research.json")):

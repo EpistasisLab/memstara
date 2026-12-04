@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from memstara.pipeline.archived_concept_assessment import is_archived_assessment_stage
 from memstara.pipeline.motoro_transport import SingleAttemptLLMService
 from memstara.pipeline.runtime import provider_policy, runtime_timeouts, TRANSPORT_RETRY_DELAYS
 
@@ -79,7 +78,7 @@ def defer_question_termination(result, tools, context):
     the synthetic terminator. The next turn sees real tool receipts and can
     finish or repair a rejected submission. No tool is executed here.
     """
-    if not context or not context[2].startswith("question") or is_archived_assessment_stage(context[2]):
+    if not context or not context[2].startswith("question"):
         return result
     from motoro.engine.patterns.prompts.reason_act import build_final_answer_tool
 

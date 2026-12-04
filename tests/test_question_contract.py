@@ -13,7 +13,6 @@ import pytest
 pytest.importorskip("motoro", reason="Requires optional Motoro runtime; exercised in the full development suite")
 
 from memstara.pipeline import question_contract as qc
-from memstara.pipeline import board
 from memstara.mcp_servers import blackboard as bb
 
 PLAN = {'run_tag': 'new-run', 'y_column': 'FIXED_TARGET', 'evaluation': {},
@@ -21,7 +20,7 @@ PLAN = {'run_tag': 'new-run', 'y_column': 'FIXED_TARGET', 'evaluation': {},
                                                   'question_contract': qc.VERSION}}
 ITEM = {'target': 'FIXED_TARGET', 'predictor_concepts': ['lactate', 'neuropathy'],
         'rationale': 'A documented knowledge path connects metabolic burden and disease severity.',
-        'okf_tags': ['shared-pharmacology']}
+        'source_tags': ['shared-pharmacology']}
 
 
 def conn_fixture(monkeypatch):
@@ -52,18 +51,6 @@ def test_canonical_question_and_hypothesis_share_target():
 def test_mismatch_and_feedback_are_rejected(patch):
     with pytest.raises(ValueError):
         qc.make_contract({**ITEM, **patch}, PLAN)
-
-
-def test_generator_receives_target_even_when_research_question_is_empty(monkeypatch):
-    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: {**PLAN, 'question': ''})
-    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(return_value={'questions': []}))
-    call = AsyncMock()
-    monkeypatch.setattr(board, 'call_agent', call)
-    asyncio.run(board.questions_for_wave(None, {'hypothesis': 'agent'}, {'question': []},
-                                        run_tag='new-run', wave=14, want=1))
-    prompt = call.call_args.args[1]
-    assert json.loads(prompt)["target"] == "FIXED_TARGET"
-    assert "prior_iteration" not in json.loads(prompt)
 
 
 def test_proposal_rejects_bad_target_without_inserting(monkeypatch):

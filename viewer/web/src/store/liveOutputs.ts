@@ -8,7 +8,7 @@ import { usePipelines } from './pipelines';
 import type { Result } from '../types';
 import {workspaceOutputHeads, type SavedOutputCounts} from '../lib/savedOutputCounts';
 export interface OutputEvent { id:string; pipeline_id?:string; revision:string; run_tag:string; pipeline_name:string; stage:string; title:string; detail:string; at:string|null; question_id:number|null; result_id:number|null; trial:number|null; iteration:number|null; status:string; receivedAt:number; fresh:boolean }
-export interface LiveQuestion { question_id:number; text:string; okf_tags:string[]; rationale:string; origin_run:string; origin_wave:number; writer:string; times_used:number; best_auc:number|null; status:string; created_at:string }
+export interface LiveQuestion { question_id:number; text:string; source_tags:string[]; rationale:string; origin_run:string; origin_wave:number; writer:string; times_used:number; best_auc:number|null; status:string; created_at:string }
 interface Payload { saved_counts?:SavedOutputCounts; continuation_groups?:Record<string,string[]>; events:OutputEvent[]; questions:LiveQuestion[]; results:Result[]; reports:Record<string,{status:string;text:string;error?:string}>; generated_at:string; record_limit:number }
 let busy=false;
 let initialized=false;

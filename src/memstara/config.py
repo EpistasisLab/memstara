@@ -20,7 +20,8 @@ class Settings(CoreSettings):
 
     mcp_allowed_env_vars: str = (
         "MEMSTARA_DATASET_PATH,MEMSTARA_OUTPUT_DIR,MEMSTARA_ML_ENGINE,MEMSTARA_DATABASE_URL,"
-        "MEMSTARA_OUTCOME_COLUMN,MEMSTARA_OKF_FIELDS,MEMSTARA_RUN_CONFIG,MEMSTARA_LEAKAGE_RULES_PATH,"
+        "MEMSTARA_COLUMN_DICTIONARY_PATH,"
+        "MEMSTARA_OUTCOME_COLUMN,MEMSTARA_RUN_CONFIG,MEMSTARA_LEAKAGE_RULES_PATH,"
         "MEMSTARA_USER_SKILLS_DIR,MEMSTARA_SKILL_ALIASES_PATH,"
         # Keep explicitly selected caches and numerical limits consistent in
         # tool subprocesses. Provider credentials remain outside this allowlist.
@@ -33,6 +34,20 @@ class Settings(CoreSettings):
         # beforehand, and it has to be on this list to reach the child. Not a secret.
         "PYDEVD_DISABLE_FILE_VALIDATION"
     )
+
+    def model_post_init(self, context):
+        super().model_post_init(context)
+        from memstara.knowledge_sources.exploration_sources import PROVIDERS
+
+        # A reader may run as an MCP subprocess. Forward its declared source directory
+        # through the same explicit allowlist as the configured dataset path.
+        names = [name.strip() for name in self.mcp_allowed_env_vars.split(",") if name.strip()]
+        for reader in PROVIDERS.values():
+            if reader.external and reader.server:
+                for name in (reader.bundle_env, *getattr(reader, "tool_environment", ())):
+                    if name and name not in names:
+                        names.append(name)
+        self.mcp_allowed_env_vars = ",".join(names)
 
     # ------------------------------------------------------------------ #
     # Timeouts — core's shipped defaults are inverted

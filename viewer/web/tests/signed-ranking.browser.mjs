@@ -15,7 +15,7 @@ try {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const raw={negativeLarge:-.8,missing:null,zero:0,positive:.1,negativeSmall:-.02,target:9};
   const importance=structured?{method:'holdout_permutation_auc',permutation_ranking:Object.entries(raw).map(([feature,score])=>({feature,score}))}:raw;
-  const question={question_id:1,text:'Synthetic question',okf_tags:[],rationale:'Fixture',origin_run:'fixture',origin_wave:0,writer:'fixture',times_used:1,status:'done'};
+  const question={question_id:1,text:'Synthetic question',source_tags:[],rationale:'Fixture',origin_run:'fixture',origin_wave:0,writer:'fixture',times_used:1,status:'done'};
   const result={result_id:1,task_id:1,question_id:1,trial:0,iteration:1,run_tag:'fixture',pipeline_name:'Fixture',hypothesis:'Synthetic hypothesis',columns_used:Object.keys(raw),columns_missing:[],y_column:'target',auc:.6,importance,created_at:'2026-09-30',evaluation:{explanation:{method:'holdout_permutation_auc',shap:{units:'log-odds',mean_absolute:{cancelled:2,consistent:1,missing:null,zero:0,invalid:-5},mean_signed:{cancelled:0,consistent:1,zero:0}}}}};
   const run={run_tag:'fixture',configuration:{waves:1}};
   await page.route('**/*',async route=>{

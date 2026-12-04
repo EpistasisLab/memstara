@@ -1,88 +1,13 @@
-# To trace how this module is used, follow its import in hybrid.py and question_repair.py.
+# To trace how this module is used, follow its import in question_repair.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_question_contract.py and
 # ../../../tests/test_board_ablation.py.
 """Server-owned target binding for new primary questions; no model-based validation."""
 
 import re
-from typing import NotRequired
-from typing_extensions import TypedDict
-
-from memstara.corpus_skills import okf_source_path
-
-
-class PathCitation(TypedDict):
-    packet_id: str
-    source_id: str
-    path_id: str
-    reason: str
-
-
-class PathExclusion(TypedDict):
-    packet_id: str
-    source_id: str
-    path_ids: list[str]
-    reason: str
-
-
-class PathReview(TypedDict):
-    declaration: str
-    excluded: list[PathExclusion]
-
-
-class ConceptOrigin(TypedDict):
-    """One source-first concept linked to an actual OKF reading receipt."""
-    concept: str
-    packet_id: str
-    source_id: str
-    evidence_quote: str
-    path_citations: NotRequired[list[PathCitation]]
-    path_review: NotRequired[PathReview]
-    discovery_source: NotRequired[str]
-    outcome_evidence_status: NotRequired[str]
-    discovery_packets: NotRequired[list[str]]
-
-
-class QuestionProposal(TypedDict):
-    predictor_concepts: list[str]
-    okf_tags: list[str]
-    rationale: str
-    source_ids: NotRequired[list[str]]
-    target: NotRequired[str]
-    text: NotRequired[str]
-    parent_task_ids: NotRequired[list[int]]
-    learning_goal: NotRequired[str]
-    proposed_mapping: NotRequired[list["FeatureMapping"]]
-    # Required by the source-first validator only; No Knowledge and historical
-    # question contracts must remain valid without an OKF origin.
-    concept_origins: NotRequired[list[ConceptOrigin]]
-
-
-class FeatureMapping(TypedDict):
-    concept: str
-    column: str
-    source_id: str
-    rationale: str
-    mapping_kind: NotRequired[str]
-    evidence_quote: NotRequired[str]
-    evidence_path_id: NotRequired[str]
-    retrieval_id: NotRequired[str]
-    matcher_query: NotRequired[str]
+from memstara.knowledge_sources.exploration_sources import provider_for
 
 
 VERSION = "fixed_target_v1"
-
-# These are graph edge types, not measurable clinical phenomena. Do not reject
-# arbitrary uppercase acronyms: CD4 and MCV are legitimate clinical concepts.
-RELATION_TYPES = {
-    "ISA",
-    "SYMPTOMMANIFESTATIONOFDISEASE",
-    "TREATS",
-    "CAUSES",
-    "ASSOCIATEDWITH",
-    "INTERACTSWITH",
-    "CONTRAINDICATEDWITH",
-}
-
 
 def enabled(plan):
     return (plan or {}).get("hypothesis_policy", {}).get("question_contract") == VERSION
@@ -127,11 +52,6 @@ def make_contract(item, plan):
     random_selection = selection is not None and selection["mode"] == "random"
     if not uses_controller_matching:
         plan = scoped(plan, item.get("origin_wave", 0))
-    from memstara.pipeline.hybrid import selected as hybrid_selected, contract_metadata
-
-    hybrid = None
-    if not uses_controller_matching and not plan.get("no_knowledge_condition") and hybrid_selected(plan, item.get("origin_wave", 0)):
-        hybrid = contract_metadata(plan, item.get("origin_wave", 0), item.get("proposed_mapping"))
     target = plan.get("y_column")
     if not isinstance(target, str) or not target or item.get("target", target) != target:
         raise ValueError("Question target must exactly match the fixed run target")
@@ -145,13 +65,10 @@ def make_contract(item, plan):
         concepts = [knowledge_text(c, "predictor concept", 160) for c in concepts]
     if len(set(c.casefold() for c in concepts)) != len(concepts):
         raise ValueError("Predictor concepts must be distinct")
+    provider = provider_for(plan)
     for concept in [] if random_selection else concepts:
-        if re.sub(r"[^A-Z0-9]", "", concept.upper().split("(")[0]) in RELATION_TYPES:
-            raise ValueError(
-                "A graph relation is not a predictor concept. Read the document's "
-                "Instances section and use concrete clinical entities or measurements."
-            )
-        if target.casefold() in concept.casefold() or re.search(
+        provider.validate_label(concept)
+        if re.search(r"(?<!\w)" + re.escape(target) + r"(?!\w)", concept, re.I) or re.search(
             r"[?\n]|\b(predict\w*|target|outcome)\b", concept, re.I
         ):
             raise ValueError("Predictor concepts must name phenomena, not prediction targets or instructions")
@@ -199,37 +116,7 @@ def make_contract(item, plan):
         rationale = " ".join(rationale.split())
     else:
         rationale = knowledge_text(item.get("rationale"), "rationale")
-    from memstara.pipeline.ablation import enabled as ablation_enabled
-
-    ablated = ablation_enabled(plan)
-    sources = item.get("source_ids")
-    if hybrid and not hybrid["augmentation_columns"]:
-        if sources not in (None, []) or item.get("okf_tags") not in (None, []):
-            raise ValueError("A baseline-only hybrid proposal cannot claim graph sources or tags")
-        sources = []
-    elif ablated:
-        if (
-            sources not in (None, [])
-            or item.get("okf_tags") not in (None, [])
-            or item.get("path_uses")
-            or item.get("okf_concept_ids")
-        ):
-            raise ValueError("OKF ablation must not claim source documents or corpus tags")
-        sources = []
-    elif plan.get("recovery_policy") or sources is not None:
-        from memstara.pipeline.continuation_review import record_and_proceed
-        advisory_evidence = record_and_proceed(plan)
-        if (
-            not isinstance(sources, list)
-            or (not sources and not advisory_evidence)
-            or any(not isinstance(s, str) or not s.strip() for s in sources)
-        ):
-            raise ValueError("source_ids must list the exact document IDs returned by okf_read")
-        if len(sources) > 40 or len(set(sources)) != len(sources):
-            raise ValueError("Supply at most 40 distinct source document IDs")
-        inventory = {okf_source_path(path) for path in plan.get("knowledge_hashes", {})}
-        if inventory and not advisory_evidence and any(s.removesuffix(".md") + ".md" not in inventory for s in sources):
-            raise ValueError("Source document is not in the frozen knowledge bundle")
+    sources = provider.source_ids(item, plan)
     if selection:
         lineage["origin_wave"] = item["origin_wave"]
         if random_selection:
@@ -242,12 +129,11 @@ def make_contract(item, plan):
         "predictor_concepts": concepts,
         "rationale": rationale,
         **lineage,
-        **({"evidence_mode": "no_okf"} if ablated else {}),
-        **({"evidence_mode": "hybrid", "hybrid": hybrid} if hybrid else {}),
+        **provider.evidence_mode(plan),
         **({"source_ids": sources} if sources is not None else {}),
     }
     from memstara.pipeline.continuation_review import record_and_proceed
-    if record_and_proceed(plan) and not ablated and not hybrid:
+    if record_and_proceed(plan) and provider.external:
         contract["evidence_exception_policy"] = "record_and_proceed_v3"
     if item.get("text") not in (None, "", question_text(contract)):
         raise ValueError("Omit free-text questions; the server binds the predictor concepts to the fixed target")
@@ -267,15 +153,8 @@ def make_contract(item, plan):
         error = predictor_column_error(columns, plan)
         if error:
             raise ValueError("proposed_mapping contains unavailable or excluded predictor columns")
-        if hybrid:
-            from memstara.pipeline.feature_selection import validate
-
-            validate(columns, plan, item["origin_wave"])
-    from memstara.pipeline.okf_concept_origin import enabled as source_first, validate as validate_origins, VERSION as origin_version
-    if source_first(plan) and not random_selection and not hybrid:
-        contract['origin_wave'] = item.get('origin_wave')
-        contract['concept_origins'] = validate_origins({**item, 'predictor_concepts': concepts}, plan)
-        contract['question_concept_origin_policy'] = origin_version
+    if not random_selection:
+        contract.update(provider.origin_fields(item, concepts, plan))
     return contract
 
 
@@ -327,11 +206,7 @@ def validate_mapping(mapping, contract, columns, source_ids):
                 unselected_columns=[row.get("column")] if row.get("column") not in columns else [],
                 assigned_concepts=sorted(concepts), selected_columns=list(columns),
             )
-        baseline = (contract.get("hybrid") or {}).get("baseline_mapping", [])
-        original = next((b for b in baseline if b.get("column") == row.get("column")), None)
-        if original is not None and row != original:
-            raise ValueError("Frozen hybrid baseline mappings cannot change")
-        requires_empty = contract.get("evidence_mode") == "no_okf" or original is not None
+        requires_empty = contract.get("evidence_mode") == "no_okf"
         citation_exception = contract.get("evidence_exception_policy") == "record_and_proceed_v3" and not requires_empty
         if not isinstance(row.get("source_id"), str):
             raise ValueError("Feature mapping source_id must be a string; use an empty string when no source supports it")
@@ -339,7 +214,7 @@ def validate_mapping(mapping, contract, columns, source_ids):
             raise ValueError("Feature mapping must cite a selected knowledge source ID")
         rationale = row.get("rationale")
         if not isinstance(rationale, str) or not rationale.strip() or len(rationale) > 2000:
-            raise ValueError("Each mapping needs a clinical rationale of 1–2000 characters")
+            raise ValueError("Each mapping needs a rationale of 1–2000 characters")
         seen_concepts.add(row["concept"])
         seen_columns.add(row["column"])
     if seen_concepts != concepts or seen_columns != set(columns):
@@ -363,17 +238,13 @@ def predictor_column_error(columns, plan):
     unknown = sorted(set(columns) - allowed)
     if not unknown:
         return None
-    suggestions = {}
-    for column in unknown:
-        parts = column.split("__")
-        if len(parts) >= 3 and parts[0] == "DX":
-            prefix = "__".join(parts[:2]) + "__"
-            suggestions[column] = sorted(c for c in allowed if c.startswith(prefix))
+    from difflib import get_close_matches
+    suggestions = {column: get_close_matches(column, sorted(allowed), n=5) for column in unknown}
     return {
         "error": "Unknown predictor column names. Copy exact names from the matcher results; "
         "do not rewrite their labels. Correct columns AND feature_mapping "
         "and resubmit create_task. No task was created.",
         "code": "unknown_predictor_columns",
         "unknown_columns": unknown,
-        "same_code_columns": suggestions,
+        "similar_column_names": suggestions,
     }

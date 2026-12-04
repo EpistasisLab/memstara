@@ -87,3 +87,15 @@ def test_semantic_and_novelty_receive_the_same_source_scope():
         assert conn.fetch.call_args.args[3] == ['run-a']
         assert 'q.origin_run' in conn.fetch.call_args.args[0]
         assert 'r.run_tag = ANY($3)' in conn.fetch.call_args.args[0]
+
+
+def test_non_markdown_reader_identity_survives_materialization():
+    mode = "records"
+    metadata = {"knowledge_mode": mode, "knowledge_hashes": {"entries.json": "rev1"}}
+    key, _ = sources.source_identity(metadata)
+    assert key.startswith("records_")
+    archived = {"research_profile": {"configuration": {"knowledge_mode": mode},
+                                     "artifact_hashes": {"records/entries.json": "rev1", "dataset.csv": "ignore"}}}
+    assert sources.source_identity(archived)[0] == key
+    with patch.object(sources, "catalog", AsyncMock(return_value={key: {"runs": ["example"]}})):
+        assert asyncio.run(sources.scope(key)) == ["example"]

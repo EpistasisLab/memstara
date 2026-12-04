@@ -16,7 +16,7 @@ from typing import Any
 from memstara.board_records import BOARD_DETAIL_COLUMNS, decode_board_row
 from memstara.combinations import task_books
 from memstara.path_reporting import task_provenance
-from memstara.pipeline.question_contract import QuestionProposal, FeatureMapping
+from memstara.mcp_servers.proposal_schema import QuestionProposal, FeatureMapping
 
 import asyncpg  # PostgreSQL async driver
 from mcp.server.fastmcp import FastMCP
@@ -72,28 +72,6 @@ def _pipeline_run() -> str:
 
 
 @mcp.tool()
-async def freeze_hybrid_candidate(
-    questions: list[QuestionProposal], origin_run: str, origin_wave: int, writer: str = ""
-) -> str:
-    """Freeze one isolated model-knowledge candidate before graph retrieval.
-
-    Use predictor_concepts, rationale, source_ids=[], okf_tags=[] and exact
-    proposed_mapping rows with source_id="". This does not create a training task.
-    """
-    from memstara.evaluation import active_plan
-    from memstara.pipeline.hybrid import save_baseline
-
-    try:
-        plan = active_plan() or {}
-        if origin_run != plan.get("run_tag") or not isinstance(questions, list) or len(questions) != 1:
-            raise ValueError("Freeze one candidate for this execution only")
-        record = save_baseline(plan, origin_wave, questions[0])
-        return json.dumps({"frozen": True, "baseline_sha256": record["sha256"], "columns": record["columns"]})
-    except (ValueError, OSError, KeyError, TypeError) as exc:
-        return _err(exc)
-
-
-@mcp.tool()
 def review_candidate(trial: int, phase: str, mapping: list[FeatureMapping], text: str,
                      path_uses: list[dict[str, str]] | None = None) -> str:
     """Non-blocking local check before question/task submission; no model or retrieval.
@@ -134,9 +112,7 @@ async def create_task(
         perspective: the angle this trial was asked to take.
         hypothesis: one sentence on why these columns should predict the outcome.
         columns: a JSON list of column names, spelled exactly as the matcher spelled
-            them. Not a comma-joined string: 158 of this cohort's 1,393 column names
-            contain a comma inside the name (`LAB__HDL CHOLESTEROL, DIRECT`), so a
-            joined string cannot be split back apart.
+            them. Individual names can contain commas and must remain separate list items.
         y_column: the outcome column these are meant to predict, spelled as the dataset
             spells it. Recorded on the task so every later stage reads it from the board
             rather than being told separately.
@@ -147,7 +123,7 @@ async def create_task(
             With selection_search_policy, also copy retrieval_id and matcher_query
             from the matcher result; rationale explains selection and alternative choices.
         path_uses: Actual paths used, each with source_id, path_id and rationale.
-            Copy IDs from okf_read knowledge_provenance.paths. Never invent IDs.
+            Use the path identifiers returned by the configured reader.
             Optional for literature, random or no-knowledge workflows.
             For explicit per-feature attribution, also record column and concept on each
             used path, or evidence_path_id on its feature mapping. This records use only;
@@ -259,9 +235,8 @@ async def create_task(
 
                         if ablation_enabled(snapshot) and ids:
                             raise ValueError("OKF ablation tasks must not claim knowledge source IDs")
-                        baseline_only = bool(contract.get("hybrid")) and not contract["hybrid"]["augmentation_columns"]
                         from memstara.pipeline.continuation_review import record_and_proceed
-                        if not cols or (not ids and not ablation_enabled(snapshot) and not baseline_only and not record_and_proceed(snapshot)):
+                        if not cols or (not ids and not ablation_enabled(snapshot) and not record_and_proceed(snapshot)):
                             raise ValueError("Grounded feature columns and knowledge concept IDs are required")
                     except ValueError as exc:
                         return reject_mapping({"error": str(exc), "code": "invalid_question_contract"})
@@ -299,8 +274,6 @@ async def create_task(
                 from memstara.pipeline.evidence_review import final_review
                 evidence_review = final_review(snapshot, os.environ.get("MEMSTARA_RUN_CONFIG", ""), trial,
                                                feature_mapping, perspective, path_uses)
-                from memstara.pipeline.archived_concept_assessment import task_review
-                semantic_review = task_review(os.environ.get("MEMSTARA_RUN_CONFIG", ""), question_id, run_tag)
                 task_id = await conn.fetchval(
                     """
                     INSERT INTO memstara_blackboard
@@ -330,9 +303,7 @@ async def create_task(
                             "question_contract": contract,
                             "feature_mapping": feature_mapping,
                             **({"selection_search": selection_search} if selection_search else {}),
-                            **({"concept_evidence_review": semantic_review} if semantic_review is not None else {}),
                             **({"evidence_review": evidence_review} if evidence_review is not None else {}),
-                            **({"hybrid": contract["hybrid"]} if contract and contract.get("hybrid") else {}),
                             "critic": critic,
                             "knowledge_provenance": task_provenance(
                                 ids,
@@ -1012,16 +983,7 @@ async def submit_result(
                         from memstara.pipeline.feature_selection import validate_measured
 
                         try:
-                            if previous.get("hybrid"):
-                                from memstara.hybrid_evaluation import validate_receipt
-
-                                fitted = validate_receipt(
-                                    measured.get("features"),
-                                    previous["hybrid"],
-                                    previous["feature_selection"]["features"],
-                                    measured.get("hybrid_selection"),
-                                )
-                            elif previous.get("exploration_id"):
+                            if previous.get("exploration_id"):
                                 original = cur["columns"]
                                 expected = json.loads(original) if isinstance(original, str) else original
                                 fitted = validate_measured(measured.get("features"), {"features": expected})
@@ -1489,7 +1451,7 @@ async def read_question_catalog(limit: int = 200) -> str:
         conn = await asyncpg.connect(_dsn())
         try:
             rows = await conn.fetch(
-                "SELECT question_id, text, okf_tags, origin_wave FROM memstara_questions "
+                "SELECT question_id, text, source_tags, origin_wave FROM memstara_questions "
                 "WHERE status <> 'cleared' AND origin_run=$1 ORDER BY question_id DESC LIMIT $2",
                 plan["run_tag"],
                 max(1, min(200, int(limit))),
@@ -1506,9 +1468,9 @@ async def read_question_catalog(limit: int = 200) -> str:
                         "question_id": row["question_id"],
                         **({"origin_wave": row.get("origin_wave")} if independent_questions(plan) else {}),
                         "text": row["text"],
-                        "okf_tags": json.loads(row["okf_tags"])
-                        if isinstance(row["okf_tags"], str)
-                        else row["okf_tags"],
+                        "source_tags": json.loads(row["source_tags"])
+                        if isinstance(row["source_tags"], str)
+                        else row["source_tags"],
                     }
                     for row in rows
                 ],
@@ -1542,7 +1504,7 @@ async def read_questions(
             retires used-up questions, so the open list does not grow without bound.
 
     Returns:
-        JSON list. Each entry carries the question ``text``, the ``okf_tags`` it was
+        JSON list. Each entry carries the question ``text``, the ``source_tags`` it was
         grounded in, the ``rationale`` for asking it, and how it has done so far —
         ``times_used`` and ``best_auc``. The last two are empty until a question has
         been through a wave. ``claimed_run`` and ``claimed_by`` say whether some run is
@@ -1562,7 +1524,7 @@ async def read_questions(
         try:
             rows = await conn.fetch(
                 """
-                SELECT question_id, question_contract, text, okf_tags, rationale, origin_run, origin_wave,
+                SELECT question_id, question_contract, text, source_tags, rationale, origin_run, origin_wave,
                        times_used, best_auc, status, created_at, writer,
                        -- Shown for the same reason claimed_by is shown on the board: a
                        -- claim nobody can see is a claim nobody trusts, and "who is
@@ -1590,7 +1552,7 @@ async def read_questions(
         d = dict(r)
         if isinstance(d.get("question_contract"), str):
             d["question_contract"] = json.loads(d["question_contract"])
-        d["okf_tags"] = json.loads(d["okf_tags"]) if d["okf_tags"] else []
+        d["source_tags"] = json.loads(d["source_tags"]) if d["source_tags"] else []
         out.append(d)
     return json.dumps({"count": len(out), "questions": out}, ensure_ascii=False, default=str)
 
@@ -1620,7 +1582,7 @@ async def claim_question(run_tag: str = "", worker: str = "", stale_after: int =
             removing its questions from the bank for good.
 
     Returns:
-        JSON with ``question_id``, the question ``text``, and the ``okf_tags`` it is
+        JSON with ``question_id``, the question ``text``, and the ``source_tags`` it is
         grounded in — pass the id and the text on to ``create_task``. When the bank has
         nothing open left it returns ``{"question_id": null}``: there is nothing to ask,
         so stop. Do not invent a question, and do not re-use one you were not handed.
@@ -1672,7 +1634,7 @@ async def claim_question(run_tag: str = "", worker: str = "", stale_after: int =
                         FOR UPDATE SKIP LOCKED
                         LIMIT 1
                     )
-                    RETURNING question_id, text, okf_tags, claimed_run, claimed_by, question_contract
+                    RETURNING question_id, text, source_tags, claimed_run, claimed_by, question_contract
                     """,
                     run_tag,
                     worker,
@@ -1691,7 +1653,7 @@ async def claim_question(run_tag: str = "", worker: str = "", stale_after: int =
         return json.dumps({"question_id": None})
 
     out: dict[str, Any] = dict(row)
-    out["okf_tags"] = json.loads(out["okf_tags"]) if out["okf_tags"] else []
+    out["source_tags"] = json.loads(out["source_tags"]) if out["source_tags"] else []
     from memstara.evaluation import active_plan
     from memstara.pipeline.question_contract import enabled, validate_saved, hypothesis_text
 
@@ -1720,31 +1682,10 @@ async def propose_questions(
 ) -> str:
     """Add questions to the bank. Duplicates are dropped, not rejected.
 
-    Each question needs ``okf_tags``: which branches of the knowledge source it is
-    grounded in. This is enforced rather than encouraged. A question no corpus branch
-    can answer still gets answered by the hypothesis agent — with citations it had to
-    invent, because being unable to find support is not an outcome the stage has. The
-    tag requirement is where that becomes impossible instead of merely discouraged.
-
     Args:
-        questions: Array of objects (a JSON-encoded array is also accepted).
-            This required outer argument contains every proposal. Put rationale,
-            predictor_concepts, proposed_mapping, source_ids, okf_tags and (for
-            source-first OKF questions) concept_origins inside
-            each proposal, not at the top level of the tool arguments. Keep
-            rationale concise and complete the entire array before commentary.
-            Supply predictor_concepts (concrete phenotype/measurement names),
-            source_ids (exact document IDs from the permitted OKF reader), okf_tags (array of corpus tags), and rationale.
-            Under okf_source_first_v1, concept_origins is required inside EACH question:
-            one object per predictor_concept, in the same order, with concept,
-            packet_id, source_id and evidence_quote copied from okf_browse.
-            Do not put origins beside the outer questions array or inside rationale.
-            No Knowledge questions omit concept_origins and use no OKF sources.
-            Omit text and target:
-            the server binds both to the fixed run outcome. For follow-up questions,
-            also supply parent_task_ids from the provided feedback and learning_goal
-            explaining what the new experiment tests. Never use graph edge types as
-            predictor concepts. Check available tags with okf_list_domains.
+        questions: Array of proposed predictor concepts, their rationale and the source
+            identifiers returned by the selected reader. The reader validates source
+            metadata for its own format. The server binds the fixed outcome.
         origin_run: which run proposed these. The driver fills this in.
         origin_wave: which wave within that run.
 
@@ -1860,9 +1801,9 @@ async def propose_questions(
                 # project has already worked through and set aside is the same wasted trial
                 # as a reword of an open one.
                 banked: list[tuple[int, str, list[str]]] = [
-                    (r["question_id"], r["text"], json.loads(r["okf_tags"]) if r["okf_tags"] else [])
+                    (r["question_id"], r["text"], json.loads(r["source_tags"]) if r["source_tags"] else [])
                     for r in await conn.fetch(
-                        "SELECT question_id, text, okf_tags FROM memstara_questions "
+                        "SELECT question_id, text, source_tags FROM memstara_questions "
                         "WHERE status <> 'cleared' AND ($1 = '' OR origin_run = $1) "
                         "AND ($2::int IS NULL OR origin_wave = $2)",
                         _pipeline_run(),
@@ -1885,9 +1826,9 @@ async def propose_questions(
                             rejected.append({"why": str(exc)})
                             continue
                     text = question_text(contract) if contract else str(item.get("text", "")).strip()
-                    raw_tags = item.get("okf_tags", [])
+                    raw_tags = item.get("source_tags", [])
                     if not isinstance(raw_tags, list) or any(not isinstance(t, str) for t in raw_tags):
-                        rejected.append({"text": text, "why": "okf_tags must be an array of strings"})
+                        rejected.append({"text": text, "why": "source_tags must be an array of strings"})
                         continue
                     tags = [t.strip() for t in raw_tags if t.strip()]
                     if not text:
@@ -1895,14 +1836,14 @@ async def propose_questions(
                         continue
                     from memstara.pipeline.ablation import enabled as ablation_enabled
 
-                    baseline_only = bool(contract.get("hybrid")) and not contract["hybrid"]["augmentation_columns"]
-                    if not tags and not (
-                        ablation_enabled(plan) or contract.get("kind") == "random_feature_control" or baseline_only
+                    from memstara.knowledge_sources.exploration_sources import provider_for
+                    if getattr(provider_for(plan), "requires_proposal_tags", False) and not tags and not (
+                        ablation_enabled(plan) or contract.get("kind") == "random_feature_control"
                     ):
                         rejected.append(
                             {
                                 "text": text,
-                                "why": "no okf_tags — a question the corpus cannot answer forces "
+                                "why": "no source_tags — a question the corpus cannot answer forces "
                                 "the hypothesis stage to invent its citations",
                             }
                         )
@@ -1929,7 +1870,7 @@ async def propose_questions(
                                 "text": text,
                                 "duplicate_of": near_qid,
                                 "similarity": round(ratio, 3),
-                                "why": "same okf_tags and near-identical wording — this is a "
+                                "why": "same source_tags and near-identical wording — this is a "
                                 "reword of a banked question, not a new one. Ask about "
                                 "a neighbouring mechanism instead.",
                             }
@@ -1940,7 +1881,7 @@ async def propose_questions(
                     qid = await conn.fetchval(
                         """
                         INSERT INTO memstara_questions
-                            (text, text_key, okf_tags, rationale, origin_run, origin_wave, writer, question_contract)
+                            (text, text_key, source_tags, rationale, origin_run, origin_wave, writer, question_contract)
                         VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8::jsonb)
                         ON CONFLICT (text_key) DO NOTHING
                         RETURNING question_id
@@ -1959,7 +1900,7 @@ async def propose_questions(
                     if qid is None:
                         duplicates.append(text)
                     else:
-                        added.append({"question_id": qid, "text": text, "okf_tags": tags})
+                        added.append({"question_id": qid, "text": text, "source_tags": tags})
                         # So that two rewords of each other inside one batch cannot both
                         # land — neither is in the table yet when the other is checked.
                         banked.append((qid, text, tags))

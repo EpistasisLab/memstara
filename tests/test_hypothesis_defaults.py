@@ -28,10 +28,9 @@ def choices(hypothesis):
 @pytest.mark.parametrize('scope,expected', [('heart_failure',NEW),('hiv','addiction-psychiatric-substance-use-v2-AI'),('general','hypothesis_general')])
 def test_empty_selection_is_saved_and_launched_with_matching_default(monkeypatch, scope, expected):
     from memstara import research_inputs
-    index = next((h for h,p in corpus_skills.INDEX_PROFILES.items() if p==scope), 'unknown')
-    profile = {'configuration': {'name':'fixture','knowledge_mode':'okf','data_mode':'dataset',
+    profile = {'configuration': {'name':'fixture','skill_profile':scope,'knowledge_mode':'okf','data_mode':'dataset',
                'target':{'column':'outcome','description':'synthetic outcome'}},
-               'knowledge':{'hashes':{'index.md':index}}}
+               'knowledge':{'hashes':{'index.md':'same-test-digest'}}}
     monkeypatch.setattr(research_inputs,'load',lambda _:profile)
     for role in ('QUESTION','HYPOTHESIS','DATA','ML','INTERPRETATION','EXPLANATION'):
         monkeypatch.setenv(f'MEMSTARA_{role}_PROVIDER','openai')

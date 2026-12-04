@@ -65,7 +65,7 @@ SCHEMA_VERSION: Final[int] = 1
 #: Bump when `_parse_column` or a match_text template changes. The column list can
 #: be untouched while the catalog means something different, and columns_sha1
 #: cannot see that change.
-CATALOG_BUILD_VERSION: Final[int] = 1
+CATALOG_BUILD_VERSION: Final[int] = 2
 
 _OUTPUT_DIR = output_dir()
 

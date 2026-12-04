@@ -142,19 +142,6 @@ def test_developer_index_is_paged_and_preserves_source_execution_identity(monkey
     assert response['review_loading'] == 'on_demand_per_result'
 
 
-@pytest.mark.parametrize("field", ["concept_evidence_review", "question_semantic_review"])
-def test_saved_semantic_review_is_exposed_without_reinterpreting_it(tmp_path, field):
-    config, row, context = value(tmp_path)
-    saved = {'version': field + '_v1', 'status': 'reviewed', 'question_id': 12,
-             'concepts': [{'concept': 'Drug member', 'status': 'not_supported',
-                           'reason': 'Only a class was named.', 'evidence': []}],
-             'reviewer_run_id': 'reviewer', 'execution_effect': 'continue_with_recorded_findings'}
-    row['evaluation'][field] = saved
-    result = audit.assemble(row, config, context)
-    assert result['concept_evidence_review'] == saved
-    assert result['submission_review'] is None
-
-
 def test_new_no_knowledge_csv_matcher_is_allowed_only_after_question_generation(tmp_path):
     config, row, context = value(tmp_path, nk=True)
     config['selection_search_policy'] = 'cosine_ranked_unique_combinations_v1'

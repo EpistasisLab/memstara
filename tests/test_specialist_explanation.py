@@ -128,7 +128,7 @@ def test_freeze_current_files_and_required_bindings(frozen, sources, monkeypatch
     assert "ARCHIVE" not in json.dumps(frozen)
     monkeypatch.delenv("MEMSTARA_EXPLANATION_SOURCES", raising=False)
     monkeypatch.delenv("MEMSTARA_EXPLANATION_SOURCES_JSON", raising=False)
-    from memstara import okf_expert
+    from memstara.knowledge_sources.okf import okf_expert
     binding = dict(sources["hiv"])
     monkeypatch.setattr(okf_expert, "freeze", lambda expert: binding)
     policy = explanation.freeze(
@@ -214,6 +214,7 @@ def test_no_okf_explanation_never_retrieves_or_injects_sources(frozen, result, t
     from memstara.pipeline.no_knowledge import VERSION as isolation_version
 
     frozen["no_knowledge_isolation"] = isolation_version
+    frozen["knowledge_mode"] = "llm_only"
     if condition == "global":
         frozen["knowledge_policy"] = {"mode": "no_okf"}
     elif condition == "skill":

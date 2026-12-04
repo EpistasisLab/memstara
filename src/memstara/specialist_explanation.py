@@ -13,9 +13,11 @@ from pathlib import Path
 
 from memstara import expert_knowledge
 from memstara.specialist_xai import digest
+from memstara.study_skills import CATALOG
 
 VERSION = "scoped_explanation_v1"
-SKILLS = {"shared-addiction": "addiction", "shared-hiv": "hiv"}
+
+SKILLS = {name: item["expert"] for name, item in CATALOG["specialists"].items()}
 
 
 def normalize_report_output(text: str) -> tuple[str, list[str]]:
@@ -45,7 +47,7 @@ def audit_citations(text: str, refs: list[str]) -> dict:
     }
 
 
-def freeze(books, prompts):
+def freeze(books, prompts, *, reader=None):
     selected = [name for name in books.get("report", []) if name in SKILLS]
     if not selected:
         return None
@@ -59,16 +61,18 @@ def freeze(books, prompts):
     location = os.environ.get("MEMSTARA_EXPLANATION_SOURCES", "").strip()
     inline = os.environ.get("MEMSTARA_EXPLANATION_SOURCES_JSON", "").strip()
     if not location and not inline:
-        from memstara.okf_expert import freeze as freeze_okf
-
-        bindings = {SKILLS[name]: freeze_okf(SKILLS[name]) for name in selected}
+        from memstara.knowledge_sources.exploration_sources import provider_for
+        factory = getattr(reader or provider_for({}), "expert_reader", None)
+        if not factory:
+            return None
+        bindings = {SKILLS[name]: factory().freeze(SKILLS[name]) for name in selected}
     else:
         try:
             bindings = json.loads(inline if inline else Path(location).read_text())
         except Exception:
             raise ValueError("Cannot read the Explanation database binding configuration") from None
-    if not isinstance(bindings, dict) or set(bindings) - {"addiction", "hiv"}:
-        raise ValueError("Explanation source keys must be addiction or hiv")
+    if not isinstance(bindings, dict) or set(bindings) - set(SKILLS.values()):
+        raise ValueError("Explanation source keys must identify configured experts")
     skills, sources = {}, {}
     for name in selected:
         expert = SKILLS[name]
@@ -77,11 +81,7 @@ def freeze(books, prompts):
             raise expert_knowledge.KnowledgeError(f"{expert}: an explicit expert database binding is required")
         expert_knowledge.validate(binding, expert)
         item = resolve(name)
-        expected = (
-            "Addiction, Psychiatry, and Social Determinants of Health"
-            if expert == "addiction"
-            else "HIV and Sexual Health"
-        )
+        expected = CATALOG["specialists"][name]["heading"]
         if item.get("stage") != "report" or not item["content"].lstrip().startswith(
             "# " + expected + " Explanation Skill"
         ):
@@ -99,7 +99,7 @@ def freeze(books, prompts):
         sources[expert] = dict(binding)
         if binding["kind"] == "sqlite":
             sources[expert]["path"] = str(Path(binding["path"]).resolve())
-    if len(sources) == 2 and all(b["kind"] != "okf" for b in sources.values()):
+    if len(sources) == 2 and all(b["kind"] in {"sqlite", "postgres"} for b in sources.values()):
         a, b = sources.values()
         if a["database_id"] == b["database_id"]:
             raise ValueError("Each expert requires a distinct logical database identity")
@@ -252,6 +252,7 @@ async def prepare(snapshot, rows, loop, directory, *, feature_tool=False):
     # Apply the condition before controller-side retrieval, not just at the
     # later agent/tool boundary. The global snapshot can also contain OKF Loops.
     snapshot = scope(snapshot, (loop or 1) - 1)
+    from memstara.knowledge_sources.exploration_sources import source_label
     no_okf = enabled(snapshot)
     name = selected(snapshot, loop)
     if name is None:
@@ -297,7 +298,7 @@ async def prepare(snapshot, rows, loop, directory, *, feature_tool=False):
         "skill": skill,
         "results": items,
         "binding": None if no_okf else policy["bindings"][expert],
-        "knowledge_condition": "no_okf" if no_okf else "okf",
+        "knowledge_condition": source_label(snapshot),
     }
     # No credentials, connection names, or raw dataset rows are put in the model message.
     visible = {k: payload[k] for k in ("run_tag", "loop", "expert", "results")}

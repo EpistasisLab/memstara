@@ -81,7 +81,7 @@ def normalize(text):
     return " ".join(str(text or "").split()).casefold()
 
 
-def assess(mapping, sources, *, no_knowledge=False, path_uses=None, text=""):
+def assess(mapping, sources, *, no_knowledge=False, path_uses=None, text="", plan=None):
     findings, rows = [], []
 
     def flag(code, column, reason, status="review_needed"):
@@ -171,26 +171,11 @@ def assess(mapping, sources, *, no_knowledge=False, path_uses=None, text=""):
                 "parsed_source_sha256": (doc or {}).get("knowledge_provenance", {}).get("parsed_source_sha256"),
             }
         )
-    declared_paths = list(path_uses or []) + [
-        {"source_id": m.get("source_id"), "path_id": m["evidence_path_id"]}
-        for m in mapping or []
-        if isinstance(m, dict) and m.get("evidence_path_id")
-    ]
-    for use in declared_paths:
-        if not isinstance(use, dict):
-            continue
-        if no_knowledge:
-            flag("no_knowledge_path", None, "Graph paths are present in a No Knowledge mapping.", "confirmed_issue")
-            continue
-        doc = sources.get(use.get("source_id")) or {}
-        paths = (doc.get("knowledge_provenance") or {}).get("paths") or []
-        if sum(p.get("path_id") == use.get("path_id") for p in paths) != 1:
-            flag(
-                "path_not_returned",
-                None,
-                "Submitted path ID was not uniquely found in the saved returned inventory.",
-                "unable_to_verify" if not doc else "review_needed",
-            )
+    from memstara.knowledge_sources.exploration_sources import provider_for
+    reader = provider_for({**(plan or {}), "no_knowledge_condition": no_knowledge})
+    assess_citations = getattr(reader, "assess_citations", None)
+    if assess_citations:
+        assess_citations(mapping, sources, path_uses, flag)
     return {
         "version": VERSION,
         "execution_effect": "none",
@@ -226,7 +211,7 @@ def evaluate(plan, config, trial, mapping, text, path_uses=None):
                     sources[source] = doc
             except (OSError, ValueError):
                 pass
-    result = assess(mapping, sources, no_knowledge=nk, path_uses=path_uses, text=text)
+    result = assess(mapping, sources, no_knowledge=nk, path_uses=path_uses, text=text, plan=plan)
     from memstara.pipeline.continuation_review import record_and_proceed
     if record_and_proceed(plan):
         from memstara.pipeline.feature_selection import validate

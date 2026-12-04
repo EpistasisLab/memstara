@@ -12,7 +12,7 @@ from memstara.pipeline.final_feature_selection import select_final_features
 def test_empty_selection_links_every_match_but_keeps_evidence_out_of_selection_input():
     conn = AsyncMock()
     def row(i, name, column):
-        return {"concept_id": i, "concept_name": name, "rationale": "original rationale", "okf_evidence": '{"source_id":"paper"}',
+        return {"concept_id": i, "concept_name": name, "rationale": "original rationale", "concept_evidence": '{"source_id":"paper"}',
                 "feature_name": column, "cosine_similarity": .86 if column else None}
     conn.fetch.side_effect = [[{"feature_name": "BMI"}, {"feature_name": "urinary symptoms"}], [
         row(1, "nutritional status", "BMI"), row(2, "housing", "urinary symptoms"),
@@ -41,3 +41,26 @@ def test_literal_agreement_does_not_assign_scientific_fit():
 
     assert label_comparison("body mass index (nutritional status)", "BMI") == "matches_initials"
     assert label_comparison("housing instability", "DX__R39.9__Lower urinary tract symptoms") == "no_literal_agreement"
+
+
+def test_schema_rejection_retries_same_request_once_before_writing_selection():
+    import pytest
+
+    plan = {"feature_context": {"features": [{"column": "rpm"}]},
+            "hypothesis_policy": {"final_feature_selection": {"prompt": "frozen"}}, "y_column": "fault"}
+    rejected = {"invalid_arguments": True, "usage_record": {"attempt": 1}}
+    valid = {"tool_calls": [{"function": {"name": "submit_final_features", "arguments": '{"columns":["rpm"]}'}}]}
+    for second in [valid, rejected]:
+        conn = AsyncMock()
+        conn.fetch.return_value = [{"feature_name": "rpm"}]
+        ask = AsyncMock(side_effect=[rejected, second])
+        selection = select_final_features(conn, 7, plan, "", ask, {})
+        if second is valid:
+            asyncio.run(selection)
+            conn.execute.assert_awaited_once()
+            assert json.loads(conn.execute.await_args.args[-1])["rejected_attempt_usage"] == {"attempt": 1}
+        else:
+            with pytest.raises(ValueError, match="requires one submit"):
+                asyncio.run(selection)
+            conn.execute.assert_not_awaited()
+        assert ask.await_args_list == [ask.await_args_list[0]] * 2

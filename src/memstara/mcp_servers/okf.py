@@ -24,8 +24,8 @@ import yaml  # the frontmatter is YAML
 # the imports, rather than beside the two `noqa: E402` imports further down: it has no
 # ordering requirement, so it should not sit among the ones that do.
 from memstara.mcp_servers.frontmatter import matches, merge_locked, parse_field_filter, values_for
-from memstara.knowledge_provenance import document_provenance
-from memstara.corpus_skills import okf_source_path
+from memstara.knowledge_sources.okf.knowledge_provenance import document_provenance
+from memstara.knowledge_sources.okf.corpus import okf_source_path
 
 #: The name of the tag PyYAML attaches when it decides "this is a date". Below,
 #: only the rules that attach this tag are picked out and removed.
@@ -919,8 +919,8 @@ def okf_read(refs: str, section: str = "", max_chars: int = 0) -> str:
 
 def _draw_units(docs, collection, seen, count, rng, *, uniform=False):
     """Keep a uniform reservoir within each topic, then alternate distinct topics."""
-    from memstara.path_inventory import visible_paths
-    from memstara.pipeline.source_discovery import classify
+    from memstara.knowledge_sources.okf.path_inventory import visible_paths
+    from memstara.knowledge_sources.okf.source_discovery import classify
 
     pools, totals = {}, {}
     for doc in sorted(docs, key=lambda d: d.address):
@@ -977,10 +977,10 @@ def _draw_units(docs, collection, seen, count, rng, *, uniform=False):
 def okf_read_random(origin_wave: int, collection: str, pipeline: int, replicate: int,
                     draw_number: int, seen: list[str], count: int | None = None) -> str:
     """Draw a replayable batch of distinct source units, with no query or relevance ranking."""
-    from memstara.pipeline import source_discovery
+    from memstara.knowledge_sources.okf import source_discovery
     from memstara.pipeline.evidence_review import record_reads
     from memstara.pipeline.no_knowledge import scope
-    from memstara.pipeline.okf_concept_origin import enabled, save_packet
+    from memstara.knowledge_sources.okf.okf_concept_origin import enabled, save_packet
 
     config = os.environ.get("MEMSTARA_RUN_CONFIG")
     if not config or collection not in (*source_discovery.SEARCH, "all"):
@@ -1049,7 +1049,7 @@ def okf_read_random(origin_wave: int, collection: str, pipeline: int, replicate:
 @mcp.tool()
 def okf_source_overview(focus: str) -> str:
     """Provide a bounded, source-balanced reading before the first model search."""
-    from memstara.path_inventory import visible_paths
+    from memstara.knowledge_sources.okf.path_inventory import visible_paths
 
     try:
         docs, _ = _load(_bundle_root())
@@ -1098,7 +1098,7 @@ def _topics(values):
 
 
 def _graph_row_results(query, offset, *, diversify=False):
-    from memstara.path_inventory import visible_paths
+    from memstara.knowledge_sources.okf.path_inventory import visible_paths
 
     terms = _tokens(query)
     docs, _ = _load(_bundle_root())
@@ -1156,7 +1156,7 @@ def okf_search_addiction_kb(queries: str | list[str], offset: int = 0, diversify
 def _prediction_lead_page(docs, locked, terms, offset, seed):
     """Group endpoints by role, keeping weak lexical matches eligible on every page."""
     from collections import deque
-    from memstara.path_inventory import visible_paths
+    from memstara.knowledge_sources.okf.path_inventory import visible_paths
 
     groups = {}
     edge_count = 0
@@ -1223,7 +1223,7 @@ def okf_discover_prediction_leads(origin_wave: int, focus: str = "", offset: int
     """Find exploratory endpoints with relation roles and exact rows for okf_read_predicted_edge."""
     from memstara.combinations import task_books
     from memstara.pipeline.no_knowledge import scope
-    from memstara.pipeline.source_discovery import PREDICTION_LEADS
+    from memstara.knowledge_sources.okf.source_discovery import PREDICTION_LEADS
 
     config = os.environ.get("MEMSTARA_RUN_CONFIG")
     if not config or origin_wave < 0 or offset < 0:
@@ -1280,7 +1280,7 @@ def okf_search_prediction_edges(query: str, offset: int = 0) -> str:
 
 
 def _prediction_edge_results(query, offset, *, addiction_only):
-    from memstara.path_inventory import visible_paths
+    from memstara.knowledge_sources.okf.path_inventory import visible_paths
 
     if not isinstance(query, str) or not query.strip():
         return json.dumps({"error": "Supply a nonempty endpoint phrase"})
@@ -1361,8 +1361,8 @@ def okf_read_predicted_edge(origin_wave: int, source_id: str, path_id: str = "",
 
 
 def _browse(origin_wave, domain, offset, text_offset, source_id, collection, *, typed=False, path_id=""):
-    from memstara.pipeline.source_discovery import TYPED_READ
-    from memstara.path_inventory import visible_paths
+    from memstara.knowledge_sources.okf.source_discovery import TYPED_READ
+    from memstara.knowledge_sources.okf.path_inventory import visible_paths
 
     config = os.environ.get('MEMSTARA_RUN_CONFIG', '')
     if not config:
@@ -1372,13 +1372,13 @@ def _browse(origin_wave, domain, offset, text_offset, source_id, collection, *, 
     try:
         plan = json.loads(pathlib.Path(config).read_text())
         from memstara.pipeline.no_knowledge import scope
-        from memstara.pipeline.okf_concept_origin import enabled, save_packet
+        from memstara.knowledge_sources.okf.okf_concept_origin import enabled, save_packet
         if not enabled(scope(plan, origin_wave)):
             return json.dumps({'error': 'Source-first OKF browsing is not enabled for this condition'})
         docs, skipped = _load(_bundle_root())
         docs = [doc for doc in docs if matches(doc.fields, _locked_filter())]
         if collection:
-            from memstara.pipeline.source_discovery import SEARCH, classify
+            from memstara.knowledge_sources.okf.source_discovery import SEARCH, classify
 
             if collection not in (*SEARCH, "all"):
                 return json.dumps({"error": "Unknown discovery collection"})

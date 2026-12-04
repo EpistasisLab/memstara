@@ -6,7 +6,7 @@ import ExplanationLengthSettings, {explanationLengthError} from '../components/E
 import { displayText, skillLabel } from '../lib/displayText';
 import MLAdvancedSettings from '../components/MLAdvancedSettings';
 import {mlOverridesError,overridesForSkills,overrideCount} from '../lib/mlOverrides';
-import {allowsCustomResearchSkill,compatibleResearchSkill} from '../lib/researchSkills';
+import {compatibleResearchSkill} from '../lib/researchSkills';
 import ResearchInputSelect from '../components/ResearchInputSelect';
 import CombinationWizard from '../components/CombinationWizard';
 import AgentReferenceKnowledge from '../components/AgentReferenceKnowledge';
@@ -56,7 +56,7 @@ export function CreationWizard() {
       playbook_hypothesis: form.playbook_hypothesis.split(',')[0],
       playbook_data: form.playbook_data.split(',')[0],
       playbook_ml: form.playbook_ml.split(',')[0],
-      playbook_explanation: "shared-hiv",
+      playbook_explanation: "report_general",
       playbook_interpreter: "shared-shap" };
   });
   const sources = useControl(s => s.skills);
@@ -151,7 +151,7 @@ export function CreationWizard() {
           {stage==='report'&&<ExplanationLengthSettings value={draft.explanation_words} disabled={busy||uploading} onChange={value=>setDraft(d=>({...d,explanation_words:value}))}/>}
           {stage==='ml'&&<MLAdvancedSettings skills={[draft.playbook_ml]} value={draft.ml_overrides} replicates={draft.evaluation.replicates} proposal={draft.data_mode==='proposal'} disabled={busy||loading||uploading} onChange={ml_overrides=>setDraft(d=>({...d,ml_overrides}))}/>}
           {!loading && !catalog.some(s => s.stage === stage) && <div role="alert" className="text-sm">Skills are unavailable. <button type="button" onClick={() => void reload()} className="underline">Try again</button></div>}
-          {<CustomSkillUpload key={stage} stage={stage} disabled={busy} creationDisabled={!allowsCustomResearchSkill(stage,draft)}
+          {<CustomSkillUpload key={stage} stage={stage} disabled={busy}
             onBusy={setUploading} onSelect={chosen => setDraft(d => ({ ...d, [`playbook_${stage === "report" ? "explanation" : stage}`]: chosen.id,
               ml_overrides:stage==='ml'?overridesForSkills(d.ml_overrides,[chosen.id]):d.ml_overrides,
               evaluation: stage === 'ml' ? { ...d.evaluation, ...chosen.evaluation } : d.evaluation }))}

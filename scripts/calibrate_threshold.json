@@ -1,0 +1,116 @@
+{
+  "known": [
+    [
+      "hypertension",
+      "DX__I10"
+    ],
+    [
+      "essential hypertension",
+      "DX__I10"
+    ],
+    [
+      "type 2 diabetes mellitus",
+      "DX__E11"
+    ],
+    [
+      "chronic kidney disease",
+      "DX__N18"
+    ],
+    [
+      "hemoglobin a1c",
+      "LAB__HEMOGLOBIN A1C"
+    ],
+    [
+      "cd4 count",
+      "LAB__CD4"
+    ],
+    [
+      "cd4 to cd8 ratio",
+      "LAB__CD4:CD8"
+    ],
+    [
+      "serum creatinine",
+      "LAB__CREATININE"
+    ],
+    [
+      "estimated glomerular filtration rate",
+      null
+    ],
+    [
+      "low density lipoprotein cholesterol",
+      "LAB__LDL"
+    ],
+    [
+      "body mass index",
+      "BMI"
+    ],
+    [
+      "age",
+      "CURRENT_AGE"
+    ],
+    [
+      "sex",
+      "CAT__SEX"
+    ],
+    [
+      "race or ethnicity",
+      "CAT__RACE_ETHNICITY"
+    ],
+    [
+      "marital status",
+      "CAT__MARITAL_STATUS"
+    ],
+    [
+      "tobacco use",
+      "CAT__TOBACCO_STATUS"
+    ],
+    [
+      "alcohol use",
+      "CAT__ALCOHOL_STATUS"
+    ],
+    [
+      "illicit drug use",
+      "CAT__ILL_DRUG_STATUS"
+    ],
+    [
+      "depression",
+      null
+    ],
+    [
+      "antiretroviral therapy",
+      null
+    ],
+    [
+      "statin",
+      null
+    ]
+  ],
+  "absent": [
+    "left ventricular ejection fraction",
+    "MRI of the knee",
+    "APOE genotype",
+    "colonoscopy findings",
+    "hours of sleep per night",
+    "household income",
+    "distance to nearest clinic",
+    "zip code"
+  ],
+  "family_prefix": "CAT__",
+  "confusable": [
+    [
+      "hypertension",
+      "DX__I11",
+      false
+    ],
+    [
+      "chronic kidney disease",
+      "DX__E11.22",
+      false
+    ],
+    [
+      "hemoglobin a1c",
+      "LAB__HEMOGLOBIN",
+      true
+    ]
+  ]
+}

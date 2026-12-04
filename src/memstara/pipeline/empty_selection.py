@@ -14,10 +14,10 @@ CATEGORIES = ("complementary_measurement", "outside_hypothesis", "insufficient_c
 def label_comparison(concept, column):
     """Describe only literal name agreement; other pairs still require interpretation."""
     phrase = concept.split("(", 1)[0].strip()
-    label = column.rsplit("__", 1)[-1].strip()
+    label = column.strip()
     if phrase.casefold() == label.casefold():
         return "same_label"
-    words = re.findall(r"[A-Za-z]+", phrase)
+    words = re.findall(r"[^\W\d_]+", phrase)
     if len(words) >= 3 and label.isupper() and label == "".join(w[0].upper() for w in words):
         return "matches_initials"
     return "no_literal_agreement"
@@ -27,7 +27,7 @@ def label_comparison(concept, column):
 # outcome.
 async def audit(conn, exploration, notes=()):
     rows = await conn.fetch(
-        """SELECT c.concept_id,c.concept_name,c.rationale,c.okf_evidence,
+        """SELECT c.concept_id,c.concept_name,c.rationale,c.concept_evidence,
                   m.feature_name,m.cosine_similarity
            FROM memstara_hypothesis_concepts c
            LEFT JOIN memstara_hypothesis_feature_matches m ON m.concept_id=c.concept_id AND m.cosine_similarity >= $2
@@ -51,7 +51,7 @@ async def audit(conn, exploration, notes=()):
 
     concepts = {}
     for row in rows:
-        evidence = row["okf_evidence"] or {}
+        evidence = row["concept_evidence"] or {}
         if isinstance(evidence, str):
             evidence = json.loads(evidence)
         concept = concepts.setdefault(row["concept_id"], {

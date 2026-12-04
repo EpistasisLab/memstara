@@ -6,7 +6,6 @@ import type {Audit} from '../components/HypothesisGenerationAudit';
 import {GenerationReviewSummary, PredictorReview, SubmissionReview} from '../components/GenerationReview';
 import '../index.css';
 import AgentTimeline from './AgentTimeline';
-import ConceptEvidenceReview from '../components/ConceptEvidenceReview';
 
 type Choice = {name: string; run_tag: string};
 type Row = {result_id: number; task_id?: number; question_id?: number; run_tag: string;
@@ -167,7 +166,6 @@ export default function GenerationReviewPage() {
           <GenerationReviewSummary review={selectedAudit.review}/>
           <SubmissionReview review={selectedAudit.submission_review}/>
           <PathProvenance record={selectedAudit.path_provenance} disclosures={selectedAudit.path_disclosures}/>
-          <ConceptEvidenceReview review={selectedAudit.concept_evidence_review}/>
           {selectedAudit.predictor_evidence.map((m, i) => <section key={i} className="rounded border border-paper-line p-3">
             <h3 className="break-words font-semibold">{m.concept} → {m.column}</h3><p>{m.rationale}</p>
             <PredictorReview review={selectedAudit.review} column={m.column}/>

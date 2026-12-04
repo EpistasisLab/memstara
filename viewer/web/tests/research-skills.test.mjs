@@ -13,20 +13,20 @@ for(const id of ['hiv','heart'])test(`registered ${id} hides Random even when an
  assert.equal(expected.length,id==='hiv'?4:3);
  for(const skill of expected)assert(compatibleResearchSkill({stage:'hypothesis',id:skill},form));
  const other=corpusSkillBindings.profiles[id==='hiv'?'heart_failure':'hiv'].hypothesis.slice(0,3);
- for(const skill of [...other,'hypothesis_general'])assert(!compatibleResearchSkill({stage:'hypothesis',id:skill},form));
+ for(const skill of [...other,'hypothesis_general'])assert(compatibleResearchSkill({stage:'hypothesis',id:skill},form));
  assert(compatibleResearchSkill({stage:'interpreter',id:'shared-shap'},form));
 });
 test('source switch maps hypotheses while replacing retired Explanation choices',()=>{
  const current={research_input_id:'hiv',playbook_hypothesis:'addiction-psychiatric-substance-use-v2-AI',playbook_explanation:'shared-hiv',combination_skills:{hypothesis:['addiction-psychiatric-substance-use-v2-AI','random_features'],data:['data_training_heavy'],ml:['ml_xgboost'],interpreter:['shared-shap'],report:['shared-hiv']}};
  const reset=resetResearchSkills(current,{research_input_id:'heart'});
- assert.deepEqual(reset.combination_skills.hypothesis,corpusSkillBindings.profiles.heart_failure.hypothesis.slice(0,1));
+ assert.deepEqual(reset.combination_skills.hypothesis,current.combination_skills.hypothesis.slice(0,1));
  assert.deepEqual(reset.combination_skills.report,['shared-hiv']);
  assert.equal(reset.playbook_explanation,'shared-hiv');
  assert.deepEqual(reset.combination_skills.ml,['ml_xgboost']);
  assert.deepEqual(reset.combination_skills.data,['data_training_heavy']);
  assert.deepEqual(reset.combination_skills.interpreter,['shared-shap']);
  assert.deepEqual(current.combination_skills.hypothesis,['addiction-psychiatric-substance-use-v2-AI','random_features']);
- assert.equal(reset.playbook_hypothesis,'heart-failure-cardiovascular');
+ assert.equal(reset.playbook_hypothesis,current.playbook_hypothesis);
  assert.equal(reset.skill,'');assert.deepEqual(reset.baseline_columns,[]);
  const returned=resetResearchSkills({...current,...reset,research_input_id:'heart'},{research_input_id:'hiv'});
  assert.deepEqual(returned.combination_skills.hypothesis,corpusSkillBindings.profiles.hiv.hypothesis.slice(0,1));
@@ -47,10 +47,10 @@ test('unknown corpus and LLM-only mode offer general skills without disease-name
  }
 });
 
-test('user Hypothesis skills are hidden for the fixed HIV comparison but remain available elsewhere',()=>{
+test('registered user Hypothesis skills remain available across source changes',()=>{
  const id='user-hypothesis-ai-saved-custom';
- assert(!compatibleResearchSkill({id,stage:'hypothesis'},{research_input_id:'hiv'}));
- assert(!compatibleResearchSkill({id,stage:'hypothesis'},{}));
+ assert(compatibleResearchSkill({id,stage:'hypothesis'},{research_input_id:'hiv'}));
+ assert(compatibleResearchSkill({id,stage:'hypothesis'},{}));
  for(const form of [{research_input_id:'heart'},
                    {research_input_id:'unknown'},{knowledge_mode:'llm_only'}]){
   assert(compatibleResearchSkill({id,stage:'hypothesis'},form));
@@ -70,7 +70,7 @@ test('an additional server-approved V3 is selectable without changing saved V2 c
  setCorpusSkillBindings(expanded);
  try {
   assert(compatibleResearchSkill({id,stage:'hypothesis'},{research_input_id:'hiv'}));
-  assert(!compatibleResearchSkill({id,stage:'hypothesis'},{research_input_id:'heart'}));
+  assert(compatibleResearchSkill({id,stage:'hypothesis'},{research_input_id:'heart'}));
   const current={research_input_id:'hiv',playbook_hypothesis:'hiv-all-domains-v2-AI',
    combination_skills:{hypothesis:['hiv-all-domains-v2-AI'],report:['shared-hiv']}};
   const reset=resetResearchSkills(current,{research_input_id:'hiv'});

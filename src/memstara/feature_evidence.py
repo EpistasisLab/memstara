@@ -24,6 +24,7 @@ def attach(record, row, plan, run_dir):
         raise ValueError("Feature evidence belongs to another run")
     if no_knowledge(plan, row["trial"]):
         return
+    from memstara.knowledge_sources.exploration_sources import provider_for
     selected = row.get("columns") or []
     used = set(row.get("columns_used") or selected)
     features = {name: [] for name in selected if name in used and name != row.get("y_column")}
@@ -35,15 +36,14 @@ def attach(record, row, plan, run_dir):
         if name not in features:
             continue
         origin = obj(match.get("concept_origin"))
-        for cited in (origin, *origin.get("additional_sources", [])):
+        citations = match.get("source_citations")
+        if citations is None:
+            citations = provider_for(plan).feature_evidence(origin, match)
+        for evidence in citations:
             features[name].append({
                 "concept": match.get("concept"), "concept_id": match.get("concept_id"),
                 "match_similarity": match.get("similarity_score"), "rationale": match.get("rationale"),
-                "source_id": cited.get("source_id") or match.get("source_id"),
-                "evidence_quote": cited.get("evidence_quote") or match.get("evidence_quote"),
-                "evidence_unit": cited.get("evidence_unit"),
-                "packet_id": cited.get("packet_id"), "source_text_sha256": cited.get("source_text_sha256"),
-                "path_citations": cited.get("path_citations") or [],
+                **evidence,
             })
     value = {key: row[key] for key in ("run_tag", "trial", "result_id", "task_id")}
     value["features"] = features

@@ -1,7 +1,7 @@
-# To trace how this module is used, follow its import in board.py and hybrid.py.
+# To trace how this module is used, follow its import in board.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_agent_explorer.py and
 # ../../../tests/test_scene_identity.py.
-"""Board agent provisioning, trial perspectives and tool selection."""
+"""Board agent provisioning, and tool selection."""
 
 from __future__ import annotations
 
@@ -20,56 +20,8 @@ from memstara.pipeline.stage_contracts import CONTRACTS, WORKER_KEYS, LEGACY_QUE
 from memstara.pipeline.stage_contracts import question_tool_names as question_tool_names
 from memstara.pipeline.prompts import load_prompt
 
-PERSPECTIVES: list[str] = [
-    "from a metabolic-pathway perspective",
-    "from a cardiovascular risk-factor perspective",
-    "from a demographic and age perspective",
-    "from a chronic-inflammation perspective",
-    "from a lipid-metabolism perspective",
-    "from a glycemic-control perspective",
-    "from a lifestyle-factor perspective",
-    "from an anthropometric-measurement perspective",
-    "using laboratory measurements only",
-    "using vital signs only",
-    "using modifiable risk factors only",
-    "using non-modifiable baseline factors only",
-    "using only the best-evidenced markers",
-    "using markers likely to be weakly correlated with each other",
-    "using whatever is most routinely measured in clinical practice",
-    "using the cheapest measurements to obtain",
-    "using the markers least likely to be missing",
-    "using markers that act through several pathways at once",
-    "using markers specific to a single pathway",
-    "aiming for maximum performance from the fewest columns",
-]
-
-
-# Minimum columns the hypothesis agent must choose (no upper bound — the agent
-# decides how many OKF-grounded columns the hypothesis needs).
-# src/memstara/trace/report.py uses this to flag runs where the agent chose nothing at all.
+# Reporting flags a hypothesis that selected no columns.
 COLUMN_COUNT_MIN = 1
-
-
-def perspective_for(trial: int) -> str:
-    """Which angle this trial is asked to take.
-
-    Trial number -> perspective phrase. It is a modulo (%), so past trial 20 it wraps
-    back to the beginning.
-    """
-    return PERSPECTIVES[trial % len(PERSPECTIVES)]
-
-
-def temperature_for(trial: int) -> float:
-    """Add a little sampling diversity on top of the perspective diversity.
-
-    0.30, 0.45, 0.60, 0.75 and 0.90 are used in rotation. The higher the temperature,
-    the less predictable the model's answer.
-
-    Is the perspective not enough on its own? No — at a low temperature the same
-    perspective yields nearly the same answer every time. Both have to be shaken for
-    20 trials to be worth 20 trials.
-    """
-    return round(0.3 + (trial % 5) * 0.15, 2)
 
 
 # --------------------------------------------------------------------------- #

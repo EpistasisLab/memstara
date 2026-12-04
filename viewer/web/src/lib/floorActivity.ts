@@ -1,7 +1,6 @@
 // To trace how this module is used, follow its import in ../panels/ResultsPanel.tsx and
 // ../panels/PipelineWorkspace.tsx.
 // For concrete inputs and expected outcomes, see ../../tests/floor-activity.test.mjs.
-import {isConceptEvidenceReview} from './conceptEvidenceReview.ts';
 import type { PlaybookStage } from '../store/control';
 export type FloorSkill = {stage: PlaybookStage; id: string; title?: string; hash?: string; phase?: string};
 export type FloorCall = {stage: string; status: string; run_id?: string; skill?: FloorSkill};
@@ -13,13 +12,13 @@ export function floorExecutionState(run?: {pause_requested?: boolean; execution_
  return {live: !!run && !paused && !stopping && !run.waiting_for_questions && (!run.connection_health?.state||run.connection_health.state==='healthy'), paused, stopping};
 }
 const roles: PlaybookStage[] = ['hypothesis', 'data', 'ml', 'interpreter', 'report'];
-export const floorCallRole = (c: FloorCall): PlaybookStage | undefined => c.skill?.stage ?? ((isConceptEvidenceReview(c.stage) || c.stage.startsWith('question')) ? 'hypothesis' : c.stage.startsWith('interpret') ? 'interpreter' : roles.find(s => c.stage.startsWith(s)));
+export const floorCallRole = (c: FloorCall): PlaybookStage | undefined => c.skill?.stage ?? (c.stage.startsWith('question') ? 'hypothesis' : c.stage.startsWith('interpret') ? 'interpreter' : roles.find(s => c.stage.startsWith(s)));
 export function assignedHypothesisSkill(trace?: FloorTrace | null) {
  const planned = trace?.planned?.agents.find(skill => skill.stage === 'hypothesis');
  if (planned) return planned;
  // Older traces may have only the role-tagged skill on the original agent call.
  return trace?.calls.findLast(call => call.skill?.stage === 'hypothesis'
-  && !isConceptEvidenceReview(call.stage) && call.skill.phase !== 'baseline')?.skill;
+  && call.skill.phase !== 'baseline')?.skill;
 }
 export const pendingCall = (s?: string) => s === 'started' || s === 'running';
 export function floorCallStatus(call: FloorCall | undefined, state: {stale?: boolean; paused?: boolean; stopping?: boolean; live?: boolean; currentStage?: string}) {

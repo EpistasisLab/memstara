@@ -216,7 +216,7 @@ def test_bad_csv_rejected_without_cleanup_or_process_start(study, tmp_path, monk
 def test_explicit_broken_corpus_is_not_silent_llm_only_fallback(study, data):
     cfg = select_modes(study, 'okf', data)
     cfg['knowledge_path'] = '/explicitly-selected/missing/corpus'
-    with pytest.raises(ValueError, match='existing local OKF'):
+    with pytest.raises(ValueError, match='existing local knowledge folder'):
         inputs.register(cfg)
 
 
@@ -256,3 +256,47 @@ def test_corrupt_registration_returns_422_without_launch(study, tmp_path, monkey
     manager.start.assert_not_called()
     service.new_run_dir.assert_not_called()
     assert path.read_text() == damaged
+
+
+@pytest.mark.parametrize("data", ["dataset", "proposal"])
+def test_new_reader_reaches_web_launch_with_frozen_non_markdown_files(study, tmp_path, monkeypatch, data):
+    from memstara.knowledge_sources.exploration_sources import PROVIDERS
+    from memstara import env
+    from memstara.control import service
+
+    folder = tmp_path / "records"
+    folder.mkdir()
+    file = folder / "entries.json"
+    file.write_text('{"r17":"Fatigue"}')
+    source = SimpleNamespace(external=True, bundle_env="MEMSTARA_TEST_RECORD_DIR", required_files=("entries.json",),
+                             display_name="JSON records", server=None,
+                             inspect_bundle=lambda root, issue: {"hashes": {"entries.json": inputs.digest(root / file.name)},
+                                                                 "documents": 1, "domains": []})
+    monkeypatch.setitem(PROVIDERS, "records", source)
+    cfg = select_modes(study, "records", data)
+    cfg["knowledge_path"] = str(folder)
+    record = inputs.register(cfg)
+    assert record["input_checks_passed"]
+    real_filters = service.skills
+    service, handler, manager, responses = launch_fixture(tmp_path, monkeypatch)
+    monkeypatch.setattr(service, "skills", real_filters)
+    handler._launch({"research_input_id": record["id"]}, manager)
+    assert responses[0][0] == 201, responses
+    argv = manager.start.call_args.args[0]
+    assert argv[argv.index("--knowledge-mode") + 1] == "records"
+    prepared = inputs.prepare(record["id"])
+    inputs.activate(prepared)
+    assert not env.missing_vars(knowledge_mode="records", data_mode=data)
+    assert not os.environ["AGENTIC_OKF_BUNDLE_DIR"]
+    frozen = Path(os.environ[source.bundle_env]) / file.name
+    assert frozen != file and frozen.read_bytes() == file.read_bytes()
+    frozen.write_text("{}")
+    with pytest.raises(ValueError, match="Frozen research files changed"):
+        inputs.verify_materialized(prepared)
+
+
+def test_external_reader_without_assigned_instructions_uses_neutral_existing_guidance():
+    from memstara.pipeline.prompts import discovery_prompt, load_prompt
+    definition = discovery_prompt(SimpleNamespace(), "")
+    assert definition["system_prompt"] == load_prompt("board/exploration_instruction")["goal"]
+    assert "OKF" not in definition["system_prompt"] and "packet_id" not in definition["system_prompt"]

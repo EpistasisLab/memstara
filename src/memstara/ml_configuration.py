@@ -254,9 +254,6 @@ def context(snapshot, evaluation, *, editable_only=False):
         base["fixed"]["primary_model"] = controls["ml_plan"]["primary_model"]
         return base
     from memstara.evaluation import model_for
-    from memstara.preprocessing_policy import analysis_ready
-
-    prepared_input = analysis_ready(snapshot)
     chosen_model = selected_model(snapshot)
     models = {}
     for name in (chosen_model,):
@@ -280,7 +277,7 @@ def context(snapshot, evaluation, *, editable_only=False):
         params = json.loads(json.dumps(model.get_params(), default=str), parse_constant=str)
         models[name] = {
             "parameters": params,
-            "scale_numeric": not prepared_input and name == "logistic_regression",
+            "scale_numeric": False,
             "threshold": 0.5,
         }
     specification = {
@@ -290,7 +287,7 @@ def context(snapshot, evaluation, *, editable_only=False):
         "editable_parameter_ranges": {chosen_model: RANGES[chosen_model]},
         "editable_parameter_choices": {chosen_model: CHOICES[chosen_model]},
         "editable_common_settings": {
-            "scale_numeric": [False] if prepared_input else [True, False],
+            "scale_numeric": [False],
             "threshold": [0.05, 0.95],
             "folds": [0, 2, 3, 4, 5],
         },
@@ -305,23 +302,22 @@ def context(snapshot, evaluation, *, editable_only=False):
             "and the installed-library compatibility contract remain server-owned.",
         },
     }
-    from memstara.evaluation import classifier_seed_policy, CLASSIFIER_SEED_POLICY
+    from memstara.evaluation import classifier_seed_policy
     from memstara.missing_values import resolve_policy
     from memstara.preprocessing_policy import typed_predictors
 
-    if classifier_seed_policy(snapshot) == CLASSIFIER_SEED_POLICY:
-        specification["fixed"]["classifier_seed_policy"] = CLASSIFIER_SEED_POLICY
+    specification["fixed"]["classifier_seed_policy"] = classifier_seed_policy(snapshot)
     typed = typed_predictors(snapshot)
     specification["preprocessing_contract"] = {
         "predictor_types": "frozen" if typed else "inferred",
-        "input": "numeric" if prepared_input and not typed else "mixed",
-        "categorical_encoding": "none" if prepared_input and not typed else "training_fold_one_hot",
-        "numeric_scaling": "disabled" if prepared_input or typed else "agent_selected",
+        "input": "numeric" if not typed else "mixed",
+        "categorical_encoding": "none" if not typed else "training_fold_one_hot",
+        "numeric_scaling": "disabled",
         "missing_policy": resolve_policy(snapshot),
         "row_removal": False, "target_imputation": False,
     }
     overrides = validate_overrides(snapshot.get("ml_overrides", {}))
-    if prepared_input and any(v.get("scale_numeric") for v in overrides.get("models", {}).values()):
+    if any(v.get("scale_numeric") for v in overrides.get("models", {}).values()):
         raise ValueError("Automatic scaling is disabled; remove scale_numeric overrides")
     if overrides:
         specification["proposal_template"] = apply_overrides(specification["proposal_template"], overrides)
@@ -412,15 +408,12 @@ def validate(proposal, snapshot, evaluation, *, agent_input=False):
     if not isinstance(choice, dict) or set(choice) != {"parameters", "scale_numeric", "threshold"}:
         raise MLPlanError("Each model requires parameters, scale_numeric and threshold", primary,
                           required_fields=["parameters", "scale_numeric", "threshold"])
-    from memstara.preprocessing_policy import analysis_ready
-
-    prepared = analysis_ready(snapshot)
-    if agent_input and prepared:
+    if agent_input:
         choice["scale_numeric"] = False
     if type(choice["scale_numeric"]) is not bool:
         raise MLPlanError("scale_numeric must be boolean", "scale_numeric", choices=[True, False])
 
-    if prepared and choice["scale_numeric"]:
+    if choice["scale_numeric"]:
         raise ValueError("Automatic scaling is disabled; scale_numeric must be false")
     number(choice["threshold"], 0.05, 0.95, "threshold")
     parameters = choice["parameters"]

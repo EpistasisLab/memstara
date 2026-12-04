@@ -11,7 +11,6 @@ import os
 from pathlib import Path
 
 VERSION = "agent_stratified_allocation_v2"
-PREVIOUS_VERSION = "agent_stratified_allocation_v1"
 TWO_WAY_VERSION = "two_way_stratified_v1"
 SKILLS = {"data_training_heavy": (0.1, 0.3), "data_balanced_stratified": (0.5, 0.5)}
 
@@ -22,15 +21,16 @@ SKILLS = {"data_training_heavy": (0.1, 0.3), "data_balanced_stratified": (0.5, 0
 # ../../tests/test_v1_configuration.py.
 def request(snapshot, trial):
     version = (snapshot or {}).get("data_allocation_policy", {}).get("version")
-    if version not in (VERSION, PREVIOUS_VERSION, TWO_WAY_VERSION):
+    if version is None:
         return None
+    if version not in (VERSION, TWO_WAY_VERSION):
+        raise ValueError("Unsupported data allocation policy")
     from memstara.combinations import task_books
 
     books = task_books(snapshot, trial).get("data", [])
     if not books and version == TWO_WAY_VERSION:
         # Older frozen runs without a data skill used the 70/30 fallback.
         manual = snapshot.get("seed_schedule", {}).get("policy") in (
-            "pipeline_sequence_v1",
             "independent_pipelines",
             "fixed_experiment_v1",
         )

@@ -9,7 +9,9 @@ Historical names/worker IDs are compatibility identifiers, never migration targe
 from dataclasses import dataclass
 import re
 
-from memstara.pipeline.archived_concept_assessment import is_archived_assessment_stage
+from memstara.knowledge_sources.exploration_sources import PROVIDERS, is_source_tool, provider_for
+
+
 
 VERSION = "board_stage_contracts_v1"
 QUESTION_INPUT_POLICY = "isolated_question_inputs_v1"
@@ -34,20 +36,14 @@ STAGES = (
     StageContract("question", "Question generation (archived dataset stage)", None, "hypothesis",
                   ("fixed target", "selected hypothesis skill", "permitted knowledge"),
                   "Saved conceptual question; no CSV mappings",
-                  frozenset({"okf_list_domains", "okf_search", "okf_read", "propose_questions"}),
-                  frozenset({"okf", "memstara-blackboard"}), "question_contract.make_contract",
+                  frozenset({"propose_questions"}),
+                  frozenset({"memstara-blackboard"}), "question_contract.make_contract",
                   "hypothesis", ("question_contract", "generation_audit", "step_evidence")),
-    StageContract("concept_evidence_review", "Concept evidence review (archived stage)", "board/concept_evidence_review", None,
-                  ("saved concepts", "verified pre-submission OKF excerpts"),
-                  "Advisory concept support assessments; no question mutation",
-                  frozenset(), frozenset(), "concept_evidence_review.saved_review",
-                  "hypothesis", ("concept_evidence_review", "step_evidence")),
     StageContract("hypothesis", "Hypothesis / feature mapping", "board/hypothesis", "hypothesis",
-                  ("assigned question", "permitted OKF", "eligible CSV catalog", "selection rules"),
+                  ("assigned question", "permitted knowledge", "eligible CSV catalog", "selection rules"),
                   "Saved task with original CSV predictors and mapping rationales",
-                  frozenset({"okf_list_domains", "okf_search", "okf_read",
-                             "match_concepts", "match_concept", "claim_question", "create_task"}),
-                  frozenset({"okf", "memstara-data", "memstara-blackboard", "semantic-matcher"}),
+                  frozenset({"match_concepts", "match_concept", "claim_question", "create_task"}),
+                  frozenset({"memstara-data", "memstara-blackboard", "semantic-matcher"}),
                   "question_contract.validate_mapping; feature_selection.validate; evidence_review.final_review",
                   "data", ("feature_mapping", "evidence_review", "generation_audit")),
     StageContract("data", "Data preparation", "board/data", "data",
@@ -70,8 +66,8 @@ STAGES = (
     StageContract("report", "Explanation", "board/report", "report",
                   ("saved analysis and interpretation", "permitted knowledge", "selected explanation skill"),
                   "Saved explanation; length/citation findings retained",
-                  frozenset({"read_results", "okf_search", "okf_read", "get_feature_evidence"}),
-                  frozenset({"okf", "memstara-blackboard"}), "specialist_explanation; explanation_length",
+                  frozenset({"read_results", "get_feature_evidence"}),
+                  frozenset({"memstara-blackboard"}), "specialist_explanation; explanation_length",
                   None, ("explanation_io", "report_status", "step_evidence")),
 )
 CONTRACTS = {stage.key: stage for stage in STAGES}
@@ -81,8 +77,6 @@ LEGACY_QUESTION_TOOLS = CONTRACTS["question"].tools | {"read_question_catalog"}
 
 
 def stage_key(stage):
-    if is_archived_assessment_stage(stage) or stage in ("concept_evidence_review", "question_review"):
-        return "concept_evidence_review"
     match = re.fullmatch(r"(question|hypothesis|data|ml|interpret(?:er)?|report)(?:[#0-9-].*)?", stage)
     if not match:
         raise ValueError(f"Unknown pipeline stage: {stage}")
@@ -94,7 +88,7 @@ def no_external_knowledge(plan):
 
 
 def new_hypothesis_mode(knowledge_mode, data_mode):
-    return "matcher_no_feedback" if data_mode == "dataset" and knowledge_mode in ("okf", "llm_only") else "legacy"
+    return "matcher_no_feedback" if data_mode == "dataset" and knowledge_mode in PROVIDERS else "legacy"
 
 
 def require_dataset_exploration(policy):
@@ -116,7 +110,7 @@ def hypothesis_mode(plan, wave):
 
 def question_tool_names(plan):
     if (plan or {}).get("question_input_policy") != QUESTION_INPUT_POLICY:
-        return set(LEGACY_QUESTION_TOOLS)
+        return set(LEGACY_QUESTION_TOOLS | provider_for(plan).base_tools)
     from memstara.pipeline.question_isolation import allowed_tools
     return set(allowed_tools(plan))
 
@@ -138,15 +132,15 @@ def required_tools(plan, *, report_only=False, no_curator=False):
     """Startup checks consume the same base definitions as tool provisioning."""
     result = {key: set(CONTRACTS[key].tools) for key in WORKER_KEYS}
     result["question"] = question_tool_names(plan)
-    if (plan or {}).get("hybrid_policy"):
-        from memstara.pipeline.hybrid import BASE_TOOLS
-        result["hybrid_base"] = set(BASE_TOOLS)
+    provider = provider_for(plan)
+    result["hypothesis"].update(provider.base_tools)
+    result["report"].update(provider.report_tools)
     if report_only:
         result = {"report": result["report"]}
     elif no_curator:
         result.pop("question")
     if (plan or {}).get("knowledge_policy", {}).get("mode") == "no_okf":
-        result = {key: {n for n in names if not n.startswith("okf_")} for key, names in result.items()}
+        result = {key: {n for n in names if not is_source_tool(n)} for key, names in result.items()}
     return result
 
 

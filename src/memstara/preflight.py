@@ -39,6 +39,8 @@ Step 7 spawns child processes and takes roughly 20 seconds; `--quick` skips it.
 
 from __future__ import annotations
 
+from memstara.knowledge_sources.exploration_sources import DEFAULT_MODE, PROVIDERS, provider_for, source_root
+
 import argparse
 import asyncio
 import os
@@ -49,7 +51,7 @@ from pathlib import Path
 # **First of all.** The imports below read the environment, so it must be set up first.
 from memstara.env import PROVIDER_KEYS, allowlist_gaps, load_env, missing_vars
 from memstara.paths import REPO_ROOT
-from memstara.servers import BY_NAME, SERVERS
+from memstara.servers import servers_for
 
 _LOADED = load_env()
 
@@ -83,7 +85,7 @@ def check_env_files() -> None:
         )
 
 
-def check_vars(provider: str, *, knowledge_mode: str = "okf", data_mode: str = "dataset") -> None:
+def check_vars(provider: str, *, knowledge_mode: str = DEFAULT_MODE, data_mode: str = "dataset") -> None:
     """[2] Are all required variables set, including this provider's credentials."""
     print("\n[2] environment variables")
     problems = missing_vars(provider, knowledge_mode=knowledge_mode, data_mode=data_mode)
@@ -98,42 +100,26 @@ def check_vars(provider: str, *, knowledge_mode: str = "okf", data_mode: str = "
     print(f"      provider={provider} → {', '.join(PROVIDER_KEYS.get(provider, ())) or '(no credentials needed)'}")
 
 
-def check_paths(*, knowledge_mode: str = "okf", data_mode: str = "dataset") -> None:
+def check_paths(*, knowledge_mode: str = DEFAULT_MODE, data_mode: str = "dataset") -> None:
     """[3] Do the knowledge source, dataset and output folder really exist."""
     print("\n[3] does what is pointed at really exist")
-    bundle = os.environ.get("AGENTIC_OKF_BUNDLE_DIR", "").strip()
+    reader = provider_for({"knowledge_mode": knowledge_mode})
+    bundle = source_root(reader)
     dataset = os.environ.get("MEMSTARA_DATASET_PATH", "").strip()
     outdir = os.environ.get("MEMSTARA_OUTPUT_DIR", "").strip()
 
-    if knowledge_mode == "okf":
+    if reader.external:
         check("knowledge-source folder", bool(bundle) and Path(bundle).is_dir(), bundle or "(not set)")
     else:
         print("      knowledge source — not selected (llm_only); not accessed")
-    if knowledge_mode == "okf" and bundle and Path(bundle).is_dir():
-        # Do not reimplement the counting here; call the okf server's own `_load`. A
-        # separate count is certain to drift, and drift means "the check passes but
-        # there are really 0 documents".
-        # (That happened: a flat bundle came out as 0 documents in the tool and
-        # nobody noticed.)
+    if bundle and bundle.is_dir():
+        issues = []
         try:
-            # Imported by name, not loaded from a path. The module is importable
-            # because the package is installed, so this no longer depends on the two
-            # files being neighbours.
-            import importlib
-
-            mod = importlib.import_module(BY_NAME["okf"].module)
-            docs, skipped = mod._load(Path(bundle))
-            layout = "domain folders" if any("/" in d.address for d in docs) else "flat"
-            check(
-                "the knowledge source has documents",
-                bool(docs),
-                f"{len(docs)} docs · {layout} layout" + (f" · {len(skipped)} filtered out" if skipped else ""),
-                "check that the .md files in the bundle have a `title` in their frontmatter",
-            )
-            for s in skipped[:3]:
-                print(f"      filtered out: {s['path']} — {s['why'][:60]}")
-        except Exception as e:  # noqa: BLE001
-            check("the knowledge source has documents", False, f"{type(e).__name__}: {e}")
+            info = reader.inspect_bundle(bundle, lambda code, message: issues.append(message))
+            check("the knowledge source has documents", bool(info["documents"]) and not issues,
+                  f"{info['documents']} docs", "; ".join(issues))
+        except (OSError, ValueError) as error:
+            check("the knowledge source has documents", False, str(error))
     if data_mode == "dataset":
         check(
             "data csv",
@@ -248,14 +234,14 @@ def check_matcher_catalog() -> None:
     check("the embedding matrix matches the catalog", stale_matrix is None, stale_matrix or f"{len(entries)} entries")
 
 
-def check_servers(*, knowledge_mode: str = "okf", data_mode: str = "dataset") -> None:
+def check_servers(*, knowledge_mode: str = DEFAULT_MODE, data_mode: str = "dataset") -> None:
     """[7] Do all five tool server files import cleanly in a fresh process."""
     print("\n[7] do the tool servers really start")
     # Just import each file. Started as a server it would sit waiting on stdio and
     # never return, so **only the import** runs, which catches startup errors — where
     # nearly all the failures happen.
-    for server in SERVERS:
-        if data_mode == "proposal" or (knowledge_mode == "llm_only" and server.name == "okf"):
+    for server in servers_for(PROVIDERS[knowledge_mode]):
+        if data_mode == "proposal":
             print(f"      {server.name} — not used in selected mode; skipped")
             continue
         r = subprocess.run(
@@ -280,7 +266,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="pre-run environment check. Does not call an LLM.")
     ap.add_argument("--provider", default="azure_foundry", choices=["anthropic", "azure_foundry", "openai"])
     ap.add_argument("--quick", action="store_true", help="skip the tool-server startup check")
-    ap.add_argument("--knowledge-mode", choices=["okf", "llm_only"], default="okf")
+    ap.add_argument("--knowledge-mode", choices=tuple(PROVIDERS), default=DEFAULT_MODE)
     ap.add_argument("--data-mode", choices=["dataset", "proposal"], default="dataset")
     args = ap.parse_args()
     _failures.clear()

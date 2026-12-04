@@ -17,7 +17,7 @@ from memstara import path_reporting
 from memstara.mcp_servers import okf
 from memstara.pipeline.hypothesis_exploration import explore
 from memstara.pipeline.experiment_policy import freeze
-from memstara.pipeline.okf_concept_origin import VERSION
+from memstara.knowledge_sources.okf.okf_concept_origin import VERSION
 from memstara.pipeline.question_isolation import VERSION as ISOLATED_INPUT
 
 pytestmark = pytest.mark.integration
@@ -169,7 +169,7 @@ async def test_okf_provenance_matrix(database, tmp_path, monkeypatch, case):
                                 "packet_id": other_packet, "evidence_quote": other_quote})
             proposal = {"predictor_concepts": [o["concept"] for o in origins], "concept_origins": origins,
                         "rationale": "Test provenance independently of predictive performance",
-                        "source_ids": list(dict.fromkeys([case.origin, *case.cited])), "okf_tags": ["diagnosis"]}
+                        "source_ids": list(dict.fromkeys([case.origin, *case.cited])), "source_tags": ["diagnosis"]}
             pending_proposal = proposal
             return tool_call("register_concepts", {"proposals": [proposal]})
         if "registered" in reply:
@@ -206,8 +206,8 @@ async def test_okf_provenance_matrix(database, tmp_path, monkeypatch, case):
         return tool_call("submit_final_features", {"columns": [] if case.action == "decline" else candidates})
 
     task = await explore(database, tmp_path, plan, 0, 0, ask=ask, read_source=browse, score=score, select_features=select)
-    records = await database.fetch("SELECT concept_id, okf_evidence FROM memstara_hypothesis_concepts ORDER BY concept_id")
-    origins = [json.loads(r["okf_evidence"]) for r in records]
+    records = await database.fetch("SELECT concept_id, concept_evidence FROM memstara_hypothesis_concepts ORDER BY concept_id")
+    origins = [json.loads(r["concept_evidence"]) for r in records]
     matches = await database.fetch("SELECT concept_id, feature_name FROM memstara_hypothesis_feature_matches ORDER BY concept_id, feature_name")
     report = []
     disclosure = None
@@ -237,7 +237,7 @@ async def test_okf_provenance_matrix(database, tmp_path, monkeypatch, case):
             disclosure = evidence["disclosure_required"]
             assert disclosure == any(ROWS[s][1] in {"predicted", "mixed"} for s in case.cited)
     for rec in records or [None]:
-        o = json.loads(rec["okf_evidence"]) if rec else {}
+        o = json.loads(rec["concept_evidence"]) if rec else {}
         columns = [m["feature_name"] for m in matches if rec and m["concept_id"] == rec["concept_id"]]
         review = o.get("path_review", {})
         for column in columns or [""]:
@@ -263,8 +263,8 @@ async def test_okf_provenance_matrix(database, tmp_path, monkeypatch, case):
 @pytest.mark.parametrize("pooled", ["typed", "typed-unused", "typed-unresolved", "typed-final-decision", "followup", "no_hits", "incomplete", "each", "pooled", False],
                          ids=["typed-rows", "unused-row", "unresolved-row-handoff", "registration-after-missing-decisions", "search-and-open", "empty-searches", "incomplete", "one-per-source", "frozen-combined", "frozen-independent"])
 async def test_discovery_without_outcome_evidence(database, tmp_path, monkeypatch, pooled):
-    from memstara.pipeline import source_discovery
-    from memstara.pipeline.okf_exploration import exploration_tools
+    from memstara.knowledge_sources.okf import source_discovery
+    from memstara.knowledge_sources.okf.okf_exploration import exploration_tools
 
     sources = {"literature": LITERATURE, "existing_graph": OBSERVED, "predicted_edges": PREDICTED}
     kinds = {"literature": "Literature Evidence", "existing_graph": "Metapath Evidence",

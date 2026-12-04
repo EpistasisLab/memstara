@@ -1,0 +1,9 @@
+{
+  "pipeline_id": "bf766f42e7e64501a700f2d4bdabd9ab",
+  "run_tag": "board_20261109T161949_726327",
+  "required_skill": "hiv-okf-whole-graph-v3",
+  "profile": "hiv",
+  "skill_directory": "src/memstara/agent_guidance/hypothesis_agent/skills/hiv/archived_skills/not_used",
+  "origin": "http://10.226.8.205:8070",
+  "base_url": "http://127.0.0.1:8070"
+}

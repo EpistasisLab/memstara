@@ -73,8 +73,8 @@ def test_chosen_is_judged_against_what_was_asked_for_not_what_arrived():
 
 
 def test_a_group_with_no_chosen_candidate_is_kept():
-    """`harvest_match_trace` files the turn's whole matcher record on every task that
-    turn created (`src/memstara/pipeline/board.py:913-921`), so one result's trace
+    """Legacy records stored the turn's whole matcher record on every task that
+    turn created, so one result's trace
     carries concepts that were matched for a sibling task. Dropping those would silently
     rewrite the record into something tidier than what happened."""
     trace = [call("match_concepts", {"results": [

@@ -1,7 +1,5 @@
 # This test imports local code from ../src/memstara/control/retry.py and
 # ../src/memstara/seed_schedule.py.
-# Cases include "real 80 condition failure pattern preserves source and seeds" and "retry empty
-# selections after report rebuild".
 """Selective retries retain completed outcomes and original schedule identities."""
 
 import asyncio
@@ -116,8 +114,8 @@ def test_request_passes_server_owned_selection(monkeypatch):
     assert argv[argv.index("--start-loop") + 1] == "2"
 
 
-@pytest.mark.parametrize("saved_key", ["final_feature_selection", "final_feature_review"])
-def test_retry_empty_selections_after_report_rebuild(source, tmp_path, saved_key):
+def test_retry_empty_selections_after_report_rebuild(source, tmp_path):
+    saved_key = "final_feature_selection"
     record, config, frozen = source
     frozen["hypothesis_policy"] = {saved_key: {"version": "hypothesis_agent_v1", "prompt": "old"}}
     (tmp_path / "config.json").write_text(json.dumps(frozen))

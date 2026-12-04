@@ -1,19 +1,17 @@
 """Run hypothesis exploration for each replicate. Discover concepts without dataset columns,
 then match the registered concepts and select the final input features from the matched column names."""
 
-from memstara.pipeline.experiment_policy import final_selection_record
 
 import json
 import logging
 from dataclasses import dataclass, field
-from functools import partial
 
 import asyncpg
 
 from memstara.combinations import task_books
 from memstara.pipeline import empty_selection
 from memstara.pipeline.exploration_session import ExplorationInterrupted, STRINGS, TEXT, model_turn, tool
-from memstara.pipeline.exploration_sources import discovery_session
+from memstara.knowledge_sources.exploration_sources import discovery_session
 from memstara.pipeline.concept_feature_matching import handoff, process_pending, score_concept
 from memstara.pipeline.final_feature_selection import select_final_features
 from memstara.pipeline.hypothesis_storage import open_exploration
@@ -160,17 +158,14 @@ async def explore(
         allowed = {row["column"] for row in plan["feature_context"]["features"]} - {plan["y_column"]}
         if policy := plan.get("feature_selection_policy"):
             allowed.intersection_update(policy["eligible_features"])
-        # Historical policies without a cap accepted every eligible predictor.
-        limit = plan["hypothesis_policy"].get("max_matches_per_concept")
-        # score_concept always uses a cosine floor of 0.85, even when the saved policy omits it.
-        scorer = score or partial(score_concept, limit=limit)
+        scorer = score or score_concept
         recover_errors = bool(run["technical_error"])
         # The controller calls the matcher after exploration so that candidate column
         # names cannot influence which concepts the hypothesis agent proposes next.
         # Memstara controller: match registered concepts after the discovery loop exits.
         if not await process_pending(conn, eid, allowed, resume=recover_errors, score=scorer):
             raise ExplorationInterrupted("matcher", "Matching interrupted before data handoff")
-        if final_selection_record(plan["hypothesis_policy"]) and run["final_feature_selection"] is None:
+        if run["final_feature_selection"] is None:
             if wait:
                 await wait()
             try:

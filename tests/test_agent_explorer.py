@@ -29,7 +29,8 @@ def test_every_transfer_has_known_endpoints_and_existing_source():
 
 
 def test_agent_tool_descriptions_match_actual_permissions():
-    from memstara.pipeline.core import BOARD_TOOLS as permissions
+    from memstara.pipeline.stage_contracts import required_tools
+    permissions = required_tools({"knowledge_mode": "okf"})
     for actor in ACTORS:
         if actor['kind'] != 'agent':
             continue
@@ -37,7 +38,7 @@ def test_agent_tool_descriptions_match_actual_permissions():
         if actor['id'] == 'hypothesis':
             shown = shown[1].split(': ', 1)[1].split(', ')
         assert set(shown) == permissions[actor['id']]
-    from memstara.pipeline.scientific_policy import PRIMARY_QUESTION_TOOLS as question_tools
+    question_tools = permissions["question"]
     displayed = next(a for a in ACTORS if a['id'] == 'hypothesis')['profile']['tools'][0]
     assert set(displayed.split(': ', 1)[1].split(', ')) == question_tools
 

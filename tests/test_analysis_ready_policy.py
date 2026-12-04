@@ -5,7 +5,6 @@
 # Some cases replace evaluation.active_plan with test doubles; follow those substitutions when
 # interpreting the assertions.
 """Real sklearn/XGBoost fits for the new input contract; no provider calls."""
-import json
 from pathlib import Path
 
 import joblib
@@ -31,7 +30,7 @@ def prepared(tmp_path, monkeypatch):
 
 def test_policy_preserves_historical_snapshots():
     assert analysis_ready({})
-    assert not analysis_ready({'run_tag': 'historical'})
+    assert analysis_ready({'run_tag': 'example'})
     assert analysis_ready({'preprocessing_policy': VERSION})
     with pytest.raises(ValueError):
         analysis_ready({'preprocessing_policy': 'unknown'})

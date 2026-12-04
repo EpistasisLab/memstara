@@ -13,7 +13,7 @@ try {
  for(const width of [1440,390]) {
   const page=await browser.newPage({viewport:{width,height:1000}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  const question={question_id:1,text:'Synthetic provenance question',okf_tags:[],rationale:'Fixture',origin_run:'fixture',origin_wave:0,writer:'fixture',times_used:1,status:'done'};
+  const question={question_id:1,text:'Synthetic provenance question',source_tags:[],rationale:'Fixture',origin_run:'fixture',origin_wave:0,writer:'fixture',times_used:1,status:'done'};
   const result={result_id:1,task_id:1,question_id:1,run_tag:'fixture',trial:0,hypothesis:'Synthetic hypothesis',columns_used:[],columns_missing:[],importance:{},auc:0.6,model:'LR',evaluation:{knowledge_provenance:{version:'hypothesis_provenance_v1',sources:[{id:'test/source',status:'mixed',provenance:{parsed_source_sha256:'a'.repeat(64),diagnostics:[],path_inventory:{version:'path_inventory_v1',row_count:19}}}]}}};
   await page.route('**/*',async route=>{
    const path=new URL(route.request().url()).pathname;

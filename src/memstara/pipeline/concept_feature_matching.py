@@ -4,32 +4,29 @@
 # ../../../tests/integration/test_hypothesis_exploration_postgres.py.
 """Controller-owned matching and atomic handoff for one hypothesis exploration."""
 
-from memstara.pipeline.experiment_policy import final_selection_record
 
 import asyncio
 import json
-import random
 from itertools import islice
 
 import asyncpg
 
 from memstara.combinations import task_books
-from memstara.seed_schedule import task_seed
 from memstara.pipeline.experiment_policy import MATCH_COSINE_MINIMUM, MAX_MATCHES_PER_CONCEPT
 from memstara.pipeline.hypothesis_storage import complete_matches
 
 
-def accepted_scores(matcher, concept, allowed, *, limit=MAX_MATCHES_PER_CONCEPT):
+def accepted_scores(matcher, concept, allowed):
     (result,) = matcher.match_many([concept], top_k=max(1, len(matcher.entries)))
     # VerifiedMatcher ranks by descending raw cosine, then ascending feature name.
     eligible = (m for m in result.matches if m.feature_name in allowed and m.similarity >= MATCH_COSINE_MINIMUM)
-    return {m.feature_name: m.similarity for m in islice(eligible, limit)}
+    return {m.feature_name: m.similarity for m in islice(eligible, MAX_MATCHES_PER_CONCEPT)}
 
 
-def score_concept(concept, allowed, *, limit=MAX_MATCHES_PER_CONCEPT):
+def score_concept(concept, allowed):
     from memstara.matcher.service import get_matcher
 
-    return accepted_scores(get_matcher(), concept, allowed, limit=limit)
+    return accepted_scores(get_matcher(), concept, allowed)
 
 
 # When tracing stored results from record_error(), check memstara_hypothesis_concepts,
@@ -115,26 +112,6 @@ async def process_pending(conn, exploration, allowed, *, score=score_concept, re
     return True
 
 
-def select_matched_columns(names, plan, trial):
-    """Sample only after unioning accepted matches, retaining dataset column order."""
-    columns = [f["column"] for f in plan["feature_context"]["features"] if f["column"] in names]
-    if len(columns) != len(names) or set(columns) != names or plan["y_column"] in names:
-        raise ValueError("Matches differ from the frozen predictor scope")
-    limit = plan["hypothesis_policy"].get("uniform_subset_on_overflow")
-    if limit is None or len(columns) <= limit:
-        return columns, None
-    base_seed = task_seed(plan, trial)
-    if base_seed is None:
-        base_seed = plan["evaluation"]["seed"]
-    seed = f"matched_features_v1:{base_seed}:{trial}"
-    rng = random.Random(seed)
-    count = rng.randint(1, limit)
-    indices = sorted(rng.sample(range(len(columns)), count))
-    return [columns[i] for i in indices], {
-        "seed": seed, "candidate_count": len(columns), "selected_count": count,
-    }
-
-
 def validate_selected_columns(decision, names, plan):
     columns = decision.get("columns")
     if not isinstance(columns, list):
@@ -157,7 +134,7 @@ def validate_selected_columns(decision, names, plan):
 # ID so a retry can find the existing handoff.
 # When tracing stored results from handoff(), check memstara_blackboard,
 # memstara_hypothesis_explorations.
-# For a worked input to handoff(), see test_matched_feature_sampling_at_handoff in
+# For a worked input to handoff(), see test_handoff_requires_saved_selection in
 # ../../../tests/integration/test_hypothesis_exploration_postgres.py.
 async def handoff(conn, exploration, plan, trial):
     # Changes to memstara_blackboard and memstara_hypothesis_explorations within this block commit
@@ -180,7 +157,7 @@ async def handoff(conn, exploration, plan, trial):
         ):
             raise ValueError("Exploration has unfinished matching")
         rows = await conn.fetch(
-            """SELECT c.question_id,c.concept_id,c.concept_name,c.rationale,c.okf_evidence,
+            """SELECT c.question_id,c.concept_id,c.concept_name,c.rationale,c.concept_evidence,
                 m.feature_name,m.cosine_similarity FROM memstara_hypothesis_concepts c
                 JOIN memstara_hypothesis_feature_matches m USING(concept_id)
                 WHERE c.exploration_id=$1 AND m.cosine_similarity >= $2 ORDER BY c.concept_id,m.feature_name""",
@@ -198,32 +175,28 @@ async def handoff(conn, exploration, plan, trial):
             )
             return None
         names = {row["feature_name"] for row in rows}
-        draw = None
-        decision = None
-        if final_selection_record(plan["hypothesis_policy"]):
-            if run["final_feature_selection"] is None:
-                raise ValueError("Missing final hypothesis agent selection")
-            decision = json.loads(run["final_feature_selection"])
-            columns = validate_selected_columns(decision, names, plan)
-            if not columns:
-                await conn.execute(
-                    "UPDATE memstara_hypothesis_explorations SET stop_reason='no_features_selected', "
-                    "technical_error='' WHERE exploration_id=$1", exploration,
-                )
-                return None
-        else:
-            columns, draw = select_matched_columns(names, plan, trial)
+        if run["final_feature_selection"] is None:
+            raise ValueError("Missing final hypothesis agent selection")
+        decision = json.loads(run["final_feature_selection"])
+        columns = validate_selected_columns(decision, names, plan)
+        if not columns:
+            await conn.execute(
+                "UPDATE memstara_hypothesis_explorations SET stop_reason='no_features_selected', "
+                "technical_error='' WHERE exploration_id=$1", exploration,
+            )
+            return None
         selected = set(columns)
         mappings = []
+        from memstara.knowledge_sources.exploration_sources import provider_for
+        provider = provider_for(plan)
         sources = set()
         for row in rows:
             if row["feature_name"] not in selected:
                 continue
-            origin = json.loads(row["okf_evidence"])
-            if not plan.get("no_knowledge_condition"):
-                for cited in (origin, *origin.get("additional_sources", [])):
-                    sources.add(cited["source_id"])
-                    sources.update(path["source_id"] for path in cited.get("path_citations", []))
+            origin = json.loads(row["concept_evidence"])
+            sources.update(provider.cited_source_ids(origin))
+            citations = list(provider.feature_evidence(origin, {}))
+            primary = citations[0] if citations else {}
             mappings.append(
                 dict(
                     concept=row["concept_name"],
@@ -232,9 +205,10 @@ async def handoff(conn, exploration, plan, trial):
                     rationale=row["rationale"],
                     question_id=row["question_id"],
                     concept_id=row["concept_id"],
-                    source_id=origin.get("source_id", ""),
-                    evidence_quote=origin.get("evidence_quote", ""),
+                    source_id=primary.get("source_id") or "",
+                    evidence_quote=primary.get("evidence_quote") or "",
                     concept_origin=origin,
+                    source_citations=citations,
                 )
             )
         evaluation = dict(
@@ -249,10 +223,7 @@ async def handoff(conn, exploration, plan, trial):
         )
         from memstara.pipeline.feature_selection import validate
 
-        if decision is not None:
-            evaluation["final_feature_selection"] = {"candidate_count": len(names), "selected_count": len(columns)}
-        if draw is not None:
-            evaluation["matched_feature_draw"] = draw
+        evaluation["final_feature_selection"] = {"candidate_count": len(names), "selected_count": len(columns)}
         if selection := validate(columns, plan, trial):
             evaluation["feature_selection"] = selection
         # The Data task carries the unique selected columns and their individual concept links
@@ -297,15 +268,9 @@ async def verify_task(conn, task, evaluation, plan, source_task):
         evaluation["exploration_id"], MATCH_COSINE_MINIMUM,
     )
     names = {r["feature_name"] for r in matches}
-    draw = None
-    if final_selection_record(plan["hypothesis_policy"]):
-        if row["final_feature_selection"] is None:
-            raise ValueError("Missing final hypothesis agent selection")
-        expected = validate_selected_columns(json.loads(row["final_feature_selection"]), names, plan)
-    else:
-        expected, draw = select_matched_columns(names, plan, task["trial"])
-    if evaluation.get("matched_feature_draw") != draw:
-        raise ValueError("Task sampling record differs from the frozen matcher draw")
+    if row["final_feature_selection"] is None:
+        raise ValueError("Missing final hypothesis agent selection")
+    expected = validate_selected_columns(json.loads(row["final_feature_selection"]), names, plan)
     columns = task["columns"]
     if not names or (json.loads(columns) if isinstance(columns, str) else columns) != expected:
         raise ValueError("Task predictors differ from the completed matcher results")

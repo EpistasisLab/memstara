@@ -97,9 +97,6 @@ def scope(plan, trial):
     from memstara.pipeline.feature_selection import context
     if not enabled(plan):
         return None
-    from memstara.pipeline.hybrid import selected as hybrid_selected
-    if hybrid_selected(plan, trial):
-        return None  # Its separately frozen baseline/augmentation contract is unchanged.
     selection = context(plan, trial)
     if selection and selection["mode"] != "guided":
         return None  # Preserve deliberate all-feature and random controls.

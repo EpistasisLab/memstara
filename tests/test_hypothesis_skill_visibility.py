@@ -82,8 +82,7 @@ def test_hiv_menu_offers_four_active_skills(tmp_path, monkeypatch):
         assert visible[name]['stage'] == 'hypothesis'
         catalog.validate_new_design({'playbook_hypothesis': name})
     catalog.validate_new_design({'combination_skills': {'hypothesis': expected}})
-    profile = {'configuration': {}, 'knowledge': {'hashes': {'index.md': next(
-        key for key, scope in corpus_skills.INDEX_PROFILES.items() if scope == 'hiv')}}}
+    profile = {'configuration': {'skill_profile': 'hiv'}}
     corpus_skills.validate_hypotheses({'hypothesis': expected}, profile)
 
 
@@ -129,8 +128,7 @@ def test_retired_hiv_choices_preserve_history_but_reject_new_designs(name, tmp_p
         assert prompts.load_prompt('board/hypothesis', name)['system_prompt']
     # Reading and resuming frozen designs retains compatibility.
     catalog.validate_selection({'playbook_hypothesis': name})
-    profile = {'configuration': {}, 'knowledge': {'hashes': {'index.md': next(
-        key for key, scope in corpus_skills.INDEX_PROFILES.items() if scope == 'hiv')}}}
+    profile = {'configuration': {'skill_profile': 'hiv'}}
     corpus_skills.validate_hypotheses({'hypothesis': [name]}, profile)
     loaded, error = PipelineWorkspace.read_configuration({'playbook_hypothesis': name})
     assert error is None and loaded['playbook_hypothesis'] == name

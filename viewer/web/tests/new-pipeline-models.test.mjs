@@ -3,6 +3,9 @@
 // without changing saved designs".
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {setCorpusSkillBindings} from '../src/lib/researchSkills.ts';
+import {corpusSkillBindings} from './corpus-skill-bindings.fixture.mjs';
+setCorpusSkillBindings({...corpusSkillBindings,default:"general"});
 import {newPipelineConfiguration,newPipelineRequest} from '../src/lib/newPipelineConfiguration.ts';
 test('new drafts replace retired extraction choice without changing saved designs',()=>{
  const saved={playbook_data:'data_exact_features'};
@@ -47,10 +50,10 @@ test('new drafts avoid hidden Interpretation choices without editing saved ones'
 
 test('new drafts replace disabled Explanation choices without editing saved ones',()=>{
  const saved={playbook_explanation:'shared-ml-results'};
- assert.equal(newPipelineConfiguration(saved).playbook_explanation,'shared-hiv');
+ assert.equal(newPipelineConfiguration(saved).playbook_explanation,'report_general');
  assert.equal(saved.playbook_explanation,'shared-ml-results');
  assert.equal(newPipelineConfiguration({playbook_explanation:'shared-hiv'}).playbook_explanation,'shared-hiv');
- assert.equal(newPipelineConfiguration({playbook_explanation:'shared-heart-failure-cardiovascular'}).playbook_explanation,'shared-hiv');
+ assert.equal(newPipelineConfiguration({playbook_explanation:'shared-heart-failure-cardiovascular'}).playbook_explanation,'report_general');
 });
 
 test('new drafts avoid disabled hypothesis choices and preserve saved selections',()=>{

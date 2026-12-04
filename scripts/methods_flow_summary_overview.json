@@ -1,0 +1,102 @@
+[
+  [
+    [
+      "실험 목표와 구성",
+      "Set the objective and agents"
+    ],
+    [
+      "예측 목표와 가설 생성·데이터·ML·해석·설명 에이전트의 조합을 정합니다. 실험 17의 예측 목표는 HIV_DETECTABLE이었습니다.",
+      "Select the prediction target and the hypothesis, data, ML, interpretation and explanation agents. Experiment 17 targeted HIV_DETECTABLE."
+    ]
+  ],
+  [
+    [
+      "개념 찾기",
+      "Find concepts"
+    ],
+    [
+      "Whole Graph는 OKF 자료에서 근거가 있는 개념을 선택하고, No Knowledge는 모델 내부 지식으로 제안합니다. 조사한 질문 생성 기록에서는 CSV·Matcher·카탈로그 도구 호출이 발견되지 않았습니다.",
+      "Whole Graph selects concepts from retrieved OKF material; No Knowledge proposes them from internal model knowledge. No CSV, matcher or catalog tool calls were found in the reviewed question-generation traces."
+    ]
+  ],
+  [
+    [
+      "질문 제출과 저장",
+      "Submit and save a question"
+    ],
+    [
+      "선택한 개념으로 예측 질문을 제출합니다. 시스템이 형식과 필요한 근거를 검사하며, 거절되면 수정·재제출할 수 있습니다.",
+      "Submit a prediction question using the selected concepts. The system checks the format and required evidence; rejected submissions may be revised and resubmitted."
+    ]
+  ],
+  [
+    [
+      "질문 생성 호출 종료",
+      "End the question-generation call"
+    ],
+    [
+      "종료 응답 또는 반복 한도로 호출이 끝납니다. 실제 Whole Graph 사례는 8회차에 질문 저장, 9회차에 종료했습니다. 종료는 개념의 충분성·최적성을 보장하지 않습니다.",
+      "A final response or the turn cap ends the invocation. The observed Whole Graph case saved its question on turn 8 and ended on turn 9. Ending does not establish concept sufficiency or optimality."
+    ]
+  ],
+  [
+    [
+      "개념을 실제 변수에 매핑",
+      "Map concepts to available variables"
+    ],
+    [
+      "가설 에이전트가 매핑 ReAct에서 Matcher를 호출하고, 반환 후보를 직접 검토·선택합니다. 실험 17 No Knowledge 사례는 이때 카탈로그도 조회했습니다. 한 개념이 여러 변수에 연결되거나 매칭되지 않을 수 있습니다.",
+      "The hypothesis agent calls the matcher in its mapping ReAct process and reviews and selects returned candidates. The Experiment 17 No Knowledge case also searched the catalog at this stage. One concept may map to multiple variables or have no suitable match."
+    ]
+  ],
+  [
+    [
+      "매핑 검토와 작업 저장",
+      "Review mappings and persist the task"
+    ],
+    [
+      "개념·변수의 대응, 검색 기록과 제출 항목을 검사하고 필요하면 수정합니다. 저장 후 데이터 단계로 넘깁니다. 저장 성공이 대리 변수나 측정 시점의 과학적 타당성을 보장하지는 않습니다.",
+      "Check concept–variable mappings, retrieval records and submission requirements, revising if needed. A persisted task proceeds to data preparation. Persistence does not establish the scientific validity of proxies or measurement timing."
+    ]
+  ],
+  [
+    [
+      "데이터 준비",
+      "Prepare data"
+    ],
+    [
+      "데이터 에이전트가 선택된 열을 추출하고 타깃, 데이터 구성과 학습·평가 분할에 필요한 조건을 확인합니다. 준비 결과를 저장해 ML 단계에 전달합니다.",
+      "The data agent extracts selected columns and checks the target, data structure and training/evaluation allocation requirements. It saves the prepared result for the ML stage."
+    ]
+  ],
+  [
+    [
+      "모델 학습과 평가",
+      "Train and evaluate models"
+    ],
+    [
+      "ML 에이전트가 지정된 모델·설정을 확인하고 훈련 데이터로 학습합니다. 평가 데이터에서 성능을 계산하고 모델·예측·평가 결과를 저장합니다.",
+      "The ML agent checks the assigned model and settings, trains on training data, evaluates on evaluation data and saves the model, predictions and measured performance."
+    ]
+  ],
+  [
+    [
+      "모델 결과 해석",
+      "Interpret model results"
+    ],
+    [
+      "Interpreter가 모델·평가 결과와 SHAP 등 지정된 해석 근거를 확인하고 변수의 예측 기여를 설명합니다. 이는 예측 행동에 대한 해석이며 인과관계의 증명은 아닙니다.",
+      "The interpreter reviews model and evaluation artifacts and the assigned interpretation evidence, such as SHAP, to explain feature contributions. This explains predictive behavior, not causality."
+    ]
+  ],
+  [
+    [
+      "최종 설명과 결과 집계",
+      "Write the explanation and aggregate results"
+    ],
+    [
+      "Explanation 에이전트가 가설, 사용 변수, 성능, 해석과 한계를 종합해 보고서를 작성합니다. 완료된 결과를 실험 집계에 포함합니다.",
+      "The explanation agent combines the hypothesis, selected variables, performance, interpretation and limitations into a report. Completed results are included in the experiment aggregation."
+    ]
+  ]
+]

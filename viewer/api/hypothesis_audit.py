@@ -78,7 +78,7 @@ def verified_steps(root, call):
 
 
 # Use the recorded steps to reconstruct the tools that actually ran for the audit view.
-def tools_from_steps(steps):
+def tools_from_steps(steps, reader=None):
     """Retain invocation order, failures and model-declared submission rationales.
 
     Do not export step input/output/LLM reasoning. Unknown tool payloads (including
@@ -96,9 +96,20 @@ def tools_from_steps(steps):
             if not isinstance(name, str):
                 continue
             name = name.rsplit('.', 1)[-1]
-            is_knowledge = name.startswith('okf_')
+            source = obj(reader)
+            is_knowledge = (name in (source.get('tools') or [])
+                            or bool(source.get('server') and tool.get('server') == source['server'])
+                            or (source.get('format', 'okf') == 'okf' and name.startswith('okf_')))
             is_matcher = 'matcher' in str(tool.get('server', '')).lower() or name in MATCH_TOOLS
-            retain = is_knowledge or is_matcher or name in CATALOG_TOOLS | SUBMISSION_TOOLS
+            retain = (is_knowledge and source.get('format', 'okf') == 'okf') or is_matcher or name in CATALOG_TOOLS | SUBMISSION_TOOLS
+            receipt = obj(source.get('read_receipts')).get(name)
+            ids = []
+            if receipt and tool.get('success') is not False:
+                body = obj(decode(tool.get('result')))
+                records = body.get(receipt['collection'], []) if receipt.get('collection') else [body]
+                if isinstance(records, list):
+                    ids = [record[receipt['id']] for record in records if isinstance(record, dict)
+                           and not record.get('error') and isinstance(record.get(receipt['id']), str)]
             events.append({
                 'step_id': step.get('id'), 'sequence': step.get('sequence'), 'position': position,
                 'at': step.get('started_at'), 'server': tool.get('server'), 'tool': name,
@@ -108,6 +119,7 @@ def tools_from_steps(steps):
                 'arguments': safe(decode(tool.get('arguments'))) if retain else None,
                 'result': safe(decode(tool.get('result'))) if retain else None,
                 'payload_coverage': 'recorded' if retain else 'metadata_only',
+                **({'read_source_ids': ids} if receipt else {}),
             })
     return events
 
@@ -147,19 +159,16 @@ def loop_context(tag, loop, config, root=None, candidates=None):
         try:
             steps = verified_steps(root, call)
             record.update(coverage='verified_step_evidence', input=safe(steps.get('input')),
-                          configured_tools=steps.get('allowed_tools'), tools=tools_from_steps(steps['steps']))
+                          configured_tools=steps.get('allowed_tools'), tools=tools_from_steps(steps['steps'], config.get('knowledge_reader')))
         except (OSError, ValueError, TypeError, AttributeError):
             context['missing'].append(f"Verified step evidence unavailable for {call.get('run_id')}.")
         skill_id = obj(call.get('skill') or call.get('generation_skill')).get('id')
-        stage = str(call.get('stage', ''))
-        review_key = ('board/concept_evidence_review:' if stage.startswith('concept-evidence-review-')
-                      else 'board/question_review:' if stage.startswith('question-review-') else None)
         # Preserve matching frozen instructions only; do not consult the live catalog.
         record['frozen_instructions'] = [
             {'key': key, 'text': safe(value['system_prompt']),
              'sha256': hashlib.sha256(value['system_prompt'].encode()).hexdigest()}
             for key, value in obj(config.get('prompts')).items()
-            if (key == review_key if review_key else skill_id and key.endswith(':' + skill_id))
+            if skill_id and key.endswith(':' + skill_id)
             and isinstance(value, dict)
             and isinstance(value.get('system_prompt'), str)
         ]
@@ -174,8 +183,14 @@ def assemble(row, config, context):
     evaluation = obj(decode(row.get('evaluation')))
     identity = archive.result_identity(config, tag, row.get('trial', 0))
     skills = obj(evaluation.get('skills')).get('hypothesis') or []
-    no_knowledge = skills == ['hiv-no-knowledge']
-    condition = 'general_knowledge_only' if no_knowledge else 'okf_based' if skills else 'not_recorded'
+    mode = config.get('knowledge_mode')
+    no_knowledge = skills == ['hiv-no-knowledge'] or mode == 'llm_only' or bool(config.get('no_knowledge_condition'))
+    if no_knowledge:
+        condition = 'general_knowledge_only'
+    elif mode and mode != 'okf':
+        condition = 'external_knowledge'
+    else:
+        condition = 'okf_based' if skills or mode == 'okf' else 'not_recorded'
     missing = list(context['missing'])
     calls = context['calls']
     events = [event for call in calls for event in call['tools']]
@@ -197,7 +212,9 @@ def assemble(row, config, context):
         missing.append('Predictor mapping rationales were not recorded.')
     read_ids = set()
     for event in events:
-        if event['tool'] == 'okf_read' and event.get('success') is not False:
+        if 'read_source_ids' in event:
+            read_ids.update(event['read_source_ids'])
+        elif event['tool'] == 'okf_read' and event.get('success') is not False:
             documents = obj(event['result']).get('documents') or []
             for doc in documents if isinstance(documents, list) else []:
                 if isinstance(doc, dict) and doc.get('id') and not doc.get('error'):
@@ -224,7 +241,7 @@ def assemble(row, config, context):
     value = {
         'schema_version': VERSION, 'audit_id': audit_id(tag, result_id), **identity,
         'result_id': result_id, 'task_id': row.get('task_id'), 'question_ids': question_ids,
-        'hypothesis_skills': skills, 'condition': condition, 'frozen_evidence_boundary_present': frozen_boundary,
+        'hypothesis_skills': skills, 'condition': condition, 'knowledge_format': mode, 'frozen_evidence_boundary_present': frozen_boundary,
         'status': 'partial' if missing else 'recorded', 'missing': list(dict.fromkeys(missing)),
         'question': row.get('perspective'), 'hypothesis': row.get('hypothesis'),
         'target': row.get('y_column') or config.get('y_column'),
@@ -233,7 +250,6 @@ def assemble(row, config, context):
         'submission_review': safe(evaluation.get('evidence_review')),
         'selection_search': safe(evaluation.get('selection_search')),
         'selection_search_policy': config.get('selection_search_policy'),
-        'concept_evidence_review': safe(evaluation.get('concept_evidence_review', evaluation.get('question_semantic_review'))),
         'path_provenance': safe(obj(evaluation.get('knowledge_provenance')).get('path_reporting')),
         'path_disclosures': safe([i.get('path_disclosure') for i in evaluation.get('interpretations', []) if isinstance(i, dict) and i.get('path_disclosure')] or evaluation.get('path_disclosure')),
         'path_uses': [safe(obj(e['arguments']).get('path_uses', [])) for e in task_events],

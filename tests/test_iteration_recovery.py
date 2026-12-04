@@ -21,7 +21,7 @@ from memstara.mcp_servers import blackboard as bb
 PLAN = {'run_tag': 'run-a', 'y_column': 'Y', 'evaluation': {},
         'hypothesis_policy': {'question_contract': qc.VERSION},
         'recovery_policy': {'version': 'artifact_checked_v1'}}
-ITEM = {'predictor_concepts': ['delirium'], 'source_ids': ['path-1'], 'okf_tags': ['symptom-bridge'],
+ITEM = {'predictor_concepts': ['delirium'], 'source_ids': ['path-1'], 'source_tags': ['symptom-bridge'],
         'rationale': 'Concrete phenotype from the documented path.'}
 MAPPING = [{'concept': 'delirium', 'column': 'F1', 'source_id': 'path-1',
             'rationale': 'The measured indicator records the documented clinical phenotype.'}]
@@ -70,15 +70,15 @@ def test_array_tool_input_and_legacy_json_both_work(monkeypatch):
     for payload in ([ITEM], json.dumps([ITEM])):
         result = json.loads(asyncio.run(bb.propose_questions(payload)))
         assert result['added'][0]['text'] == 'Do delirium predict Y?'
-    result = json.loads(asyncio.run(bb.propose_questions([{**ITEM, 'okf_tags': 'symptom-bridge'}])))
-    assert result['rejected'][0]['why'] == 'okf_tags must be an array of strings'
+    result = json.loads(asyncio.run(bb.propose_questions([{**ITEM, 'source_tags': 'symptom-bridge'}])))
+    assert result['rejected'][0]['why'] == 'source_tags must be an array of strings'
 
 
 def test_mcp_schema_exposes_fields_to_the_actual_model():
     schema = asyncio.run(bb.mcp.list_tools())
     proposal = next(tool for tool in schema if tool.name == 'propose_questions')
     serialized = json.dumps(proposal.inputSchema)
-    for field in ('predictor_concepts', 'parent_task_ids', 'learning_goal', 'okf_tags'):
+    for field in ('predictor_concepts', 'parent_task_ids', 'learning_goal', 'source_tags'):
         assert field in serialized
 
 
@@ -137,30 +137,6 @@ def test_cancellation_does_not_become_another_attempt():
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(ensure_artifact(invoke, AsyncMock(return_value=False)))
     invoke.assert_awaited_once()
-
-
-def test_question_recovery_retains_same_wave_and_does_not_repeat_existing(monkeypatch):
-    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: PLAN)
-    existing = {'question_id': 2, 'origin_run': 'run-a', 'origin_wave': 3, 'times_used': 0}
-    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(return_value={'questions': [existing]}))
-    invoke = AsyncMock()
-    monkeypatch.setattr(board, 'call_agent', invoke)
-    result, dry = asyncio.run(board.questions_for_wave(None, {'hypothesis': 'agent'}, {'question': []},
-                                                     run_tag='run-a', wave=3, want=1))
-    assert result == [existing] and not dry
-    invoke.assert_not_awaited()
-
-
-def test_old_and_foreign_questions_are_not_recycled(monkeypatch):
-    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: PLAN)
-    rows = [{'question_id': 1, 'origin_run': 'run-a', 'origin_wave': 2},
-            {'question_id': 2, 'origin_run': 'other', 'origin_wave': 3}]
-    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(return_value={'questions': rows}))
-    invoke = AsyncMock()
-    monkeypatch.setattr(board, 'call_agent', invoke)
-    assert asyncio.run(board.questions_for_wave(None, {'hypothesis': 'agent'}, {'question': []},
-                                               run_tag='run-a', wave=3, want=1)) == ([], True)
-    assert invoke.await_count == 2
 
 
 def test_nine_attempts_with_one_result_are_not_nine_completed_iterations(tmp_path):

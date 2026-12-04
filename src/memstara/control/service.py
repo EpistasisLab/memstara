@@ -74,15 +74,14 @@ from memstara.agent_labels import AGENT_LABELS
 from memstara.control.catalog import catalog, delete_user_skill, reference_knowledge, register, validate_selection
 from memstara.env import load_env
 from memstara.logging_setup import new_run_dir
-from memstara.mcp_servers.frontmatter import matches, values_for
-from memstara.mcp_servers.okf import OKFError, _bundle_root, _load
+from memstara.knowledge_sources.exploration_sources import DEFAULT_MODE, PROVIDERS, provider_for, source_root
 from memstara.pipeline.board import PLAYBOOK_STAGES
 from memstara.pipeline.prompts import accepts_playbook
 from memstara.paths import REPO_ROOT, RUNS_DIR
 from memstara.control.recovery import identity, recover, save_record
 from memstara.control.recovery import record_snapshot, records as control_records
 
-_SKILL_FIELDS = ("terminus_kind", "mechanism_family")
+
 
 #: Hostnames this service will answer to. A page on the open web can make a browser
 #: send a request here — it cannot read the answer, but this service *starts processes*,
@@ -439,40 +438,11 @@ WORKSPACE = PipelineWorkspace(RUNS_DIR / "pipeline_workspace.json", _Runs)
 HISTORY = HistoryReset(WORKSPACE, RUNS)
 
 
-def skills(root=None) -> list[dict[str, Any]]:
-    """Every branch of the bundle that holds at least one document.
-
-    A branch with nothing in it is left out rather than shown greyed: offering it would
-    be offering a run whose agents can read nothing, and the failure would look like a
-    thin literature rather than like an empty filter.
-    """
-    docs, _ = _load(root or _bundle_root())
-    fields = [d.fields for d in docs]
-    out: list[dict[str, Any]] = []
-
-    for key in _SKILL_FIELDS:
-        for value in values_for(fields, key):
-            n = sum(1 for f in fields if matches(f, {key: value}))
-            if n:
-                out.append({"skill": f"{key}={value}", "label": value, "field": key, "documents": n})
-
-    # The crossings, in the order `--skill` wants them written. Both keys in one
-    # expression is how a run gets down to single figures, which is the whole point of
-    # choosing a branch at all.
-    for mech in values_for(fields, "mechanism_family"):
-        for kind in values_for(fields, "terminus_kind"):
-            wanted = {"mechanism_family": mech, "terminus_kind": kind}
-            n = sum(1 for f in fields if matches(f, wanted))
-            if n:
-                out.append(
-                    {
-                        "skill": f"mechanism_family={mech},terminus_kind={kind}",
-                        "label": f"{mech} × {kind}",
-                        "field": "both",
-                        "documents": n,
-                    }
-                )
-    return out
+def skills(root=None, *, mode=DEFAULT_MODE):
+    """List the selected reader's optional document filters."""
+    reader = PROVIDERS[mode]
+    options = getattr(reader, "filter_options", None)
+    return options(root) if options else []
 
 
 # For a worked input to playbooks(), see test_playbook_ids_and_records_use_one_snapshot in
@@ -723,10 +693,13 @@ class Handler(BaseHTTPRequestHandler):
             from memstara.corpus_skills import corpus_profile
 
             try:
+                selection = selection_policy()
                 self._send(
                     200,
                     {
-                        "new_experiment_knowledge_path": selection_policy().get("new_experiment_knowledge_path"),
+                        "new_experiment_knowledge_path": selection.get("new_experiment_knowledge_path"),
+                        "new_experiment_knowledge_mode": selection.get("new_experiment_knowledge_mode"),
+                        "knowledge_formats": [{"id": key, "label": p.display_name} for key, p in PROVIDERS.items() if p.external],
                         "inputs": [
                             {**record, "corpus_skill_profile": corpus_profile(record)} for record in list_inputs()
                         ]
@@ -762,18 +735,12 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/control/health":
+            reader = provider_for({})
+            root = source_root(reader)
             try:
-                bundle_root = str(_bundle_root())
-                docs, _ = _load(_bundle_root())
-                bundle: dict[str, Any] = {"path": bundle_root, "documents": len(docs)}
-            except OKFError as e:
-                # Registered studies carry their own corpus. An absent deployment
-                # default is normal; an explicitly configured broken corpus is not.
-                bundle = (
-                    {"configured": False, "documents": 0}
-                    if not os.environ.get("AGENTIC_OKF_BUNDLE_DIR")
-                    else {"error": str(e)}
-                )
+                bundle = reader.default_health(root) if root else {"configured": False, "documents": 0}
+            except (OSError, ValueError) as exc:
+                bundle = {"error": str(exc)}
             llm = {"source": "project .env agent assignments", "restart_required_after_edit": True}
             from memstara.stage_models import deployment_profiles, public_profiles
 
@@ -800,8 +767,7 @@ class Handler(BaseHTTPRequestHandler):
                     "input_defaults": {
                         "dataset_available": bool(os.environ.get("MEMSTARA_DATASET_PATH"))
                         and Path(os.environ["MEMSTARA_DATASET_PATH"]).is_file(),
-                        "knowledge_available": bool(os.environ.get("AGENTIC_OKF_BUNDLE_DIR"))
-                        and (Path(os.environ["AGENTIC_OKF_BUNDLE_DIR"]) / "index.md").is_file(),
+                        "knowledge_available": bool(bundle.get("documents")),
                         "target_column": "",
                     },
                 },
@@ -866,7 +832,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/control/skills":
-            if not os.environ.get("AGENTIC_OKF_BUNDLE_DIR"):
+            if source_root(provider_for({})) is None:
                 self._send(
                     200,
                     {
@@ -878,7 +844,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 self._send(200, {"skills": skills()})
-            except OKFError as e:
+            except (ValueError, OSError) as e:
                 self._send(503, {"error": str(e)})
             return
 
@@ -1286,22 +1252,25 @@ class Handler(BaseHTTPRequestHandler):
                     research_objective=config["target"]["description"],
                     y_column=config["target"]["column"] or "outcome",
                 )
+            reader = provider_for(body)
+            mode = body.get("knowledge_mode", DEFAULT_MODE)
+            bundle = source_root(reader)
             if not body.get("_retry_source_run"):
                 from memstara.research_visibility import require_new_knowledge
                 require_new_knowledge(research["configuration"] if research else {
-                    "knowledge_mode": body.get("knowledge_mode", "okf"),
-                    "knowledge_path": os.environ.get("AGENTIC_OKF_BUNDLE_DIR"),
+                    "knowledge_mode": body.get("knowledge_mode", DEFAULT_MODE),
+                    "knowledge_path": str(bundle) if bundle else "",
                 })
             from memstara.pipeline.stage_contracts import new_hypothesis_mode
 
             if not body.get("_retry_source_run"):
                 body["hypothesis_mode"] = new_hypothesis_mode(
-                    body.get("knowledge_mode", "okf"), body.get("data_mode", "dataset")
+                    body.get("knowledge_mode", DEFAULT_MODE), body.get("data_mode", "dataset")
                 )
             if not research:
-                if body.get("knowledge_mode", "okf") == "okf" and not os.environ.get("AGENTIC_OKF_BUNDLE_DIR"):
+                if reader.external and bundle is None:
                     raise ValueError(
-                        "Select a saved research input with an OKF corpus in Data & target settings, "
+                        "Select a saved research input with a knowledge source in Data & target settings, "
                         "or explicitly choose LLM knowledge only. No deployment corpus is configured."
                     )
                 if body.get("data_mode", "dataset") == "dataset" and not os.environ.get("MEMSTARA_DATASET_PATH"):
@@ -1309,15 +1278,12 @@ class Handler(BaseHTTPRequestHandler):
                         "Select a saved research input with a CSV and target definition in Data & target "
                         "settings, or explicitly choose proposal mode. No deployment CSV is configured."
                     )
-            available = (
-                []
-                if body.get("knowledge_mode") == "llm_only"
-                else skills(Path(research["root"]) / "okf")
-                if research
-                else skills()
-            )
+            available = []
+            if reader.external:
+                args = (Path(research["root"]) / mode,) if research else ()
+                available = skills(*args) if mode == DEFAULT_MODE else skills(*args, mode=mode)
             offered = [s["skill"] for s in available]
-        except (OKFError, ValueError, OSError) as e:
+        except (ValueError, OSError) as e:
             self._send(422, {"error": f"Run not started. {e}", "code": "input_validation_failed"})
             return
         # Read here rather than cached at import, so that writing a new playbook while
@@ -1402,7 +1368,9 @@ class Handler(BaseHTTPRequestHandler):
         if research or body.get("data_mode") == "proposal":
             effective.pop("MEMSTARA_DATASET_PATH", None)
         if research or body.get("knowledge_mode") == "llm_only":
-            effective.pop("AGENTIC_OKF_BUNDLE_DIR", None)
+            for source in PROVIDERS.values():
+                if source.bundle_env:
+                    effective.pop(source.bundle_env, None)
         readiness = check(effective)
         if not readiness["configuration_valid"]:
             self._send(

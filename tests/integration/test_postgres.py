@@ -251,7 +251,7 @@ async def test_data_tool_identity_bound_outside_the_model(database, tmp_path, mo
     from memstara import evaluation
     from memstara.pipeline.data_tool_binding import DataToolRegistry, SERVER, TOOLS
     from memstara.pipeline.llm import with_current_assignment
-    from memstara.seed_schedule import mode_schedule
+    from memstara.seed_schedule import fixed_schedule
 
     task = await create()
     source = tmp_path / 'source.csv'
@@ -264,7 +264,7 @@ async def test_data_tool_identity_bound_outside_the_model(database, tmp_path, mo
         'data_allocation_policy': {'version': 'two_way_stratified_v1'},
         'comparison_policy': {'baseline_columns': []}, 'books': {'data': ['data_manual_split']},
         'prompts': {}, 'evaluation': evaluation.validate({'test_size': .3, 'seed': 123}),
-        'seed_schedule': mode_schedule(1, 1, 123, manual=True),
+        'seed_schedule': fixed_schedule(1, 1, 123),
     }))
     monkeypatch.setenv('MEMSTARA_RUN_CONFIG', str(config))
     monkeypatch.setenv('MEMSTARA_DATASET_PATH', str(source))
@@ -318,7 +318,7 @@ async def test_manual_controller_recovers_claim_and_matches_agent_rows(database,
     import hashlib
     from memstara import evaluation
     from memstara.pipeline import manual_split
-    from memstara.seed_schedule import mode_schedule
+    from memstara.seed_schedule import fixed_schedule
 
     task, second, reference = [await create(trial=i) for i in range(3)]
     source = tmp_path / "source.csv"
@@ -329,7 +329,7 @@ async def test_manual_controller_recovers_claim_and_matches_agent_rows(database,
         "data_allocation_policy": {"version": "two_way_stratified_v1"},
         "comparison_policy": {"baseline_columns": []}, "books": {"data": ["data_manual_split"]},
         "prompts": {}, "evaluation": evaluation.validate({"test_size": .2, "seed": 708}),
-        "seed_schedule": mode_schedule(1, 3, 708, manual=True),
+        "seed_schedule": fixed_schedule(1, 3, 708),
     }
     config = tmp_path / "config.json"
     config.write_text(json.dumps(plan))

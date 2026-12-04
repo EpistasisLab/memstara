@@ -330,7 +330,7 @@ export interface RunConfiguration {
   explanation_words?: number;
   combination_plan?: import("./lib/replicateIdentity").Schedule | null;
   ml_overrides?: import("./lib/mlOverrides").MlOverrides;
-  knowledge_mode?: 'okf'|'llm_only';
+  knowledge_mode?: string;
   data_mode?: 'dataset'|'proposal';
   research_objective?: string;
   empirical_evaluation?: {status:string;reason:string;metrics:null};

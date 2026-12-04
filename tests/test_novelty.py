@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from memstara.knowledge_provenance import document_provenance, hypothesis_provenance
-from memstara.novelty import score_paths, source_paths
+from memstara.knowledge_sources.okf.knowledge_provenance import document_provenance, hypothesis_provenance
+from memstara.knowledge_sources.okf.novelty import score_paths, source_paths
 
 
 def source(status='predicted', body=None):

@@ -17,10 +17,9 @@ from memstara.evaluation import discovery_partition
 from memstara.final_validation import eligible_tasks, evaluate_candidate, run
 
 
-def fixture_run(tmp_path, monkeypatch, engine="logistic_regression", replicates=1, prepared=False):
+def fixture_run(tmp_path, monkeypatch, engine="logistic_regression", replicates=1):
     from memstara import evaluation
-    monkeypatch.setattr(evaluation, 'active_plan', lambda: (
-        {'preprocessing_policy': 'analysis_ready_v1'} if prepared else {'run_tag': 'legacy-final'}))
+    monkeypatch.setattr(evaluation, 'active_plan', lambda: {'preprocessing_policy': 'analysis_ready_v1'})
     rng = np.random.default_rng(120)
     n = 240
     signal = rng.normal(size=n)
@@ -37,7 +36,7 @@ def fixture_run(tmp_path, monkeypatch, engine="logistic_regression", replicates=
         from xgboost import XGBClassifier
         model = XGBClassifier(n_estimators=8, max_depth=2, n_jobs=1, random_state=73)
     params = json.loads(json.dumps(model.get_params()), parse_constant=str)
-    settings = {"parameters": params, "scale_numeric": not prepared, "threshold": .45}
+    settings = {"parameters": params, "scale_numeric": False, "threshold": .45}
     effective = {"primary_model": engine, "folds": 0,
                  "models": {engine: settings}, "rationale": "synthetic test"}
     plan = {"engine": engine, "seed": 41, "test_size": .25,
@@ -86,9 +85,8 @@ def test_final_refit_uses_all_development_rows_and_saved_model_replays(tmp_path,
         np.testing.assert_array_equal(probabilities, predictions["probability"])
         assert roc_auc_score(predictions["labels"], probabilities) == result["metrics"]["auroc"]
     assert result["final_fit_seed"] == model.named_steps["model"].random_state
-    if engine == "logistic_regression":
-        np.testing.assert_allclose(model.named_steps["encode"].named_transformers_["numeric"].mean_,
-                                   frame[["signal", "noise"]].iloc[partition["exploration_rows"]].mean())
+    development = frame[["signal", "noise"]].iloc[partition["exploration_rows"]]
+    np.testing.assert_array_equal(model.named_steps["encode"].transform(development), development.to_numpy())
     from memstara.reproducibility import digest
     manifest = json.loads((bundle / "manifest.json").read_text())
     assert all(digest(bundle / name) == value for name, value in manifest["files"].items())
@@ -203,8 +201,9 @@ def test_reserve_values_cannot_change_final_fitted_model(tmp_path, monkeypatch):
     a, b = [joblib.load(Path(result["final_model_artifact"]["bundle_path"]) / "model.joblib")
             for result in (first, second)]
     np.testing.assert_array_equal(a.named_steps["model"].coef_, b.named_steps["model"].coef_)
-    np.testing.assert_array_equal(a.named_steps["encode"].named_transformers_["numeric"].mean_,
-                                  b.named_steps["encode"].named_transformers_["numeric"].mean_)
+    features = pd.read_csv(task["subset_path"])[["signal", "noise"]]
+    np.testing.assert_array_equal(a.named_steps["encode"].transform(features),
+                                  b.named_steps["encode"].transform(features))
 
 
 def test_tampered_reserve_is_rejected_before_refit(tmp_path, monkeypatch):
@@ -251,7 +250,7 @@ def test_unlimited_final_refit_can_wait_for_busy_ml_lock(tmp_path, monkeypatch):
 @pytest.mark.parametrize("engine", ["logistic_regression", "xgboost"])
 def test_analysis_ready_final_refit_preserves_numeric_values(tmp_path, monkeypatch, engine):
     import joblib
-    path, partition, task, config = fixture_run(tmp_path, monkeypatch, engine, prepared=True)
+    path, partition, task, config = fixture_run(tmp_path, monkeypatch, engine)
     config['preprocessing_policy'] = 'analysis_ready_v1'
     result = evaluate_candidate(task, config, tmp_path)
     assert result['status'] == 'completed'

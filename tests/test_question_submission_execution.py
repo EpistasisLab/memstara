@@ -5,7 +5,6 @@
 # Some cases replace service._complete_with_tools_once and pattern._record_turn with test doubles;
 # follow those substitutions when interpreting the assertions.
 """Experiment 17: requested submissions must execute before concluding a turn."""
-import asyncio
 import json
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
@@ -92,70 +91,6 @@ async def test_mixed_submission_and_final_routes_to_actual_motoro_act(
     finally:
         call_context.reset(token)
     conclude.assert_awaited_once()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize('restart', [False, True])
-async def test_generation_rounds_do_not_reuse_unpersisted_completed_answers(tmp_path, monkeypatch, restart):
-    from test_question_input_isolation import plan
-    from test_paused_recovery import frozen
-    from memstara.pipeline import board, core, question_regeneration as regen
-    from memstara.pipeline.checkpoint import Checkpoint, current_phase
-    from memstara.pipeline.exploration import ExecutionGate
-
-    frozen(tmp_path)
-    p = plan()
-    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: p)
-    monkeypatch.setattr('memstara.stage_models.for_stage', lambda *a: {})
-    monkeypatch.setattr(core, 'ModelConfig', lambda **kw: {})
-    monkeypatch.setattr(core, '_ensure_agent', AsyncMock(return_value=NS(id='writer')))
-    monkeypatch.setattr(regen, 'retry_delay', AsyncMock())
-    cp = Checkpoint(tmp_path)
-    gate = ExecutionGate(tmp_path)
-    gate.checkpoint = cp
-    monkeypatch.setattr(board, '_EXECUTION_GATE', gate)
-    monkeypatch.setattr(board, '_CURRENT_FLAVORS', NS(get=lambda: None))
-    rows, calls = [], []
-    async def read(*args, **kwargs):
-        return {'questions': list(rows)}
-    async def generate(agent, prompt, **kwargs):
-        calls.append(prompt)
-        if len(calls) == 3:
-            rows.append({'question_id': 1, 'origin_run': 'r', 'origin_wave': 61, 'writer': 'hypothesis'})
-        return 'Submitted', {'run_id': str(len(calls)), 'actual_tools': []}
-    monkeypatch.setattr(board, 'call_board_tool', read)
-    monkeypatch.setattr(board, '_call_agent_uncontrolled', generate)
-    async def operation():
-        return await board.questions_for_wave(None, {'hypothesis': 'mapping-agent'},
-                    {'question': [{'tool_name': 'propose_questions'}]}, run_tag='r', wave=61, want=1)
-    async def wait():
-        assert not (tmp_path/'pause.request').exists(), 'Empty cached answers caused a false repeated-obstacle pause'
-        if restart and len(calls) == 2:
-            raise asyncio.CancelledError
-    token = current_phase.set('61:questions')
-    try:
-        if restart:
-            with pytest.raises(asyncio.CancelledError):
-                await regen.until_saved(operation, root=tmp_path, wave=61, run_tag='r', config_hash='h',
-                                        max_attempts=3, pause_repeated=True, wait=wait)
-            gate.checkpoint = Checkpoint(tmp_path, resume=True)
-        result = await regen.until_saved(operation, root=tmp_path, wave=61, run_tag='r', config_hash='h',
-                                        max_attempts=3, pause_repeated=True)
-        assert result[0] == rows and len(calls) == 3
-        # Persisted questions take precedence after a fresh controller / restart.
-        gate.checkpoint = Checkpoint(tmp_path, resume=True)
-        assert (await operation())[0] == rows
-        assert len(calls) == 3
-    finally:
-        current_phase.reset(token)
-    assert not (tmp_path/'pause.request').exists()
-    assert 'PRIVATE_CSV_COLUMN' not in '\n'.join(calls)
-    events = [json.loads(p.read_text()) for p in (tmp_path/'continuation_review').glob('*.json')]
-    checks = [e for e in events if e['event'] == 'question_bank_checked']
-    assert any(e['eligible_question_ids'] == [] for e in checks)
-    assert any(e['eligible_question_ids'] == [1] for e in checks)
-    assert {e['generation_attempt'] for e in checks} == {1, 2}
-    assert {e['agent_run_id'] for e in events if e['event'] == 'question_writer_returned'} == {'1', '2', '3'}
 
 
 @pytest.mark.asyncio

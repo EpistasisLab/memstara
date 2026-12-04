@@ -3,6 +3,8 @@
 # ../../../tests/test_data_allocation.py.
 """Freeze a run before provisioning agents; the MCP children read the same policy."""
 
+from memstara.study_skills import CATALOG
+
 import hashlib
 import json
 import os
@@ -38,7 +40,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     )
     research_config = (getattr(args, "research_profile", None) or {}).get("configuration", {})
     preprocessing = (
-        previous.get("preprocessing_policy", "legacy_encoding_v1")
+        previous.get("preprocessing_policy", "analysis_ready_v1")
         if previous is not None
         else TYPED
         if "predictor_types" in research_config
@@ -56,14 +58,10 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     resolved = {}
     from memstara.pipeline.question_isolation import VERSION as question_input_version
     use_isolated_question_inputs = previous is None or previous.get("question_input_policy") == question_input_version
-    from memstara.pipeline.archived_concept_assessment import frozen_layout
-    # Keep an existing snapshot byte-compatible when resuming an archived run.
-    semantic_review = frozen_layout(previous or {})
-    if semantic_review:
-        key = semantic_review.prompt + ":"
-        resolved[key] = dict(previous["prompts"][key])
     # Preserve historical snapshot hashes on resume. New runs freeze only the
     # exploration prompt used by the hypothesis worker below.
+    if (previous or {}).get("hybrid_policy") or CATALOG["unavailable_model_skill"] in books.get("hypothesis", []):
+        raise ValueError("The hybrid hypothesis protocol is retired. Start a new experiment.")
     if previous:
         resolved.update({k: v for k, v in previous["prompts"].items() if k.startswith("board/hypothesis:")})
     for stage in ("data", "ml", "interpreter", "report"):
@@ -82,19 +80,20 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
             require_dataset_exploration(frozen_policy)
     elif matcher_mode != "matcher_no_feedback" and not getattr(args, "report_only", False):
         raise ValueError("The legacy dataset question writer is retired. Start a new dataset experiment.")
-    ablate_okf = bool(getattr(args, "ablate_okf", False))
-    llm_only_exploration = (
-        frozen_policy.get("llm_only_exploration", False) if previous or retry_policy
-        else ablate_okf and matcher_mode == "matcher_no_feedback"
-    )
+    from memstara.knowledge_sources.exploration_sources import provider_for_args, source_mode, DEFAULT_MODE
+
+    provider = provider_for_args(args)
+    ablate_okf = not provider.external
+    knowledge_mode = source_mode({"knowledge_mode": getattr(args, "knowledge_mode", DEFAULT_MODE),
+                                 "no_knowledge_condition": ablate_okf})
     if matcher_mode == "matcher_no_feedback":
         for book in books.get("hypothesis") or [""]:
             # Both knowledge conditions use the same stage key. The selected instruction
             # determines what the model sees when it starts exploring.
             key = f"board/hypothesis_exploration:{book}"
             if previous is None:
-                template = "board/exploration_instruction_no_knowledge" if llm_only_exploration else "board/exploration_instruction"
-                resolved[key] = load_prompt(template, book, include_skill_body=True)
+                from memstara.pipeline.prompts import discovery_prompt
+                resolved[key] = discovery_prompt(provider, book)
             elif key in previous["prompts"]:
                 resolved[key] = dict(previous["prompts"][key])
     if two_way and previous is None:
@@ -177,7 +176,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
         "schema_version": 1,
         **({"explanation_words": explanation_words} if explanation_words is not None else {}),
         "critic_policy": {"version": "deterministic_feasibility_v1", "extra_llm_calls": 0},
-        "knowledge_policy": {"mode": "no_okf" if ablate_okf else "okf", "retrieval_enabled": not ablate_okf},
+        "knowledge_policy": {"mode": "no_okf" if ablate_okf else knowledge_mode, "retrieval_enabled": not ablate_okf},
         "agent_labels": dict(AGENT_LABELS),
         "combination_plan": combination_plan,
         "recovery_policy": {"version": "artifact_checked_v1", "question_attempts": 2, "hypothesis_attempts": 2},
@@ -197,7 +196,10 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
             "refinement": "none",
         },
         "data_mode": "dataset",
-        "knowledge_mode": "llm_only" if ablate_okf else "okf",
+        "knowledge_mode": knowledge_mode,
+        "knowledge_reader": {"format": knowledge_mode, "label": getattr(provider, "display_name", knowledge_mode),
+                             "server": provider.server, "tools": sorted(provider.read_tools),
+                             "read_receipts": getattr(provider, "audit_read_receipts", {})},
         "mode": "report_only" if getattr(args, "report_only", False) else "pipeline",
         "run_tag": args.run_tag,
         "pipeline_id": getattr(args, "pipeline_id", ""),
@@ -235,7 +237,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
             if not getattr(args, "report_only", False)
             else {}
         ),
-        "knowledge_path": None if ablate_okf else os.environ.get("AGENTIC_OKF_BUNDLE_DIR"),
+        "knowledge_path": os.environ.get(provider.bundle_env) if provider.bundle_env else None,
         "trials": args.trials,
         "waves": args.waves,
         "continuous": getattr(args, "continuous", False),
@@ -244,8 +246,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     search_policy = selection_search_policy(previous)
     if search_policy:
         state["selection_search_policy"] = search_policy
-    from memstara.pipeline.okf_concept_origin import frozen_policy as concept_origin_policy
-    origin_policy = concept_origin_policy(previous)
+    origin_policy = provider.frozen_origin_policy(previous)
     if origin_policy:
         state['question_concept_origin_policy'] = origin_policy
     if previous is None:
@@ -259,8 +260,6 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
         state["skill_bindings"] = bindings
     if use_isolated_question_inputs:
         state["question_input_policy"] = question_input_version
-    if semantic_review:
-        state[semantic_review.policy_key] = semantic_review.version
     from memstara.pipeline.context_payloads import VERSION as context_version
 
     if previous is None:
@@ -275,11 +274,9 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
         state["question_feasibility_policy"] = previous["question_feasibility_policy"]
     if previous is not None and "continuation_review_policy" in previous:
         state["continuation_review_policy"] = previous["continuation_review_policy"]
-    if previous is None:
-        from memstara.pipeline.repair_pause import DEFAULT
-        state['repair_pause_policy'] = dict(DEFAULT)
-    elif 'repair_pause_policy' in previous:
-        state['repair_pause_policy'] = previous['repair_pause_policy']
+    if previous and "repair_pause_policy" in previous:
+        # Keep the hash of an already-frozen run stable on resume.
+        state["repair_pause_policy"] = previous["repair_pause_policy"]
     if previous is None:
         from memstara.pipeline.evidence_review import VERSION as evidence_version
         state["evidence_review_policy"] = evidence_version
@@ -330,16 +327,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
         from memstara.ml_configuration import policy
 
         state["ml_configuration_policy"] = policy()
-    knowledge = Path(os.environ.get("AGENTIC_OKF_BUNDLE_DIR", "/nonexistent"))
-    state["knowledge_hashes"] = (
-        {
-            str(p.relative_to(knowledge)): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in sorted(knowledge.rglob("*.md"))
-            if p.is_file()
-        }
-        if knowledge.is_dir() and not ablate_okf
-        else {}
-    )
+    state["knowledge_hashes"] = provider.bundle_hashes()
     from memstara.data_allocation import SKILLS, VERSION as allocation_version
 
     if two_way:
@@ -359,20 +347,18 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     if getattr(args, "model_connection_id", ""):
         state["model_connection_id"] = args.model_connection_id
     from memstara.specialist_explanation import freeze as freeze_explanation
-    from memstara.corpus_skills import corpus_profile
 
     # A specialist's writing skill must not switch a Heart Failure/general
     # dataset to an unrelated expert corpus. Explicit source bindings remain opt-in.
     has_expert_sources = bool(
         os.environ.get("MEMSTARA_EXPLANATION_SOURCES") or os.environ.get("MEMSTARA_EXPLANATION_SOURCES_JSON")
     )
-    scoped_expert = has_expert_sources or corpus_profile(getattr(args, "research_profile", None)) == "hiv"
     from memstara.specialist_explanation import SKILLS as bound_expert_skills
 
     # A mixed perspective plan uses the same per-result handoff for every report;
     # it must not force unrelated perspectives into a specialty database binding.
     bound_only = bool(books.get("report")) and set(books["report"]).issubset(bound_expert_skills)
-    explanation = freeze_explanation(books, resolved) if not ablate_okf and scoped_expert and bound_only else None
+    explanation = freeze_explanation(books, resolved, reader=provider) if not ablate_okf and has_expert_sources and bound_only else None
     if explanation:
         state["specialist_explanation_policy"] = explanation
     from memstara.controlled_comparison import freeze as freeze_controls
@@ -396,7 +382,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     if getattr(args, "resume", False) and (run_dir / "config.json").exists():
         original = json.loads((run_dir / "config.json").read_text())
         state["hypothesis_policy"] = original.get("hypothesis_policy", {})
-        state["preprocessing_policy"] = original.get("preprocessing_policy", "legacy_encoding_v1")
+        state["preprocessing_policy"] = original.get("preprocessing_policy", "analysis_ready_v1")
         if "preprocessing_policy" not in original:
             state.pop("preprocessing_policy", None)
         if "classifier_seed_policy" in original:
@@ -469,9 +455,6 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
         }
     if retry_loops:
         state["retry_selection"] = {"source_run_tag": args.retry_source_run, "loops": retry_loops}
-    from memstara.pipeline.hybrid import freeze_policy as freeze_hybrid
-
-    freeze_hybrid(state, previous)
     from memstara.path_reporting import freeze as freeze_path_reporting
 
     freeze_path_reporting(state, previous)
@@ -491,7 +474,7 @@ def freeze(args, run_dir: Path, books: dict) -> dict:
     if state.get("feature_selection_policy"):
         from memstara.feature_reproduction import archive
 
-        archive(state, dataset, knowledge, run_dir)
+        archive(state, dataset, Path(state["knowledge_path"]) if state["knowledge_path"] else None, run_dir)
     os.environ["MEMSTARA_RUN_CONFIG"] = str(location.resolve())
     os.environ["MEMSTARA_OUTCOME_COLUMN"] = args.y_column
     return state

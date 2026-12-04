@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from memstara.knowledge_provenance import document_provenance
+from memstara.knowledge_sources.okf.knowledge_provenance import document_provenance
 
 
 @pytest.mark.parametrize('fields,body,status,diagnostic', [
@@ -77,7 +77,7 @@ def audit_file(tmp_path, rows):
 
 
 def resolve(refs, config):
-    from memstara.knowledge_provenance import hypothesis_provenance
+    from memstara.knowledge_sources.okf.knowledge_provenance import hypothesis_provenance
     return hypothesis_provenance(refs, config, run_tag='isolated-run', trial=2, question_id=8)
 
 
@@ -137,7 +137,7 @@ def test_path_inventory_is_not_hypothesis_or_edge_attribution():
 
 
 def test_path_inventory_unknown_formats_fences_duplicates_and_bounds():
-    from memstara.path_inventory import path_inventory
+    from memstara.knowledge_sources.okf.path_inventory import path_inventory
     table = '# Instances\n| # | path |\n|---|---|\n| 1 | A → B |\n'
     assert path_inventory('```markdown\n' + table + '```')['row_count'] == 0
     assert path_inventory('# Literature evidence\n' + table.split('\n', 1)[1])['row_count'] == 0

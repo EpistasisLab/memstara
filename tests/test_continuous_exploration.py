@@ -54,23 +54,6 @@ def test_pause_resume_and_stop_while_paused(tmp_path):
     asyncio.run(scenario())
 
 
-def test_empty_exploration_waits_and_clears_state_on_cancellation(tmp_path, monkeypatch):
-    from memstara.pipeline import exploration
-    async def scenario():
-        observed = []
-        async def sleep(delay):
-            observed.append(delay)
-            assert (tmp_path / "questions.waiting").exists()
-            raise asyncio.CancelledError()
-        monkeypatch.setattr(exploration.asyncio, "sleep", sleep)
-        for streak in (1, 2, 100):
-            with pytest.raises(asyncio.CancelledError):
-                await exploration.wait_for_new_questions(tmp_path, streak)
-            assert not (tmp_path / "questions.waiting").exists()
-        assert observed == [60, 120, 900]
-    asyncio.run(scenario())
-
-
 def test_stage_progress_resets_and_only_explicit_completion_reaches_100(tmp_path):
     import json
     from memstara.pipeline.exploration import write_progress

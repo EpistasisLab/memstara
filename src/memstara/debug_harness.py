@@ -27,7 +27,6 @@ from memstara.servers import BY_NAME  # noqa: E402
 load_env()
 
 # Explicit environment values take precedence over the synthetic sample defaults.
-os.environ.setdefault("AGENTIC_OKF_BUNDLE_DIR", str(DEFAULT_OUTPUT_DIR / "okf_synthetic_sample"))
 os.environ.setdefault("MEMSTARA_DATASET_PATH", str(DEFAULT_OUTPUT_DIR / "dataset.csv"))
 os.environ.setdefault("MEMSTARA_OUTPUT_DIR", str(DEFAULT_OUTPUT_DIR))
 Y = os.environ.get("MEMSTARA_TARGET_COLUMN", "Y")
@@ -71,25 +70,13 @@ def show(label: str, payload: str, limit: int = 900) -> None:
     print(text[:limit] + (" …" if len(text) > limit else ""))
 
 
-def do_okf() -> None:
-    """Knowledge source. Put breakpoints in src/memstara/mcp_servers/okf.py: _load, scoring, section extraction."""
-    okf = load_server("okf")
-
-    show("okf_list_domains", okf.okf_list_domains())
-    show("okf_search('adherence')", okf.okf_search("adherence", k=3))
-    show("okf_search('glucose')", okf.okf_search("glucose", k=3))
-
-    results = json.loads(okf.okf_search("glucose", k=1))["results"]
-    hits = results[0].get("hits", []) if results else []
-    if not hits:
-        return
-    first = hits[0]["id"]
-    whole = json.loads(okf.okf_read(first))["documents"][0]
-    part = json.loads(okf.okf_read(first, section="Bottom line"))["documents"][0]
-    print("\n── reading a section ──────────────────────────────────")
-    print(f"   {first}")
-    print(f"   whole {len(whole['text']):,} chars  vs  Bottom line {len(part['text']):,} chars")
-    print(f"   sections: {whole['sections']}")
+def do_source() -> None:
+    """Inspect the research reader configured for this debug run."""
+    from memstara.knowledge_sources.exploration_sources import provider_for, source_root
+    mode = os.environ.get("MEMSTARA_KNOWLEDGE_MODE")
+    reader = provider_for({"knowledge_mode": mode} if mode else {})
+    root = source_root(reader)
+    print(json.dumps(reader.default_health(root) if root else {"configured": False}, indent=2))
 
 
 def do_data() -> None:
@@ -139,12 +126,11 @@ def do_board() -> None:
     asyncio.run(go())
 
 
-MODES = {"okf": do_okf, "data": do_data, "ml": do_ml, "board": do_board}
+MODES = {"source": do_source, "okf": do_source, "data": do_data, "ml": do_ml, "board": do_board}
 
 if __name__ == "__main__":
-    mode = sys.argv[1] if len(sys.argv) > 1 else "okf"
+    mode = sys.argv[1] if len(sys.argv) > 1 else "source"
     if mode not in MODES:
         sys.exit(f"the mode must be one of {' / '.join(MODES)}. Got: {mode!r}")
-    print(f"bundle {os.environ.get('AGENTIC_OKF_BUNDLE_DIR', '(none)')}")
     print(f"data   {os.environ.get('MEMSTARA_DATASET_PATH', '(none)')}")
     MODES[mode]()

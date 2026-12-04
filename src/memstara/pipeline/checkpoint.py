@@ -1,6 +1,5 @@
 # To trace how this module is used, follow its import in board.py and failures.py.
-# For concrete inputs and expected outcomes, see ../../../tests/test_repair_pause.py and
-# ../../../tests/test_run_ownership.py.
+# For concrete inputs and expected outcomes, see ../../../tests/test_run_ownership.py.
 """Durable driver checkpoints. Unknown external effects are never replayed blindly."""
 
 import json
@@ -255,13 +254,17 @@ def code_hash():
     """Fail closed on changed driver/tool behavior; no Motoro sources are modified."""
     digest = hashlib.sha256()
     root = Path(__file__).resolve().parents[1]
-    for path in sorted(root.rglob("*.py")):
+    resources = [*root.rglob("*.py"), *root.rglob("*.json")]
+    for path in sorted(resources):
         digest.update(str(path.relative_to(root)).encode())
         digest.update(path.read_bytes())
     import sys
     from importlib.metadata import version, PackageNotFoundError
 
     digest.update(sys.version.encode())
+    from importlib.metadata import entry_points
+    for entry in sorted(entry_points(group="memstara.knowledge_sources"), key=lambda item: item.name):
+        digest.update(f"{entry.name}:{entry.value}:{entry.dist.version}".encode())
     for package in ("motoro", "litellm"):
         try:
             digest.update((package + version(package)).encode())

@@ -18,7 +18,7 @@ pytestmark = pytest.mark.integration
 
 async def seed(db, text="Synthetic question"):
     return await db.fetchval(
-        "INSERT INTO memstara_questions(text,text_key,okf_tags) VALUES($1,$2,'[\"tag\"]') RETURNING question_id",
+        "INSERT INTO memstara_questions(text,text_key,source_tags) VALUES($1,$2,'[\"tag\"]') RETURNING question_id",
         text,
         text.lower(),
     )
@@ -51,7 +51,7 @@ async def test_clear_preserves_evidence_and_releases_duplicate_memory(database):
     assert json.loads(await tools.read_questions(status=""))["questions"] == []
     assert json.loads(await tools.claim_question("new-run"))["question_id"] is None
     proposal = json.loads(
-        await tools.propose_questions([{"text": "Synthetic question", "okf_tags": ["tag"], "rationale": "Synthetic"}])
+        await tools.propose_questions([{"text": "Synthetic question", "source_tags": ["tag"], "rationale": "Synthetic"}])
     )
     assert len(proposal["added"]) == 1, proposal
     await tools.record_question_outcomes("history", retire_after=1)
@@ -129,3 +129,31 @@ async def test_legacy_execution_lock_blocks_clear(database):
     finally:
         await database.execute("SELECT pg_advisory_unlock(987654321::bigint)")
     assert (await memory.preview())["count"] == 1
+
+
+async def test_evidence_column_upgrade_preserves_existing_records(database):
+    from memstara.blackboard import SCHEMA
+
+    qid = await seed(database)
+    eid = await database.fetchval(
+        """INSERT INTO memstara_hypothesis_explorations
+           (experiment_id, combination_id, run_tag, pipeline_number, replicate)
+           VALUES ('upgrade','1','upgrade',1,1) RETURNING exploration_id"""
+    )
+    evidence = {"source_id": "sensor-notes.txt", "quote": "Bearing vibration"}
+    cid = await database.fetchval(
+        """INSERT INTO memstara_hypothesis_concepts
+           (exploration_id, question_id, concept_position, concept_name, rationale, concept_evidence)
+           VALUES ($1,$2,0,'vibration','sensor reading',$3) RETURNING concept_id""",
+        eid, qid, json.dumps(evidence),
+    )
+    await database.execute("ALTER TABLE memstara_questions RENAME COLUMN source_tags TO okf_tags")
+    await database.execute("ALTER TABLE memstara_hypothesis_concepts RENAME COLUMN concept_evidence TO okf_evidence")
+    await database.execute(SCHEMA)
+    await database.execute(SCHEMA)
+    assert json.loads(await database.fetchval(
+        "SELECT source_tags FROM memstara_questions WHERE question_id=$1", qid
+    )) == ["tag"]
+    assert json.loads(await database.fetchval(
+        "SELECT concept_evidence FROM memstara_hypothesis_concepts WHERE concept_id=$1", cid
+    )) == evidence

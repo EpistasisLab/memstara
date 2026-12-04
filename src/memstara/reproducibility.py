@@ -151,9 +151,9 @@ def save_bundle(
         "target_classes": [0, 1],
         "decision_threshold": configuration["threshold"] if configuration else 0.5,
         "configuration": configuration,
-        "classifier_seed_policy": result["evaluation"].get("classifier_seed_policy", "configured_seed_v1"),
-        "metrics_policy": result["evaluation"].get("metrics_policy", "legacy_auc_only"),
-        "preprocessing_policy": result.get("data_quality", {}).get("preprocessing_policy", "legacy_encoding_v1"),
+        "classifier_seed_policy": result["evaluation"].get("classifier_seed_policy", "split_seed_v1"),
+        "metrics_policy": result["evaluation"].get("metrics_policy", "partition_metrics_v1"),
+        "preprocessing_policy": result.get("data_quality", {}).get("preprocessing_policy", "analysis_ready_v1"),
         "imputation_categories": result.get("data_quality", {}).get("imputation_categories", []),
         "predictor_types": result.get("data_quality", {}).get("predictor_types", {}),
         "missing_policy": result.get("data_quality", {}).get("missing_value_policy", "reject"),
@@ -222,9 +222,9 @@ def replay(directory: Path) -> dict:
         persist=False,
         explain=False,
         configuration=manifest.get("configuration"),
-        preprocessing_policy=manifest.get("preprocessing_policy", "legacy_encoding_v1"),
-        seed_policy=manifest.get("classifier_seed_policy", "configured_seed_v1"),
-        metrics_policy=manifest.get("metrics_policy", "legacy_auc_only"),
+        preprocessing_policy=manifest.get("preprocessing_policy", "analysis_ready_v1"),
+        seed_policy=manifest.get("classifier_seed_policy", "split_seed_v1"),
+        metrics_policy=manifest.get("metrics_policy", "partition_metrics_v1"),
     )
     equal = (
         actual["evaluation"]["replicates"] == expected["evaluation"]["replicates"]

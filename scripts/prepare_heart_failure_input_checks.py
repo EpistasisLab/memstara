@@ -6,7 +6,9 @@ import hashlib
 import json
 from pathlib import Path
 
-from memstara.heart_failure_demo import FEATURES, TARGET
+from memstara.bundled_study import recipe_for
+recipe = recipe_for()
+FEATURES, TARGET = recipe["features"], recipe["research"]["target"]["column"]
 from memstara.research_inputs import MISSING
 
 
@@ -31,7 +33,7 @@ def prepare(source: Path, destination: Path):
         ('09_text_predictor', [(0, FEATURES[0], 'not_numeric')], 'BLOCK', 'Text in a numeric predictor; no automatic encoding.'),
         ('10_unmapped_target', [(0, TARGET, 'unknown')], 'BLOCK', 'Target label outside the explicit 0/1 mapping.'),
     ]
-    manifest = {'source': 'examples/heart-failure/dataset.csv', 'source_sha256': hashlib.sha256(original).hexdigest(),
+    manifest = {'source': str(source), 'source_sha256': hashlib.sha256(original).hexdigest(),
                 'target': TARGET, 'positive_label': '1', 'negative_label': '0', 'rows': len(rows),
                 'preparation': 'Manual fixtures only: eight fixed predictors and complete rows selected before injecting defects. No source values changed.', 'cases': []}
     for name, changes, expected, description in cases:
@@ -60,5 +62,5 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--destination', type=Path, required=True)
     args = parser.parse_args()
-    result = prepare(Path('examples/heart-failure/dataset.csv'), args.destination)
+    result = prepare(Path('examples') / recipe['source'], args.destination)
     print(f"Created {len(result['cases'])} CSV files in {args.destination}; source unchanged.")

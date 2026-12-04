@@ -18,7 +18,7 @@ try {
    const clear=CanvasRenderingContext2D.prototype.clearRect;
    CanvasRenderingContext2D.prototype.clearRect=function(...args){if(this.canvas.classList.contains('space-overlay-canvas'))window.universePaints++;return clear.apply(this,args);};
   });
-  const questions=Array.from({length:120},(_,i)=>({question_id:i+1,text:`Synthetic question ${i+1}`,okf_tags:['Fixture'],rationale:'Fixture',origin_run:'fixture',origin_wave:0,writer:'fixture',times_used:1,status:'done'}));
+  const questions=Array.from({length:120},(_,i)=>({question_id:i+1,text:`Synthetic question ${i+1}`,source_tags:['Fixture'],rationale:'Fixture',origin_run:'fixture',origin_wave:0,writer:'fixture',times_used:1,status:'done'}));
   await page.route('**/*',async route=>{
    const path=new URL(route.request().url()).pathname;
    if(path==='/api/discovery/questions'){const query=new URL(route.request().url()).searchParams.get('query')||'';const matched=questions.filter(q=>q.text.toLowerCase().includes(query.toLowerCase()));return route.fulfill({json:{questions:matched,total:matched.length,next_before:null}});}

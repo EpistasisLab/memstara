@@ -1,9 +1,10 @@
-# To trace how this module is used, follow its import in hybrid.py and snapshot.py.
+# To trace how this module is used, follow its import in snapshot.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_feature_selection.py and
 # ../../../tests/test_selection_search.py.
 """Frozen original-column selection policy for web All Combinations runs."""
 
-from memstara.pipeline.experiment_policy import final_selection_record
+
+from memstara.study_skills import CATALOG
 
 import hashlib
 import json
@@ -66,15 +67,9 @@ def context(plan, wave):
     minimum, maximum = count or 4, count or 20
     required = seed = None
     if hypothesis_mode(plan, wave) == "matcher_no_feedback":
-        mode, sampling = "matcher_no_feedback", "cosine_threshold"
+        mode, sampling = "matcher_no_feedback", "cosine_threshold_then_hypothesis_selection"
         minimum, maximum = 1, len(pool)
-        limit = plan["hypothesis_policy"].get("uniform_subset_on_overflow")
-        if final_selection_record(plan["hypothesis_policy"]):
-            sampling = "cosine_threshold_then_hypothesis_selection"
-        elif limit is not None:
-            maximum = min(limit, maximum)
-            sampling = "cosine_threshold_then_uniform_subset_on_overflow"
-    elif skill == "heart-failure-all":
+    elif skill in CATALOG["all_feature_skills"]:
         mode, sampling = "all", "all_eligible"
         minimum = maximum = len(pool)
         required = list(pool)
@@ -173,11 +168,6 @@ def validate(columns, plan, trial):
 def hypothesis_tools(tools, plan, wave):
     """Only the random condition removes knowledge retrieval and semantic remapping."""
     from memstara.pipeline.no_knowledge import selected as no_knowledge, tools_for_condition, scope
-    from memstara.pipeline.hybrid import BASE_CALL, BASE_TOOLS
-
-    if BASE_CALL.get():
-        return [t for t in tools if (t.get("tool_name") or t.get("name")) in BASE_TOOLS]
-
     if no_knowledge(plan, wave):
         scope(plan, wave)  # Fail closed for historical, unisolated controls.
         return tools_for_condition(tools, plan)

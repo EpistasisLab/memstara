@@ -14,61 +14,13 @@ from pathlib import Path
 
 from memstara.paths import AGENT_GUIDANCE_DIR
 
-# Temporarily hidden from selection only. Keep files and saved configurations intact.
-HIDDEN_PLAYBOOKS = frozenset(
-    {
-        "ml_default_logistic_regression",
-        "random_features",
-        "heart-failure-all",
-        "hiv-okf-whole-graph-v3",
-        "addiction-psychiatric",
-        "addiction-substance-use",
-        "hiv-okf-whole-graph",
-        "hiv-no-knowledge",
-        "hiv-medication-treatment-pathways",
-        "addiction-sdoh",
-        "hiv-psychiatric-or-substance-use",
-        "interpreter_actionability",
-        "interpreter_attribution",
-        "interpreter_clinical",
-        "interpreter_factual_observations",
-        "interpreter_review_pending",
-        "interpreter_robustness",
-    }
-)
-DISABLED_EXPLANATION_SKILLS = frozenset(
-    {
-        "shared-ml-results",
-        "report_clinical_explanations",
-        "report_clinician_summary",
-        "report_evidence",
-        "report_loop_learning",
-        "report_ml_results",
-        "report_research_priority",
-        "report_team_briefing",
-        "report_validation_audit",
-    }
-)
-HIDDEN_PLAYBOOKS = HIDDEN_PLAYBOOKS | DISABLED_EXPLANATION_SKILLS
-DISABLED_HYPOTHESIS_SKILLS = frozenset(
-    {
-        "hiv-clinical-frailty",  # Temporarily disabled; retain original and historical records.
-        "hypothesis_research",
-        "comorbidity",
-        "drug-class-effect",
-        "shared-anatomy",
-        "shared-pharmacology",
-        "symptom-bridge",
-        "taxonomic",
-        "treatment-toxicity",
-    }
-)
-# Preserve these instructions for recorded runs, but offer only the approved
-# HIV perspectives when creating or editing an experiment design.
-RETIRED_HYPOTHESIS_SKILLS = frozenset(
-    {"hiv-integrated-clinical-knowledge", "hiv-model-knowledge-with-graph-augmentation"}
-)
-HIDDEN_PLAYBOOKS = HIDDEN_PLAYBOOKS | DISABLED_HYPOTHESIS_SKILLS | RETIRED_HYPOTHESIS_SKILLS
+from memstara.study_skills import CATALOG
+
+DISABLED_EXPLANATION_SKILLS = frozenset(CATALOG["disabled_explanation_skills"])
+DISABLED_HYPOTHESIS_SKILLS = frozenset(CATALOG["disabled_hypothesis_skills"])
+RETIRED_HYPOTHESIS_SKILLS = frozenset(CATALOG["retired_hypothesis_skills"])
+HIDDEN_PLAYBOOKS = (frozenset(CATALOG["hidden_playbooks"]) | DISABLED_EXPLANATION_SKILLS
+                    | DISABLED_HYPOTHESIS_SKILLS | RETIRED_HYPOTHESIS_SKILLS)
 
 #: A whole `<!-- ... -->` block plus the newlines directly after it. Removing the
 #: trailing newlines as part of the match is what keeps the paragraph spacing of the
@@ -161,10 +113,6 @@ ROLE_FOLDERS = {
 }
 
 
-def _is_hiv_v3_draft(path: Path, root: Path) -> bool:
-    return path.is_relative_to(root / "hypothesis_agent/skills/hiv/v3")
-
-
 def project_playbooks():
     """Discover each project skill in its role directory; specialist IDs use their own registry."""
     from memstara.control.catalog import SPECIALIST_SKILLS
@@ -173,11 +121,11 @@ def project_playbooks():
     for stage, folder in ROLE_FOLDERS.items():
         skills_dir = AGENT_GUIDANCE_DIR / folder / "skills"
         for path in sorted(skills_dir.rglob("*.md")):
-            if "originals" in path.relative_to(skills_dir).parts[:-1] or _is_hiv_v3_draft(path, AGENT_GUIDANCE_DIR):
+            if {"originals", "v3"} & set(path.relative_to(skills_dir).parts[:-1]):
                 continue
             # A previous version may be kept under the same filename for audit.
             # Only the active HIV file should supply that skill to the catalog.
-            if path.parent == skills_dir / "hiv/archived_skills" and (path.parent.parent / path.name).is_file():
+            if path.parent.name == "archived_skills" and (path.parent.parent / path.name).is_file():
                 continue
             if path.name not in specialists and not path.name.endswith("_KR.md"):
                 yield stage, path
@@ -216,8 +164,6 @@ def prompt_file(name: str, playbook: str = "") -> Path:
         key = "exploration_instruction"
     if mode != "board" or key not in BOARD_FOLDERS:
         return Path(name).with_suffix(".md")
-    if playbook == "hiv-no-knowledge" and key == "exploration_instruction":
-        key = "exploration_instruction_no_knowledge"
     folder = Path(BOARD_FOLDERS[key])
     if folder.name != "shared":
         folder /= "instructions"
@@ -280,8 +226,8 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
     from memstara.control.catalog import canonical_name
 
     playbook = canonical_name(playbook) if playbook else playbook
-    if name == "board/hypothesis" and playbook == "hiv-model-knowledge-with-graph-augmentation":
-        raise ValueError("The retired hybrid hypothesis skill requires a saved run prompt")
+    if name == "board/hypothesis" and playbook == CATALOG["unavailable_model_skill"]:
+        raise ValueError("The retired hybrid hypothesis skill is unavailable for execution")
     path = AGENT_GUIDANCE_DIR / prompt_file(name, playbook)
     front, body = _read(path)
 
@@ -339,6 +285,18 @@ def load_prompt(name: str, playbook: str = "", *, include_skill_body: bool = Fal
     if include_skill_body and playbook:
         definition["skill_body"] = _INCLUDE.sub(_resolve_include(path), _PLAYBOOK.sub("", text))
     return definition
+
+
+def discovery_prompt(reader, book):
+    """Use the reader's assigned instructions, or just the study skill and shared discovery goal."""
+    template = getattr(reader, "discovery_instruction", None)
+    if template:
+        return load_prompt(template, book, include_skill_body=True)
+    # A reader without its own instructions relies on its tool schemas. Carry forward
+    # only the source-neutral goal and assigned study skill from the guidance files.
+    material = load_prompt("board/exploration_instruction", book, include_skill_body=True)
+    material["system_prompt"] = material.get("skill_body") or material["goal"]
+    return material
 
 
 def _resolve_include(path: Path) -> Callable[[re.Match[str]], str]:
@@ -406,7 +364,7 @@ def _verify_system_source(root: Path, content: str) -> None:
     paths.update((root / "data_agent/frozen").glob("data.md"))
     fragments = set()
     for path in paths:
-        if path.stem.endswith("_KR") or "originals" in path.parts or _is_hiv_v3_draft(path, root) or not path.resolve().is_relative_to(root.resolve()):
+        if path.stem.endswith("_KR") or "originals" in path.parts or "v3" in path.relative_to(root).parts[:-1] or not path.resolve().is_relative_to(root.resolve()):
             continue
         front, body = _read(path)
         if front.get("goal"):

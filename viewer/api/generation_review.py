@@ -38,7 +38,11 @@ def review(audit):
     prior = events[:submissions[0] + 1] if submissions else []
     documents = {}
     for event, reference in prior:
-        if event.get('tool') != 'okf_read' or event.get('success') is False:
+        if event.get('success') is False:
+            continue
+        if event.get('tool') != 'okf_read':
+            for source_id in items(event.get('read_source_ids')):
+                documents.setdefault(source_id, []).append(({'id': source_id}, reference))
             continue
         for doc in items(obj(event.get('result')).get('documents')):
             if isinstance(doc, dict) and doc.get('id') and not doc.get('error'):

@@ -1,0 +1,83 @@
+{
+  "groups": {
+    "cd4": {
+      "prefix": "LAB__",
+      "tokens": [
+        "CD4"
+      ]
+    },
+    "art": {
+      "prefix": "MED__",
+      "tokens": [
+        "ABACAVIR",
+        "BICTEGRAVIR",
+        "BIKTARVY",
+        "CABENUVA",
+        "CABOTEGRAVIR",
+        "COMBIVIR",
+        "COMPLERA",
+        "DARUNAVIR",
+        "DELSTRIGO",
+        "DESCOVY",
+        "DOLUTEGRAVIR",
+        "DORAVIRINE",
+        "DOVATO",
+        "EFAVIRENZ",
+        "ELVITEGRAVIR",
+        "EMTRICITABINE",
+        "ENFUVIRTIDE",
+        "ETRAVIRINE",
+        "FOSAMPRENAVIR",
+        "GENVOYA",
+        "INDINAVIR",
+        "INTELENCE",
+        "ISENTRESS",
+        "JULUCA",
+        "KALETRA",
+        "LAMIVUDINE",
+        "LOPINAVIR",
+        "MARAVIROC",
+        "NELFINAVIR",
+        "NEVIRAPINE",
+        "ODEFSEY",
+        "PIFELTRO",
+        "PREZCOBIX",
+        "PREZISTA",
+        "RALTEGRAVIR",
+        "REYATAZ",
+        "RILPIVIRINE",
+        "RITONAVIR",
+        "SAQUINAVIR",
+        "STRIBILD",
+        "SUSTIVA",
+        "SYMTUZA",
+        "TENOFOVIR",
+        "TIVICAY",
+        "TRIUMEQ",
+        "TRUVADA",
+        "VIRACEPT",
+        "VIRAMUNE",
+        "VIREAD",
+        "ZIDOVUDINE",
+        "ATAZANAVIR",
+        "ATRIPLA",
+        "STAVUDINE",
+        "DIDANOSINE"
+      ]
+    }
+  },
+  "arms": {
+    "included": [],
+    "without_cd4": [
+      "cd4"
+    ],
+    "without_art": [
+      "art"
+    ],
+    "without_both": [
+      "cd4",
+      "art"
+    ]
+  },
+  "issue": 4
+}

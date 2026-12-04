@@ -114,32 +114,16 @@ def inspect_csv(raw: bytes) -> CsvInspection:
 def setup_options(columns: list[str]) -> dict[str, Any]:
     """Offer documented example settings for explicit user selection, never infer consent."""
     from memstara.paths import REPO_ROOT
-    from memstara.heart_failure_demo import FEATURES, TARGET
-
-    corpus = REPO_ROOT / "examples" / "heart-failure" / "okf"
-    sources = (
-        [{"label": "Heart failure research library", "path": str(corpus.resolve())}]
-        if (corpus / "index.md").is_file()
-        else []
-    )
+    from memstara.bundled_study import recipe_for
+    recipe = recipe_for()
+    if recipe is None:
+        return {"knowledge_sources": [], "preset": None}
+    corpus = REPO_ROOT / "examples" / recipe["library"]
+    mode = recipe["research"].get("knowledge_mode", "text_files")
+    sources = [{"label": recipe["library_label"], "path": str(corpus.resolve()), "knowledge_mode": mode}] if corpus.is_dir() else []
     preset = None
-    if set(columns) == set((*FEATURES, TARGET)):
-        preset = {
-            "name": "Heart failure study",
-            "target": {
-                "column": TARGET,
-                "positive_label": "1",
-                "negative_label": "0",
-                "description": (
-                    "Classify the recorded chronic heart failure indicator (1 = present, 0 = absent). "
-                    "Software demonstration; clinical endpoint not independently validated."
-                ),
-                "prediction_time": "Timing not established in the supplied files; software demonstration only.",
-                "horizon": "Not established; do not interpret as future risk prediction.",
-            },
-            "categorical_columns": ["essential_hypertension_stage"],
-            "knowledge_path": sources[0]["path"] if sources else "",
-        }
+    if set(columns) == {*recipe["features"], recipe["research"]["target"]["column"]}:
+        preset = {**recipe["preset"], "knowledge_mode": mode, "knowledge_path": sources[0]["path"] if sources else ""}
     return {"knowledge_sources": sources, "preset": preset}
 
 

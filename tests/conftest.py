@@ -148,3 +148,15 @@ def pytest_configure(config):
         if (key.startswith(PREFIXES) and not key.startswith('MEMSTARA_TEST_')) or key == 'CORE_VIEWER_DSN':
             os.environ.pop(key, None)
     os.environ['MEMSTARA_CONFIG_MODE'] = 'environment'
+
+
+@pytest.fixture
+def coded_column_profile(tmp_path, monkeypatch):
+    """Activate a study which explicitly declares its column dictionary."""
+    import json
+    from pathlib import Path
+
+    config = Path(__file__).resolve().parents[1] / "deployment/hiv-combined-research.json"
+    dictionary = tmp_path / "dictionary.json"
+    dictionary.write_text(json.dumps(json.loads(config.read_text())["column_dictionary"]))
+    monkeypatch.setenv("MEMSTARA_COLUMN_DICTIONARY_PATH", str(dictionary))

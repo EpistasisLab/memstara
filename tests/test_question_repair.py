@@ -18,7 +18,7 @@ from memstara.mcp_servers import blackboard as bb
 
 @pytest.fixture
 def plan(tmp_path, monkeypatch):
-    p = {'run_tag': 'r', 'config_hash': 'h', 'trials': 1, 'y_column': 'Y',
+    p = {'knowledge_mode': 'okf', 'run_tag': 'r', 'config_hash': 'h', 'trials': 1, 'y_column': 'Y',
          'hypothesis_policy': {'version': learning.VERSION, 'question_contract': qc.VERSION},
          'feature_context': {'features': [{'column': 'F'}]}}
     config = tmp_path / 'config.json'
@@ -30,7 +30,7 @@ def plan(tmp_path, monkeypatch):
 
 
 def proposal(**kw):
-    return {'predictor_concepts': ['HIV Protease Inhibitors'], 'okf_tags': ['path'],
+    return {'predictor_concepts': ['HIV Protease Inhibitors'], 'source_tags': ['path'],
             'rationale': 'Grounded in a source and earlier observation.',
             'parent_task_ids': [805], 'learning_goal': 'Investigate another mechanism.',
             'origin_wave': 4, **kw}
@@ -102,34 +102,6 @@ def test_failed_proposal_without_task_is_available_in_next_loop(plan):
     assert repair.prior_failure_instructions({**plan, 'run_tag': 'other'}, 5, 'hypothesis') == ''
 
 
-def test_question_writer_retry_receives_exact_tool_failure(plan, monkeypatch):
-    import pytest
-    pytest.importorskip("motoro", reason="Requires optional Motoro runtime; exercised in the full development suite")
-    from memstara.pipeline import board
-    monkeypatch.setattr('memstara.evaluation.active_plan', lambda: plan)
-    prompts = []
-    fresh = []
-    async def tool(registry, name, args):
-        if name == 'read_board':
-            return {'tasks': []}
-        return {'questions': list(fresh)}
-    async def agent(agent_id, prompt, **kw):
-        prompts.append(prompt)
-        if len(prompts) == 1:
-            repair.save_feedback(plan, 4, 'hypothesis',
-                                 {'rejected': [{'code': 'missing_medication_class', 'why': 'Specific missing medication class mapping'}]})
-        else:
-            fresh.append({'question_id': 100, 'origin_run': 'r', 'origin_wave': 4})
-    monkeypatch.setattr(board, 'call_board_tool', tool)
-    monkeypatch.setattr(board, 'call_agent', agent)
-    rows, blocked = asyncio.run(board.questions_for_wave(None, {'hypothesis': 'agent'},
-                           {'question': []}, run_tag='r', wave=4, want=1))
-    assert rows[0]['question_id'] == 100 and not blocked
-    assert 'Specific missing medication class mapping' not in prompts[0]
-    assert json.loads(prompts[1])["validation_failures"] == [{"code": "missing_medication_class"}]
-    assert 'Specific missing medication class mapping' not in prompts[1]
-
-
 @pytest.mark.parametrize("error", [RuntimeError("unavailable"), ValueError("stale cache")])
 def test_mapping_service_failure_is_not_reported_as_absent_concept(plan, monkeypatch, error):
     monkeypatch.setattr('memstara.evaluation.active_plan', lambda: plan)
@@ -149,14 +121,14 @@ def test_invented_column_label_is_rejected_before_task_or_database(plan, monkeyp
     result = json.loads(asyncio.run(bb.create_task('r', 1, 'question', 'hypothesis',
                ['DX__B20__Acquired immunodeficiency syndrome'], 'Y')))
     assert result['code'] == 'unknown_predictor_columns'
-    assert result['same_code_columns']['DX__B20__Acquired immunodeficiency syndrome'] == [
+    assert result['similar_column_names']['DX__B20__Acquired immunodeficiency syndrome'] == [
         'DX__B20__Human immunodeficiency virus disease']
     connect.assert_not_awaited()
     assert qc.predictor_column_error(['DX__B20__Human immunodeficiency virus disease'], plan) is None
     assert qc.predictor_column_error(['Y'], plan)['code'] == 'unknown_predictor_columns'
 
 
-def test_explicit_absent_icd_code_cannot_pass_via_semantic_neighbor(plan, monkeypatch):
+def test_explicit_absent_icd_code_cannot_pass_via_semantic_neighbor(plan, monkeypatch, coded_column_profile):
     plan['feature_context']['features'] = [{'column': 'DX__F90.9__ADHD'}]
     matcher(monkeypatch, [{'feature_name': 'DX__F90.9__ADHD'}])
     failure = asyncio.run(repair.preflight_mapping({'predictor_concepts': [
@@ -166,7 +138,7 @@ def test_explicit_absent_icd_code_cannot_pass_via_semantic_neighbor(plan, monkey
 
 
 @pytest.mark.parametrize('code,child', [('F90','F90.9'), ('F43.2','F43.21')])
-def test_explicit_icd_category_allows_actual_child_code(plan, monkeypatch, code, child):
+def test_explicit_icd_category_allows_actual_child_code(plan, monkeypatch, code, child, coded_column_profile):
     concept = f'Clinical concept (ICD-10 {code})'
     plan['feature_context']['features'] = [{'column': f'DX__{child}__condition'}]
     row = SimpleNamespace(to_dict=lambda: {'concept': concept, 'candidates': [{'feature_name': f'DX__{child}__condition'}]})

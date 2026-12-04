@@ -22,10 +22,13 @@ import urllib.request
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PIPELINE = "bf766f42e7e64501a700f2d4bdabd9ab"
-SOURCE = "board_20261109T161949_726327"
-V3 = "hiv-okf-whole-graph-v3"
-ORIGIN = "http://10.226.8.205:8070"
+# The historical invocation keeps its deployment recipe. Another installation can
+# supply its own saved run, skill and origin without editing this utility.
+recipe = json.loads(Path(os.environ.get("MEMSTARA_DEPLOY_RECIPE") or Path(__file__).with_suffix(".json")).read_text())
+PIPELINE = recipe["pipeline_id"]
+SOURCE = recipe["run_tag"]
+V3 = recipe["required_skill"]
+ORIGIN = recipe["origin"]
 
 
 class Client:
@@ -37,7 +40,7 @@ class Client:
 
     def request(self, path, body=None):
         request = urllib.request.Request(
-            "http://127.0.0.1:8070" + path, headers=self.headers,
+            recipe["base_url"].rstrip("/") + path, headers=self.headers,
             data=json.dumps(body).encode() if body is not None else None,
         )
         try:
@@ -103,10 +106,10 @@ def preserved_files(record):
 
 def verify_catalog(menu, frozen):
     entries = {item["id"]: item for item in menu["catalog"]}
-    allowed = menu["corpus_skill_bindings"]["profiles"]["hiv"]["hypothesis"]
-    expected = (ROOT / "src/memstara/agent_guidance/hypothesis_agent/skills/hiv/archived_skills/not_used" / (V3 + ".md")).read_text().strip()
+    allowed = menu["corpus_skill_bindings"]["profiles"][recipe["profile"]]["hypothesis"]
+    expected = (ROOT / recipe["skill_directory"] / (V3 + ".md")).read_text().strip()
     if V3 not in allowed or entries.get(V3, {}).get("content", "").strip() != expected:
-        raise RuntimeError("The deployed HIV menu does not contain the exact V3 instructions.")
+        raise RuntimeError("The deployed skill menu does not match the required instructions.")
     for stage, skills in frozen["plan"]["skills"].items():
         for skill in skills:
             if entries.get(skill["id"], {}).get("hash") != skill["hash"]:

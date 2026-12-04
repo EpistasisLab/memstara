@@ -1,41 +1,10 @@
 # To trace how this module is used, follow its import in matcher.py and service.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_matcher.py and
 # ../../../tests/test_leakage_rules.py.
-# PORT NOTE: Repository Ruff formatting was applied for CI; upstream logic and text are unchanged.
-# Byte-identical claims below describe the port before this whitespace-only normalization.
-# SOURCE: MIXED — this file is part afc-forge and part sandbox. Every top-level
-#   symbol below carries its own SOURCE tag; the map is also given here.
-#
-#   upstream: afc-forge/ade_forge/tools/impl/catalog.py (674 lines)
-#
-#   PORTED VERBATIM (byte-identical to upstream, docstrings included) — 7:
-#       norm_upper   CatalogEntry   save_catalog   load_catalog
-#       catalog_index   meta_path   save_catalog_meta
-#   PORTED WITH EDITS — 1:
-#       verify_catalog  (upstream logic; only the "rebuild it" CLI hint changed
-#                        from `ade-forge build-catalog` to this repo's script)
-#   SANDBOX-ORIGINAL (afc-forge has no counterpart) — 3:
-#       ENCODE_KINDS's `wide_passthrough` member   _CAT_LABELS   _parse_column
-#   SANDBOX-ORIGINAL, upstream name reused — 2:
-#       build_catalog   catalog_fingerprint
-#       Same names and same output shape as upstream, but the bodies share no
-#       code: upstream's take a pandas DataFrame, a CohortDescriptor and a
-#       leakage RuleSet. Do not read these two as ported.
-"""The catalog — a ported half and an EcoXAI builder half.
+"""Column catalog for semantic matching.
 
-**Ported half** (`CatalogEntry`, `norm_upper`, `save_catalog`, `load_catalog`,
-`catalog_index`, `meta_path`, `save_catalog_meta`, `verify_catalog`) comes
-straight from afc-forge `ade_forge/tools/impl/catalog.py`, docstrings included,
-so it stays checkable against upstream with a diff.
-
-**Builder half** (`_parse_column`, `_CAT_LABELS`, `build_catalog`,
-`catalog_fingerprint`) is new sandbox code. afc-forge's builder parses an
-18-column long-format cohort (list columns like DX_CODE_LIST); EcoXAI arrives as
-1,393 wide columns with no lists to parse. What ports is the *shape of the
-output*, not the builder.
-
-**Caveat (out of scope):** in afc-forge this file is the single choke point for
-leakage. This port does not carry that layer — see `src/memstara/matcher/__init__.py`.
+The catalog record and persistence format derive from afc-forge. Memstara
+builds entries from the registered header and optional study dictionary.
 """
 
 from __future__ import annotations
@@ -43,6 +12,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -182,7 +152,7 @@ def verify_catalog(catalog_json: str | Path, fingerprint: dict[str, Any]) -> str
 
 
 # ---------------------------------------------------------------------------
-# Builder half — EcoXAI wide columns
+# Build entries from the active study's columns
 # SOURCE: SANDBOX-ORIGINAL. Nothing from here to the end of the file is copied
 #   from afc-forge. `build_catalog` and `catalog_fingerprint` reuse upstream's
 #   NAMES and return shapes so the ported half above still fits them, but the
@@ -191,128 +161,74 @@ def verify_catalog(catalog_json: str | Path, fingerprint: dict[str, Any]) -> str
 #   is meaningless — it is a different builder for a different cohort layout.
 # ---------------------------------------------------------------------------
 
-#: FAMILY in `CAT__<FAMILY>__<Level>` -> a label a human would write. **A hardcoded
-#: map rather than a transform**: `.title()` turns `ILL_DRUG_STATUS` into "Ill Drug
-#: Status", and "ill" is not "illicit". To a sentence encoder that is not a typo, it
-#: is a different meaning. A family missing from this map fails the build — a column
-#: embedded under the wrong text is never retrieved and nothing reports the loss.
-_CAT_LABELS = {
-    "SEX": "Sex",
-    "RACE_ETHNICITY": "Race or ethnicity",
-    "MARITAL_STATUS": "Marital status",
-    "TOBACCO_STATUS": "Tobacco use status",
-    "ALCOHOL_STATUS": "Alcohol use status",
-    "ILL_DRUG_STATUS": "Illicit drug use status",
-}
-
-#: Human-readable names for the un-prefixed scalar columns.
-_SCALAR_LABELS = {
-    "CURRENT_AGE": "age in years",
-    "BMI": "body mass index (BMI)",
-}
+def _column_rules() -> dict:
+    """Use the dictionary explicitly supplied by the active study, if any."""
+    path = os.environ.get("MEMSTARA_COLUMN_DICTIONARY_PATH")
+    if not path:
+        return {}
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-# SOURCE: SANDBOX-ORIGINAL — afc-forge has no counterpart.
-def _parse_column(col: str) -> CatalogEntry:
-    """One EcoXAI column name -> one CatalogEntry.
-
-    `feature_name` is **verbatim** — a retyped name is a feature silently lost.
-
-    | column                  | feature_type | encode_kind       | source_col |
-    |-------------------------|--------------|-------------------|------------|
-    | `DX__<code>__<desc>`    | diagnosis    | wide_passthrough  | ""         |
-    | `MED__<name>`           | medication   | wide_passthrough  | ""         |
-    | `LAB__<name>`           | lab          | wide_passthrough  | ""         |
-    | `CAT__<FAM>__<Level>`   | demographic  | **categorical**   | **<FAM>**  |
-    | `CURRENT_AGE` / `BMI`   | demographic  | wide_passthrough  | ""         |
-
-    `categorical` plus a non-empty `source_col` is the ONLY trigger for one-hot
-    family expansion (`matcher.py:_expand_onehot_family`). Those two fields have to
-    mean exactly what they mean in afc-forge; the rest is ours to choose.
-    """
-    if col.startswith("DX__"):
-        rest = col[len("DX__") :]
-        code, _, desc = rest.partition("__")
-        # coding_system is **conditional**. 2 of the 540 DX codes (IMO0001,
-        # IMO0002) are IMO proprietary and do not pass the ICD-10-CM recognizer.
-        # Declaring ICD-10-CM on a code that is not one would have the matcher
-        # derive a root from a string that carries no hierarchy — "a ROOT is
-        # DECLARED, never inferred from the string" (vocab.py:21-28).
-        is_icd10 = VOCABULARIES["ICD-10-CM"].matches(code)
-        text = f"{desc} ({code})" if desc else code
-        return CatalogEntry(
-            feature_name=col,
-            feature_type="diagnosis",
-            match_text=text,
-            encode_kind="wide_passthrough",
-            source_col="",
-            key=code if is_icd10 else None,
-            coding_system="ICD-10-CM" if is_icd10 else None,
-        )
-
-    if col.startswith("MED__"):
-        name = col[len("MED__") :]
-        return CatalogEntry(
-            feature_name=col,
-            feature_type="medication",
-            match_text=f"{name} medication",
-            encode_kind="wide_passthrough",
-            source_col="",
-        )
-
-    if col.startswith("LAB__"):
-        name = col[len("LAB__") :]
-        return CatalogEntry(
-            feature_name=col,
-            feature_type="lab",
-            match_text=f"{name} lab test",
-            encode_kind="wide_passthrough",
-            source_col="",
-        )
-
-    if col.startswith("CAT__"):
-        rest = col[len("CAT__") :]
-        family, _, level = rest.partition("__")
-        if family not in _CAT_LABELS:
-            raise ValueError(
-                f"{col}: categorical family {family!r} has no label in _CAT_LABELS. "
-                "Add one — a family embedded under its raw column-name spelling is a "
-                "column nobody can find, and nothing downstream reports the loss."
-            )
-        return CatalogEntry(
-            feature_name=col,
-            feature_type="demographic",
-            # `:` rather than `=` — S-PubMedBERT is a sentence encoder.
-            match_text=f"{_CAT_LABELS[family]}: {level}",
-            encode_kind="categorical",
-            source_col=family,
-            key=level,
-            group=family,
-        )
-
-    return CatalogEntry(
-        feature_name=col,
-        feature_type="demographic",
-        match_text=_SCALAR_LABELS.get(col, col.replace("_", " ").lower()),
-        encode_kind="wide_passthrough",
-        source_col="",
-    )
+def _parse_column(col: str, rules: dict) -> CatalogEntry:
+    if not rules:
+        return CatalogEntry(col, "measurement", col.replace("_", " ").lower(), "wide_passthrough", "")
+    separator = rules["separator"]
+    prefix, delimiter, rest = col.partition(separator)
+    rule = rules["prefixes"].get(prefix, {}) if delimiter and rest else {}
+    kind = rule.get("kind")
+    if kind == "code":
+        code, _, description = rest.partition(separator)
+        vocabulary = rule["vocabulary"]
+        valid = VOCABULARIES[vocabulary].matches(code)
+        return CatalogEntry(col, rule["type"], f"{description} ({code})" if description else code,
+                            "wide_passthrough", "", key=code if valid else None,
+                            coding_system=vocabulary if valid else None)
+    if kind == "named":
+        return CatalogEntry(col, rule["type"], f"{rest} {rule['suffix']}", "wide_passthrough", "")
+    if kind == "category":
+        family, _, level = rest.partition(separator)
+        if family and level:
+            label = rule.get("labels", {}).get(family, family.replace("_", " ").strip())
+            return CatalogEntry(col, rule["type"], f"{label}: {level}", "categorical",
+                                family, key=level, group=family)
+    field = rules["fields"].get(col, {})
+    return CatalogEntry(col, field.get("type", "measurement"),
+                        field.get("label", col.replace("_", " ").lower()), "wide_passthrough", "")
 
 
-# SOURCE: SANDBOX-ORIGINAL, upstream name reused. afc-forge's build_catalog
-#   (catalog.py:322, ~200 lines) takes a DataFrame + CohortDescriptor + RuleSet.
-#   This shares its name and its return type, and no code.
+def missing_declared_codes(concepts, columns):
+    """Check explicit vocabulary references only when that naming convention is present."""
+    import re
+    missing = []
+    rules = _column_rules()
+    for rule in rules.get("explicit_codes", []):
+        separator = rules["separator"]
+        codes = {parts[1] for col in columns if len(parts := col.split(separator)) > 1 and parts[0] == rule["prefix"]}
+        if not codes:
+            continue
+        for concept in concepts:
+            markers = "|".join(re.escape(marker) for marker in rule["markers"])
+            match = re.search(r"\b(?:" + markers + r")\s*[:=]?\s*([\w.-]+)", concept, re.I)
+            if match:
+                code = match.group(1).rstrip(".").upper()
+                vocabulary = rules["prefixes"][rule["prefix"]]["vocabulary"]
+                if not VOCABULARIES[vocabulary].matches(code):
+                    continue
+                suffix = rule["subcode_separator"]
+                prefix = code if suffix in code else code + suffix
+                if code not in codes and not any(c.startswith(prefix) for c in codes):
+                    missing.append({"concept": concept, "reason": f"Specified {rule['display']} code {code} "
+                                    "has no exact code or subcode in the frozen predictor catalog."})
+    return missing
+
+
 def build_catalog(columns: list[str], outcome_col: str, *, rules=None) -> list[CatalogEntry]:
-    """Build the catalog from an EcoXAI CSV header, excluding `outcome_col`.
-
-    Exclusion is by **exact name match only**. Adding prefix or substring matching
-    would silently drop legitimate columns — the only other column containing
-    "HIV" is `DX__G63__Neuropathy due to HIV (HCC)`, a real feature.
-    """
+    """Build entries for the header, excluding the outcome and approved exact names."""
     if rules is not None:
         rules.validate_columns(columns, outcome_col)
     excluded = rules.excluded if rules is not None else frozenset()
-    entries = [_parse_column(c) for c in columns if c != outcome_col and c not in excluded]
+    annotations = _column_rules()
+    entries = [_parse_column(c, annotations) for c in columns if c != outcome_col and c not in excluded]
     names = {e.feature_name for e in entries}
     if outcome_col in names:  # redundant with the filter above; an invariant should be stated
         raise AssertionError(f"outcome column {outcome_col!r} leaked into the catalog")
@@ -341,7 +257,7 @@ def catalog_fingerprint(
 
     afc-forge hashes the **whole CSV bytes**, because there the catalog is derived
     from cell values (the distinct tokens in a list column), so changed values mean
-    a changed catalog. EcoXAI's catalog is derived from the **header alone**, so
+    a changed catalog. Memstara uses the header and optional column dictionary, so
     hashing rows would raise a false alarm on every resample. A deliberate
     divergence, recorded here.
 
@@ -356,6 +272,7 @@ def catalog_fingerprint(
         rules.validate_columns(columns, outcome_col)
     ordered = json.dumps(columns, ensure_ascii=False)
     return {
+        "column_dictionary_sha256": hashlib.sha256(json.dumps(_column_rules(), sort_keys=True).encode()).hexdigest(),
         "leakage_rules_sha1": rules.sha1 if rules is not None else EMPTY_RULES_SHA1,
         "schema_version": schema_version,
         "builder_version": builder_version,

@@ -10,19 +10,19 @@ import './research-inputs.css';
 import ResearchInputFeedback, {type InputFeedback} from './ResearchInputFeedback';
 
 type Target={column:string;description:string;positive_label:string;negative_label:string;prediction_time:string;horizon:string};
-export type ResearchConfig={name:string;dataset_path:string;knowledge_path:string;target:Target;excluded_columns:string[];missing_policy:'reject'|'impute_train_v1';categorical_columns?:string[];predictor_types?:Record<string,'continuous'|'categorical'>;knowledge_mode?:'okf'|'llm_only';data_mode?:'dataset'|'proposal'};
+export type ResearchConfig={name:string;dataset_path:string;knowledge_path:string;target:Target;excluded_columns:string[];missing_policy:'reject'|'impute_train_v1';categorical_columns?:string[];predictor_types?:Record<string,'continuous'|'categorical'>;knowledge_mode?:string;data_mode?:'dataset'|'proposal'};
 export type Inspection={id?:string;configuration:ResearchConfig;fingerprint:string;input_checks_passed:boolean;execution_ready:boolean;execution_note:string;
  dataset:{rows:number;column_count:number;columns:string[];missing_cells:number;eligible_predictor_count:number};
  knowledge:{documents:number;domains:string[]};issues:{code:string;message:string}[]};
 const initial:ResearchConfig={name:'',dataset_path:'',knowledge_path:'',target:{column:'',description:'',positive_label:'',negative_label:'',prediction_time:'',horizon:''},excluded_columns:[],missing_policy:'reject',predictor_types:{}};
-type UploadInspection={dataset_path:string;columns:string[];rows:number;missing_cells:number;columns_with_missing:Record<string,number>;message:string;nonfinite_columns:string[];nonnumeric_columns?:string[];binary_columns?:string[];column_kinds?:Record<string,string>;type_confirmation_columns?:string[];suggested_predictor_types?:Record<string,'continuous'|'categorical'>;column_examples?:Record<string,(string|number)[]>;setup_options?:{knowledge_sources:{label:string;path:string}[];preset:{name:string;target:Target;categorical_columns:string[];knowledge_path:string}|null}};
+type UploadInspection={dataset_path:string;columns:string[];rows:number;missing_cells:number;columns_with_missing:Record<string,number>;message:string;nonfinite_columns:string[];nonnumeric_columns?:string[];binary_columns?:string[];column_kinds?:Record<string,string>;type_confirmation_columns?:string[];suggested_predictor_types?:Record<string,'continuous'|'categorical'>;column_examples?:Record<string,(string|number)[]>;setup_options?:{knowledge_sources:{label:string;path:string;knowledge_mode?:string}[];preset:{name:string;target:Target;categorical_columns:string[];knowledge_path:string}|null}};
 const style='w-full min-w-0 rounded border border-paper-line bg-paper px-3 py-2 text-sm';
 
-export default function ResearchInputs({onSaved,onFeedback,initialConfig,pinnedPath,disabled=false}:{pinnedPath?:string;onSaved?:(record:Inspection)=>void|Promise<void>;onFeedback?:(feedback:InputFeedback)=>void;initialConfig?:ResearchConfig;disabled?:boolean}={}){
+export default function ResearchInputs({onSaved,onFeedback,initialConfig,pinnedPath,pinnedMode,formats=[{id:'okf',label:'Open Knowledge Format (OKF)'}],disabled=false}:{formats?:{id:string;label:string}[];pinnedPath?:string;pinnedMode?:string;onSaved?:(record:Inspection)=>void|Promise<void>;onFeedback?:(feedback:InputFeedback)=>void;initialConfig?:ResearchConfig;disabled?:boolean}={}){
  const knowledgePathHelpId=useId();
  const [feedback,setFeedback]=useState<InputFeedback|null>(null);
  function notify(feedback:InputFeedback){if(onFeedback)onFeedback(feedback);else setFeedback(feedback);}
- const [form,setForm]=useState<ResearchConfig>(()=>({...initial,...initialConfig,...(pinnedPath && initialConfig?.knowledge_mode!=='llm_only'?{knowledge_path:pinnedPath}:{})})),[result,setResult]=useState<Inspection|null>(null);
+ const [form,setForm]=useState<ResearchConfig>(()=>({...initial,...initialConfig,...(pinnedPath && initialConfig?.knowledge_mode!=='llm_only'?{knowledge_path:pinnedPath,knowledge_mode:pinnedMode??initialConfig?.knowledge_mode??'text_files'}:{})})),[result,setResult]=useState<Inspection|null>(null);
  const [uploaded,setUploaded]=useState<UploadInspection|null>(null);
  const [dragging,setDragging]=useState(false);
  const [filename,setFilename]=useState('');
@@ -30,8 +30,8 @@ export default function ResearchInputs({onSaved,onFeedback,initialConfig,pinnedP
  const savedTarget=initialConfig?.target;
  const outcomeValues=classValues?.[form.target.column]??(savedTarget?.column===form.target.column&&savedTarget?.positive_label&&savedTarget?.negative_label&&savedTarget.positive_label!==savedTarget.negative_label?[savedTarget.positive_label,savedTarget.negative_label]:undefined);
  const invalidOutcome=!!form.target.column&&!!classValues&&outcomeValues?.length!==2;
- const [customKnowledge,setCustomKnowledge]=useState(!pinnedPath&&!!initialConfig?.knowledge_path&&!initialConfig.knowledge_path.replace(/\\/g,'/').endsWith('/heart-failure/okf'));
- const sources=pinnedPath?[{label:'HIV combined graph and literature',path:pinnedPath}]:uploaded?.setup_options?.knowledge_sources??[{label:'Heart failure research library',path:'/app/examples/heart-failure/okf'}];
+ const [customKnowledge,setCustomKnowledge]=useState(!pinnedPath&&!!initialConfig?.knowledge_path);
+ const sources=pinnedPath?[{label:'Configured research library',path:pinnedPath,knowledge_mode:pinnedMode??initialConfig?.knowledge_mode??'text_files'}]:uploaded?.setup_options?.knowledge_sources??[];
  const requiredDetails=[invalidOutcome?'Binary outcome column':'',!form.name.trim()?'Study name':'',!form.dataset_path.trim()&&form.data_mode!=='proposal'?'CSV file':'',form.data_mode==='proposal'&&!form.target.description.trim()?'Research objective':'',...(form.data_mode==='proposal'?[]:[!form.target.column?'Outcome column':'',!outcomeValues?'CSV class values':'']),form.knowledge_mode!=='llm_only'&&!form.knowledge_path.trim()?'Knowledge source':''].filter(Boolean);
  function chooseTarget(column:string){
   const values=classValues?.[column];
@@ -125,16 +125,15 @@ export default function ResearchInputs({onSaved,onFeedback,initialConfig,pinnedP
     <header><span>3</span><div><h4>Knowledge source</h4><p>Choose a research library or continue without documents.</p></div></header>
     <fieldset className="research-knowledge-options" aria-label="Knowledge source">
      {sources.map(source=>{
-      const isExample=source.path.replace(/\\/g,'/').endsWith('/heart-failure/okf');
       const selected=form.knowledge_mode!=='llm_only'&&!customKnowledge&&form.knowledge_path===source.path;
       return <label key={source.path} className={`research-knowledge-option ${selected?'is-selected':''}`}>
-       <input type="radio" name={`${knowledgePathHelpId}-source`} aria-label={isExample?'Heart Failure example':source.label} checked={selected} onChange={()=>{setCustomKnowledge(false);edit({...form,knowledge_mode:'okf',knowledge_path:source.path});}}/>
-       <span><strong>{isExample?'Heart Failure example':source.label}<small>Included</small></strong><span>{isExample?'Use the heart failure research library provided with Memstara.':'Use this available research library.'}</span></span>
+       <input type="radio" name={`${knowledgePathHelpId}-source`} aria-label={source.label} checked={selected} onChange={()=>{setCustomKnowledge(false);edit({...form,knowledge_mode:source.knowledge_mode??'text_files',knowledge_path:source.path});}}/>
+       <span><strong>{source.label}</strong><span>Use this research library.</span></span>
       </label>;
      })}
      {!pinnedPath&&<label className={`research-knowledge-option ${form.knowledge_mode!=='llm_only'&&customKnowledge?'is-selected':''}`}>
-      <input type="radio" name={`${knowledgePathHelpId}-source`} aria-label="My research folder" checked={form.knowledge_mode!=='llm_only'&&customKnowledge} onChange={()=>{setCustomKnowledge(true);edit({...form,knowledge_mode:'okf',knowledge_path:''});}}/>
-      <span><strong>My research folder</strong><span>Connect your own OKF documents using a folder path.</span></span>
+      <input type="radio" name={`${knowledgePathHelpId}-source`} aria-label="My research folder" checked={form.knowledge_mode!=='llm_only'&&customKnowledge} onChange={()=>{setCustomKnowledge(true);edit({...form,knowledge_mode:'text_files',knowledge_path:''});}}/>
+      <span><strong>My research folder</strong><span>Connect your research documents using a folder path.</span></span>
      </label>}
      <label className={`research-knowledge-option ${form.knowledge_mode==='llm_only'?'is-selected':''}`}>
       <input type="radio" name={`${knowledgePathHelpId}-source`} aria-label="LLM only" checked={form.knowledge_mode==='llm_only'} onChange={()=>{setCustomKnowledge(false);edit({...form,knowledge_mode:'llm_only',knowledge_path:''});}}/>
@@ -142,8 +141,12 @@ export default function ResearchInputs({onSaved,onFeedback,initialConfig,pinnedP
      </label>
     </fieldset>
     {form.knowledge_mode!=='llm_only'&&(customKnowledge?<div className="research-knowledge-detail">
-     <label className="research-setup-field">Full folder path <small>Required</small><input aria-label="Research document folder path" aria-describedby={knowledgePathHelpId} className={style} placeholder="Paste the full path to your OKF folder" spellCheck={false} autoCapitalize="none" autoCorrect="off" value={form.knowledge_path} onChange={e=>edit({...form,knowledge_path:e.target.value})}/><span id={knowledgePathHelpId}>Enter the full folder path, not just the folder name.</span></label>
-     <details className="research-knowledge-help"><summary>What path should I enter?</summary><div><p>Use the folder containing <code>index.md</code>. Memstara must be able to access this folder.</p><span>Example path in Docker</span><code>/app/user-inputs/my-research/okf</code></div></details>
+     {formats.length>1&&<label className="research-setup-field">Document format
+      <select aria-label="Document format" value={form.knowledge_mode??'text_files'} onChange={e=>edit({...form,knowledge_mode:e.target.value})}>
+       {formats.map(format=><option key={format.id} value={format.id}>{format.label}</option>)}
+      </select></label>}
+     <label className="research-setup-field">Full folder path <small>Required</small><input aria-label="Research document folder path" aria-describedby={knowledgePathHelpId} className={style} placeholder="Paste the full path to your research folder" spellCheck={false} autoCapitalize="none" autoCorrect="off" value={form.knowledge_path} onChange={e=>edit({...form,knowledge_path:e.target.value})}/><span id={knowledgePathHelpId}>Enter the full folder path, not just the folder name.</span></label>
+     <details className="research-knowledge-help"><summary>What path should I enter?</summary><div><p>Choose the folder containing your source files. Memstara must be able to access this folder. {(form.knowledge_mode??'text_files')==='okf'&&<>An OKF folder contains <code>index.md</code>.</>}</p><span>Example path in Docker</span><code>/app/user-inputs/my-research/okf</code></div></details>
     </div>:form.knowledge_path?<div className="research-knowledge-detail">
      <p className="research-knowledge-ready"><CheckCircle2 size={18} aria-hidden="true"/>Library selected. No folder setup needed.</p>
      <details className="research-knowledge-help"><summary>View library folder path</summary><div><code>{form.knowledge_path}</code></div></details>
@@ -157,7 +160,7 @@ export default function ResearchInputs({onSaved,onFeedback,initialConfig,pinnedP
   {busy&&<p role="status">Checking inputs…</p>}
   {error&&<p role="alert" className="research-input-error"><CircleAlert size={20} aria-hidden="true"/><span>{error}</span></p>}
   {result&&<div className="space-y-2" role="status">
-   <p>{result.id?'Study saved.':'Input check complete.'} {result.dataset.rows.toLocaleString()} rows · {result.dataset.column_count} columns · {result.dataset.missing_cells.toLocaleString()} missing cells · {result.knowledge.documents} OKF documents.</p>
+   <p>{result.id?'Study saved.':'Input check complete.'} {result.dataset.rows.toLocaleString()} rows · {result.dataset.column_count} columns · {result.dataset.missing_cells.toLocaleString()} missing cells · {result.knowledge.documents} source documents.</p>
    <p className="font-semibold">{result.input_checks_passed?'Inputs are ready to use':'Resolve input issues before execution'}</p>
    <ul className="list-disc pl-5">{result.issues.map(x=><li key={x.code}>{x.message}</li>)}</ul>
    <details><summary>Dataset columns</summary><ul>{result.dataset.columns.map(c=><li className="break-all" key={c}>{c}</li>)}</ul></details>

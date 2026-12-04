@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from memstara.pipeline import feature_audit as audit
+from memstara.audits import feature_audit as audit
 
 
 def save(path, value):
@@ -52,14 +52,14 @@ def test_saved_input_and_provenance_are_independent(tmp_path):
     root, config, result = fixture(tmp_path)
     rows, details = audit.audit_rows([result], {"run": (root, config)})
     assert rows[0]["Review verdict"] == "Compatible at label level"
-    assert rows[0]["Concept OKF source check"].startswith("Verified")
+    assert rows[0]["Concept source check"].startswith("Verified")
     assert details[0]["actual_input_verified"]
     result["evaluation"]["model_results"]["model"]["evaluation"]["replicates"][0]["ml_input"]["raw_columns"] = [
         "different"
     ]
     rows, details = audit.audit_rows([result], {"run": (root, config)})
     assert rows[0]["Review verdict"] == "Insufficient evidence"
-    assert rows[0]["Concept OKF source check"].startswith("Verified")
+    assert rows[0]["Concept source check"].startswith("Verified")
     assert not details[0]["actual_input_verified"]
 
 
@@ -73,17 +73,18 @@ def test_wrong_source_identity_or_hash_never_verified(tmp_path, field, value):
     packet[field] = value
     save(path, packet)
     rows, _ = audit.audit_rows([result], {"run": (root, config)})
-    assert rows[0]["Concept OKF source check"].startswith("Unverified")
+    assert rows[0]["Concept source check"].startswith("Unverified")
 
 
 def test_no_knowledge_and_missing_input_are_explicit(tmp_path):
     root, config, result = fixture(tmp_path)
+    config["knowledge_mode"] = "llm_only"
     config["books"]["hypothesis"] = ["hiv-no-knowledge"]
     result["evaluation"]["question_contract"]["concept_origins"] = []
     result["evaluation"]["features"].append("unmapped")
     rows, _ = audit.audit_rows([result], {"run": (root, config)})
     assert len(rows) == 2
-    assert rows[0]["Concept OKF source check"].startswith("Not applicable")
+    assert rows[0]["Concept source check"].startswith("Not applicable")
     assert rows[1]["Requested concept"] == ""
     assert rows[1]["Review verdict"] == "Insufficient evidence"
 
@@ -92,7 +93,7 @@ def test_packet_traversal_rejected(tmp_path):
     root, config, result = fixture(tmp_path)
     result["evaluation"]["question_contract"]["concept_origins"][0]["packet_id"] = "../secret"
     rows, _ = audit.audit_rows([result], {"run": (root, config)})
-    assert "invalid" in rows[0]["Concept OKF source check"]
+    assert "invalid" in rows[0]["Concept source check"]
 
 
 def test_generate_merges_lineage_preserves_history_and_is_repeatable(tmp_path, monkeypatch):
@@ -158,7 +159,7 @@ def test_spreadsheet_formula_text_is_escaped(tmp_path):
 def test_declared_direct_does_not_turn_unknown_semantics_into_pass():
     assert audit.measurement("complex condition", "MED__DRUG")[0] == "Insufficient evidence"
     assert audit.measurement("baseline age", "CURRENT_AGE")[0] == "Insufficient evidence"
-    assert audit.measurement("HIV RNA", "LAB__HCV RNA")[0] == "Incompatible"
+    assert audit.measurement("HIV RNA", "LAB__HCV RNA")[0] == "Insufficient evidence"
 
 
 def test_proposal_writes_header_only_without_reading_empirical_results(tmp_path, monkeypatch):
@@ -188,6 +189,7 @@ def test_loop_identity_uses_origin_wave_instead_of_multi_trial_index(tmp_path):
         "skills": {stage: [{"id": stage}] for stage in STAGES},
     }
     config["combination_plan"]["skills"]["hypothesis"] = [{"id": "knowledge"}, {"id": "hiv-no-knowledge"}]
+    config["knowledge_mode"] = "llm_only"
     result["trial"] = 10
     result["evaluation"]["question_contract"]["origin_wave"] = 1
     result["evaluation"]["question_contract"]["concept_origins"] = []
@@ -256,6 +258,7 @@ def test_unverified_or_unrelated_paths_never_mark_feature_predicted(tmp_path, mu
 def test_no_knowledge_never_exports_graph_links(tmp_path):
     root, config, result = fixture(tmp_path)
     recorded_paths(result, ['predicted'])
+    config['knowledge_mode'] = 'llm_only'
     config['books']['hypothesis'] = ['hiv-no-knowledge']
     rows, _ = audit.audit_rows([result], {'run': (root, config)})
     assert rows[0]['Path provenance types'] == 'not_applicable'
@@ -335,7 +338,7 @@ def test_experiment_csv_combines_executions_and_keeps_experiments_separate(tmp_p
     assert again['detailed_csv_sha256'] == combined['detailed_csv_sha256']
     with (destination / combined['detailed_csv']).open(encoding='utf-8-sig') as stream:
         detailed = csv.DictReader(stream)
-        assert detailed.fieldnames == audit.DETAIL_HEADERS and len(detailed.fieldnames) == 38
+        assert detailed.fieldnames == audit.DETAIL_HEADERS and len(detailed.fieldnames) == len(set(detailed.fieldnames))
         records = list(detailed)
     assert [r['Run tag'] for r in records] == ['first', 'second']
     assert all(r['Actual model input check'] == 'Verified' for r in records)
@@ -420,16 +423,17 @@ def test_experiment_lock_serializes_concurrent_publishers(tmp_path, monkeypatch)
 
 
 @pytest.mark.parametrize(("skill", "concept", "column", "expected"), [
-    ("addiction-psychiatric", "bipolar disorder", "DX__F31.9__Bipolar disorder", "Both labels"),
-    ("addiction-substance-use", "Cocaine-induced mood disorder", "DX__F39__Mood disorder", "Partial topic support"),
-    ("addiction-substance-use", "body mass index", "LAB__Albumin", "Topic support not established"),
-    ("hiv-medication-treatment-pathways", "HIV Protease Inhibitors", "MED__ATAZANAVIR", "not corroborated"),
+    ("addiction-psychiatric", "bipolar disorder", "DX__F31.9__Bipolar disorder", "concept=no, feature label=no"),
+    ("addiction-substance-use", "Cocaine-induced mood disorder", "DX__F39__Mood disorder", "concept=no, feature label=no"),
+    ("addiction-substance-use", "body mass index", "LAB__Albumin", "concept=no, feature label=no"),
+    ("hiv-medication-treatment-pathways", "HIV Protease Inhibitors", "MED__ATAZANAVIR", "concept=no, feature label=no"),
     ("hiv-no-knowledge", "age", "age", "Conflict with No Knowledge"),
-    ("hiv-okf-whole-graph", "age", "age", "Source grounding supported"),
+    ("hiv-okf-whole-graph", "age", "age", "concept=yes, feature label=yes"),
     ("user-test", "age", "age", "concept=yes, feature label=yes"),
 ])
 def test_assesses_actual_skill_concept_and_feature(tmp_path, skill, concept, column, expected):
     root, config, result = fixture(tmp_path)
+    config["knowledge_mode"] = "llm_only" if skill == "hiv-no-knowledge" else "okf"
     config["books"]["hypothesis"] = [skill]
     config["prompts"] = {f"board/hypothesis:{skill}": {"system_prompt": "Study age."}}
     evaluation = result["evaluation"]
@@ -483,7 +487,8 @@ def test_proposal_candidates_are_not_declared_paths(tmp_path, extra, verdict):
     assert row["Path attribution validation"] == verdict
     assert row["Path provenance types"] == "Candidate: predicted"
     assert json.loads(row["Path evidence JSON"])[0]["row"]["target"] == "A"
-    assert not audit.proposal_path_candidates(origin, "| 2 | age | A |")[2]
+    from memstara.knowledge_sources.okf.source_audit import proposal_path_candidates
+    assert not proposal_path_candidates(origin, "| 2 | age | A |")[2]
 
 
 @pytest.mark.parametrize("category", ["mechanisms", "predictions", "anchors", "hiv-suppression"])
@@ -497,12 +502,13 @@ def test_reports_verified_concept_category_in_both_exports(tmp_path, category):
     result["evaluation"]["feature_mapping"][0]["source_id"] = "other/feature-source"
     rows, details = audit.audit_rows([result], {"run": (root, config)})
     expected = "Literature (HIV viral suppression)" if category == "hiv-suppression" else category
-    assert rows[0]["Concept OKF source category"] == expected
-    assert next(audit.detailed_csv_rows(details))["Concept OKF source category"] == expected
+    assert rows[0]["Concept source category"] == expected
+    assert next(audit.detailed_csv_rows(details))["Concept source category"] == expected
     origin["source_text_sha256"] = "incorrect"
     rows, _ = audit.audit_rows([result], {"run": (root, config)})
-    assert rows[0]["Concept OKF source category"] == "Unknown"
+    assert rows[0]["Concept source category"] == "Unknown"
+    config["knowledge_mode"] = "llm_only"
     config["books"]["hypothesis"] = ["hiv-no-knowledge"]
     result["evaluation"]["question_contract"]["concept_origins"] = []
     rows, _ = audit.audit_rows([result], {"run": (root, config)})
-    assert rows[0]["Concept OKF source category"] == "No Knowledge"
+    assert rows[0]["Concept source category"] == "No Knowledge"

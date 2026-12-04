@@ -11,14 +11,9 @@ from pathlib import Path
 
 import asyncpg
 
-SKILL = "addiction-psychiatric-substance-use-v2-AI"
-PAPER = "hiv-suppression/mental-health-substance-use/36541638_Lang"
-PRED = "addiction-kb/predictions/edges/diseaseassociateswithdisease-p9"
-OBS = "addiction-kb/mechanisms/comorbidity/mp010-comorbidity-psychiatric"
-UNK = "addiction-kb/mechanisms/treatment-toxicity/mp004-treatment-toxicity-psychiatric/bipolar-disorder"
-DOC_MIX = "addiction-kb/predictions/metapaths/shared-pharmacology/pmp001-shared-pharmacology-psychiatric/bipolar-disorder"
-CASES = {"free": [], "literature": [PAPER], "observed": [OBS], "predicted": [PRED],
-         "unknown": [UNK], "mixed_document": [DOC_MIX], "combined": [PAPER, PRED]}
+recipe = json.loads(Path(os.environ.get("MEMSTARA_OKF_PROBE_RECIPE") or Path(__file__).with_suffix(".json")).read_text())
+SKILL = recipe["skill"]
+CASES = recipe["cases"]
 TOOLS = ("okf_read_random", "okf_source_overview", "okf_search", "okf_list_domains", "okf_browse", "okf_search_prediction_edges",
          "okf_search_literature", "okf_search_addiction_kb", "okf_search_link_predictions")
 
@@ -66,7 +61,7 @@ async def main():
     os.environ["AGENTIC_OKF_BUNDLE_DIR"] = str(corpus)
     from memstara import blackboard, path_reporting
     from memstara.pipeline.hypothesis_exploration import explore
-    from memstara.pipeline.graph_path_assessment import VERSION
+    from memstara.knowledge_sources.okf.graph_path_assessment import VERSION
     from memstara.mcp_servers import okf
 
     plan.update(run_tag=tag, trials=1, knowledge_path=str(corpus))
@@ -74,7 +69,7 @@ async def main():
     plan["hypothesis_policy"]["concept_path_review"] = VERSION
     plan["hypothesis_policy"]["source_specific_search"] = True
     plan["hypothesis_policy"]["pre_search_overview"] = "three_sources_v1"
-    from memstara.pipeline import source_discovery
+    from memstara.knowledge_sources.okf import source_discovery
     plan["hypothesis_policy"]["random_read"] = source_discovery.PER_SOURCE
     plan["hypothesis_policy"]["source_discovery"] = source_discovery.PER_SOURCE
     plan["hypothesis_policy"]["prediction_edge_search"] = True
@@ -107,7 +102,7 @@ async def main():
             assert {(m["concept_id"],m["column"]) for m in maps} == {
                 (m["concept_id"],m["feature_name"]) for m in matches if m["feature_name"] in selected}
             assert {m["concept_id"]:m["concept_origin"] for m in maps} == {
-                c["concept_id"]:json.loads(c["okf_evidence"]) for c in records if any(
+                c["concept_id"]:json.loads(c["concept_evidence"]) for c in records if any(
                     m["concept_id"]==c["concept_id"] and m["feature_name"] in selected for m in matches)}
             assert sorted(handoff["evidence"].get("concept_origins", []),key=str) == sorted(
                 {m["concept_id"]:m["concept_origin"] for m in maps}.values(),key=str)
@@ -116,7 +111,7 @@ async def main():
             w=csv.writer(stream);w.writerow(["concept_id","concept","origin_document","quote","candidate","cosine",
                 "selected","path_source","path_id","path_status","use_reason","review_declaration","excluded","offered_count","unconfirmed_count","discovery_source","outcome_evidence_status"])
             for c in records:
-                o=json.loads(c["okf_evidence"]);review=o.get("path_review", {})
+                o=json.loads(c["concept_evidence"]);review=o.get("path_review", {})
                 for p in o["path_citations"] or [{}]:
                     types.add(p.get("status","text_only"))
                     for m in [m for m in matches if m["concept_id"]==c["concept_id"]] or [{}]:

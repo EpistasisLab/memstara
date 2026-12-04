@@ -3,6 +3,8 @@
 # ../../../tests/test_ml_overrides.py.
 """Persist independently configured pipeline definitions without a fixed count cap."""
 
+from memstara.knowledge_sources.exploration_sources import PROVIDERS
+
 import copy
 import json
 import threading
@@ -40,7 +42,7 @@ def execution_progress(record):
                 stage = str(call.get("stage", "")).split("#", 1)[0]
                 stage = (
                     "hypothesis"
-                    if stage.startswith(("question", "hypothesis", "concept-evidence-review-"))
+                    if stage.startswith(("question", "hypothesis"))
                     else "interpreter"
                     if stage.startswith("interpret")
                     else stage
@@ -345,7 +347,7 @@ class PipelineWorkspace:
         config = {
             **copy.deepcopy(DEFAULTS),
             "playbook_interpreter": "shared-shap",
-            "playbook_explanation": "shared-hiv",
+            "playbook_explanation": "report_general",
             **value,
             "hypothesis_agents": 1,
             "interpret_agents": 1,
@@ -367,7 +369,7 @@ class PipelineWorkspace:
         from memstara.pipeline.stage_contracts import new_hypothesis_mode
 
         config["hypothesis_mode"] = new_hypothesis_mode(config["knowledge_mode"], config["data_mode"])
-        if config.get("knowledge_mode") not in ("okf", "llm_only") or config.get("data_mode") not in (
+        if config.get("knowledge_mode") not in PROVIDERS or config.get("data_mode") not in (
             "dataset",
             "proposal",
         ):

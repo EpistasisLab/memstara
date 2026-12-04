@@ -81,7 +81,7 @@ async def test_scheduled_pipelines_have_independent_replicates(database, tmp_pat
 async def test_propose_questions_registers_only_within_assigned_exploration(database, tmp_path, monkeypatch):
     import json
     from memstara.mcp_servers.blackboard import propose_questions
-    from memstara.pipeline.okf_concept_origin import VERSION, save_packet
+    from memstara.knowledge_sources.okf.okf_concept_origin import VERSION, save_packet
 
     plan = {"run_tag": "run", "trials": 1, "y_column": "Y",
             "question_input_policy": "isolated_question_inputs_v1", "question_concept_origin_policy": VERSION,
@@ -95,7 +95,7 @@ async def test_propose_questions_registers_only_within_assigned_exploration(data
     quote = "Sleep and fatigue were reported."
     packet = save_packet(config, 0, {"documents": [{"id": "doc", "text": quote}]})
     names = ["Sleep", "fatigue"]
-    proposal = {"predictor_concepts": names, "rationale": "Reported symptoms", "okf_tags": ["symptoms"],
+    proposal = {"predictor_concepts": names, "rationale": "Reported symptoms", "source_tags": ["symptoms"],
                 "source_ids": ["doc"], "concept_origins": [
                     {"concept": name, "packet_id": packet, "source_id": "doc", "evidence_quote": quote} for name in names]}
     assert "error" in json.loads(await propose_questions([proposal], writer="another writer"))

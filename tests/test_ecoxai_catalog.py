@@ -52,7 +52,7 @@ def _by_name(entries) -> dict[str, CatalogEntry]:
     return {e.feature_name: e for e in entries}
 
 
-def test_the_outcome_column_never_becomes_a_feature() -> None:
+def test_the_outcome_column_never_becomes_a_feature(coded_column_profile) -> None:
     entries = build_catalog(COLUMNS, "HIV_DETECTABLE")
     assert "HIV_DETECTABLE" not in _by_name(entries)
     # ...and exclusion is by exact name, so a legitimate column that merely
@@ -61,7 +61,7 @@ def test_the_outcome_column_never_becomes_a_feature() -> None:
     assert len(kept) == 1
 
 
-def test_a_code_outside_the_declared_vocabulary_carries_no_coding_system() -> None:
+def test_a_code_outside_the_declared_vocabulary_carries_no_coding_system(coded_column_profile) -> None:
     """2 of EcoXAI's 540 DX codes are IMO proprietary.
 
     Declaring ICD-10-CM on them would have the matcher derive a root from a string
@@ -74,7 +74,7 @@ def test_a_code_outside_the_declared_vocabulary_carries_no_coding_system() -> No
     assert (imo.coding_system, imo.key) == (None, None)
 
 
-def test_a_categorical_family_is_expanded_whole(fake_encoder) -> None:
+def test_a_categorical_family_is_expanded_whole(fake_encoder, coded_column_profile) -> None:
     """`encode_kind="categorical"` + a non-empty `source_col` is the only trigger.
 
     This is the test the previous sandbox catalog would have failed: with every
@@ -87,7 +87,7 @@ def test_a_categorical_family_is_expanded_whole(fake_encoder) -> None:
     assert set(RACE) <= set(names)  # all four levels, though top_k is 2
 
 
-def test_a_family_smaller_than_expected_is_a_dropped_reference_level(fake_encoder) -> None:
+def test_a_family_smaller_than_expected_is_a_dropped_reference_level(fake_encoder, coded_column_profile) -> None:
     """`CAT__SEX__Male` is the only sex column; 0 means not male.
 
     Asserted so the fixture stays honest about it — this is the shape the agent
@@ -98,14 +98,15 @@ def test_a_family_smaller_than_expected_is_a_dropped_reference_level(fake_encode
     assert [m.feature_name for m in got.matches if m.feature_name.startswith("CAT__SEX")] == SEX
 
 
-def test_an_unmapped_categorical_family_fails_the_build() -> None:
-    """A family embedded under its raw column-name spelling is never retrieved and
-    nothing downstream reports the loss, so the build stops instead."""
-    with pytest.raises(ValueError, match="_CAT_LABELS"):
-        build_catalog(["CAT__GENDER_IDENTITY__Nonbinary"], "HIV_DETECTABLE")
+def test_unfamiliar_columns_and_target_work_without_study_metadata():
+    names = ["BMI", "temperature", "pressure_drop"]
+    index, measurement = build_catalog(names, "pressure_drop")
+    assert index.feature_name == names[0] and index.feature_type == "measurement"
+    assert index.match_text == "bmi"
+    assert measurement.feature_type == "measurement" and measurement.feature_name == "temperature"
 
 
-def test_the_fingerprint_sees_a_reordered_header_and_a_new_template(tmp_path) -> None:
+def test_the_fingerprint_sees_a_reordered_header_and_a_new_template(tmp_path, coded_column_profile) -> None:
     """Column ORDER is part of the identity: the matrix's rows are positional, so
     the same columns in a different order is a different catalog."""
     csv = tmp_path / "cohort.csv"

@@ -1,18 +1,7 @@
 # To trace how this module is used, follow its import in ../preflight.py and ../pipeline/board.py.
 # For concrete inputs and expected outcomes, see ../../../tests/test_leakage_rules.py and
 # ../../../tests/test_selection_search.py.
-# SOURCE: SANDBOX-ORIGINAL — not copied from afc-forge. This file exists so that
-#   the ported files stay copies: everything EcoXAI-specific is collected here
-#   rather than edited into matcher.py. Do not move code from here into a ported
-#   file; that is what makes the port checkable with a diff.
-"""The single home for sandbox glue — one matcher per process.
-
-`matcher.py` is a byte-for-byte port of afc-forge. The moment a singleton or an
-environment lookup goes inside it, the claim "this is identical to upstream" can
-no longer be checked with a diff. So everything EcoXAI needs — which CSV, which
-outcome column, how an encoder is obtained — lives here instead.
-"""
-
+"""Load the active study's catalog, encoder and cached vectors for cosine matching."""
 from __future__ import annotations
 
 import csv
@@ -25,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from memstara.matcher import config as cfg_mod
-from memstara.matcher.catalog import catalog_fingerprint
+from memstara.matcher.catalog import _column_rules, catalog_fingerprint
 from memstara.matcher.config import RunConfig
 from memstara.matcher.rules import load_rules
 from memstara.matcher.embedder import l2_normalize, sentence_transformer_encoder
@@ -33,16 +22,10 @@ from memstara.matcher.matcher import Match, Matcher, MatchResult
 
 log = logging.getLogger(__name__)
 
-# Catalog metadata only: candidate ranking does not filter by these types.
-FEATURE_TYPES = ("diagnosis", "medication", "lab", "demographic")
-
-
 class VerifiedMatcher(Matcher):
     """Validate cached vectors and rank all columns by cosine similarity only.
 
-    The historical class name remains compatible with existing callers. The
-    upstream port is retained unchanged; its code injection, type filtering and
-    family expansion are bypassed here. Scores are not evidence of equivalence.
+    The historical class name remains compatible with existing callers. This implementation scores each entry by cosine only. Scores are not evidence of equivalence.
     """
 
     def __init__(self, entries, embeddings, *, encoder, config=None):
@@ -75,7 +58,9 @@ class VerifiedMatcher(Matcher):
 
 
 def valid_feature_types() -> tuple[str, ...]:
-    return FEATURE_TYPES
+    rules = _column_rules()
+    types = {entry["type"] for group in ("prefixes", "fields") for entry in rules.get(group, {}).values()}
+    return tuple(sorted(types | {"measurement"}))
 
 
 def dataset_path() -> Path:

@@ -27,8 +27,6 @@ def read(path, default=None):
 
 
 def role(stage):
-    if stage.startswith("concept-evidence-review-"):
-        return "concept_evidence_review"
     match = re.match(r"^(question|hypothesis|data|ml|interpret(?:er)?|report)(?:[#0-9-].*)?$", stage)
     assert match, f"Unknown saved stage: {stage}"
     return match[1].replace("interpreter", "interpret")

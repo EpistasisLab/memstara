@@ -14,7 +14,7 @@ try {
   const page=await browser.newPage({viewport:{width,height:1000}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   let cleared=false,blocked=false,mode='normal';const posts=[];
-  const question={question_id:1,text:'Synthetic memory question',okf_tags:['tag'],rationale:'Fixture',origin_run:'fixture-run',origin_wave:0,writer:'fixture',times_used:0,best_auc:null,status:'open',created_at:'2026-09-30T12:00:00Z'};
+  const question={question_id:1,text:'Synthetic memory question',source_tags:['tag'],rationale:'Fixture',origin_run:'fixture-run',origin_wave:0,writer:'fixture',times_used:0,best_auc:null,status:'open',created_at:'2026-09-30T12:00:00Z'};
   await page.route('**/*',async route=>{
    const url=new URL(route.request().url()),path=url.pathname;
    if(path==='/control/question-memory')return route.fulfill({json:{count:cleared?0:1,through:cleared?0:1,token:'a'.repeat(64),blocked}});

@@ -259,7 +259,7 @@
       "description": "과제에 첨부하여 선택한 지식과 변수 연결을 추적하는 출처 식별자입니다."
     }
   },
-  "okf_tags": {
+  "source_tags": {
     "en": {
       "title": "Topic labels for knowledge",
       "description": "Tags that label the knowledge topics used in a proposal. They are descriptive labels, not test results."

@@ -30,7 +30,8 @@ def standalone(monkeypatch, tmp_path):
 
 def test_standalone_catalog_and_preserved_hashes(standalone):
     rows = catalog.catalog()
-    assert [sum(r['stage'] == stage for r in rows) for stage in catalog.ROLES] == [10, 3, 2, 2, 2]
+    assert [sum(r['stage'] == stage for r in rows) for stage in catalog.ROLES] == [9, 3, 2, 2, 3]
+    assert {row['id'] for row in rows if row['stage'] == 'report'} == {'report_general', 'shared-hiv', 'shared-addiction'}
     bundle = PACKAGE_ROOT / 'resources/contributed'
     manifest = json.loads((bundle / 'manifest.json').read_text())
     for entry in manifest['files']:

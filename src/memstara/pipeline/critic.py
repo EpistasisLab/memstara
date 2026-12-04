@@ -34,7 +34,7 @@ def assess(columns, plan):
         "verdict": "rejected" if reasons else "accepted",
         "reason_codes": reasons,
         "predictor_count": len(columns),
-        "scope": "Structural feasibility for incremental discovery; not clinical or causal validation",
+        "scope": "Structural feasibility for incremental discovery; checks the recorded inputs and mappings only",
     }
 
 

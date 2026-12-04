@@ -30,7 +30,7 @@ def shared(tmp_path, monkeypatch):
 
 def test_only_available_supplied_explanations_visible(shared):
     assert {i['id'] for i in catalog.catalog() if i['stage'] == 'report'} == {
-        'shared-hiv', 'shared-addiction'}
+        'report_general', 'shared-hiv', 'shared-addiction'}
     for name in catalog.FINAL_STAGE_SKILLS['report']:
         catalog.validate_selection({'playbook_explanation': name})
 

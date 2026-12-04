@@ -33,12 +33,10 @@ export const corpusSkillBindings={
       "hypothesis": [
         "hypothesis_general"
       ],
-      "report": [
-        "shared-hiv",
-        "shared-addiction"
-      ]
+      "report": ["report_general"]
     }
   },
+  "report_skills": ["shared-hiv", "shared-addiction", "report_general"],
   "default": "hiv",
   "research": {
     "hiv": "hiv",

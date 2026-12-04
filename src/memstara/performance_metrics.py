@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 VERSION = "partition_metrics_v1"
-LEGACY = "legacy_auc_only"
 BOOTSTRAP_SAMPLES = 1000
 
 

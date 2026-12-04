@@ -30,7 +30,7 @@ async def main():
         bb.asyncpg.connect = isolated
         # Concurrent rewords must see the other writer's committed decision (#53).
         proposals = await asyncio.gather(*(bb.propose_questions(json.dumps([{
-            'text': text, 'okf_tags': ['synthetic-branch'], 'rationale': 'synthetic test',
+            'text': text, 'source_tags': ['synthetic-branch'], 'rationale': 'synthetic test',
         }]), origin_run='synthetic', writer=f'writer-{i}') for i, text in enumerate([
             'Investigate whether treatment exposure predicts the synthetic outcome',
             'Investigate whether treatment exposure predicts a synthetic outcome',
@@ -57,7 +57,7 @@ async def main():
             await c.execute("UPDATE memstara_questions SET best_auc=.99, rationale='Prior ML features' ")
             catalog = json.loads(await bb.read_question_catalog())
             assert catalog['questions']
-            assert all(set(q) == {'question_id', 'text', 'okf_tags'} for q in catalog['questions'])
+            assert all(set(q) == {'question_id', 'text', 'source_tags'} for q in catalog['questions'])
             claim = json.loads(await bb.claim_question('synthetic', 'hypothesis'))
             assert claim['question_id']
             assert not {'best_auc', 'rationale', 'times_used'} & set(claim)

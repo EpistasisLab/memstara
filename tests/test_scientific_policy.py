@@ -11,7 +11,6 @@ import pytest
 pytest.importorskip("motoro", reason="Requires optional Motoro runtime; exercised in the full development suite")
 
 from memstara.pipeline.scientific_policy import check_primary_tools
-from memstara.pipeline import board
 from memstara.mcp_servers import blackboard as bb
 
 
@@ -38,27 +37,15 @@ def test_catalog_excludes_scores_rationales_and_old_runs(monkeypatch):
     monkeypatch.setattr('memstara.evaluation.active_plan', lambda: {
         'run_tag': 'primary', 'hypothesis_policy': {'version': 'knowledge_only_v1'}})
     conn = AsyncMock()
-    conn.fetch.return_value = [{'question_id': 1, 'text': 'Knowledge question', 'okf_tags': '["path"]',
+    conn.fetch.return_value = [{'question_id': 1, 'text': 'Knowledge question', 'source_tags': '["path"]',
                                 'best_auc': .99, 'rationale': 'reuse successful features'}]
     monkeypatch.setattr(bb.asyncpg, 'connect', AsyncMock(return_value=conn))
     data = json.loads(asyncio.run(bb.read_question_catalog()))
-    assert set(data['questions'][0]) == {'question_id', 'text', 'okf_tags'}
+    assert set(data['questions'][0]) == {'question_id', 'text', 'source_tags'}
     query, tag, limit = conn.fetch.call_args.args
     assert 'origin_run=$1' in query and tag == 'primary' and limit == 200
     assert "status <> 'cleared'" in query
     conn.close.assert_awaited_once()
-
-
-def test_later_waves_do_not_request_ml_feedback(monkeypatch):
-    monkeypatch.setattr(board, 'call_board_tool', AsyncMock(return_value={'questions': []}))
-    call = AsyncMock()
-    monkeypatch.setattr(board, 'call_agent', call)
-    asyncio.run(board.questions_for_wave(None, {'hypothesis': 'h'}, {'question': []},
-                                        run_tag='new', wave=3, want=1))
-    prompt = call.call_args.args[1]
-    assert 'Call read_results' not in prompt
-    assert 'prior_iteration' not in json.loads(prompt)
-    assert all(c.args[1] == 'read_questions' for c in board.call_board_tool.await_args_list)
 
 
 def test_real_namespaced_tool_metadata_is_accepted():

@@ -51,8 +51,8 @@ def save_feedback(plan, wave, writer, response):
         "writer": writer,
         "response": response,
     }
-    from memstara.pipeline.continuation_review import same_item, record
-    if same_item(plan):
+    from memstara.pipeline.continuation_review import enabled, record
+    if enabled(plan):
         record(path.parent, {"run_tag": plan.get("run_tag"), "wave": wave, "writer": writer},
                "validator_feedback_saved", response=response)
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as stream:
@@ -78,9 +78,9 @@ def retry_instructions(plan, wave, writer):
         }.items()
     ):
         raise ValueError("Question repair feedback belongs to another execution")
-    from memstara.pipeline.continuation_review import same_item, record
+    from memstara.pipeline.continuation_review import enabled, record
     response = payload["response"]
-    if same_item(plan):
+    if enabled(plan):
         from memstara.pipeline.repair_state import compact
         response = compact(response)
         record(path.parent, {"run_tag": plan.get("run_tag"), "wave": wave, "writer": writer},
@@ -137,27 +137,10 @@ async def preflight_mapping(contract, plan):
                               "Semantic equivalence and source support are not certified; they remain review findings.")
             return None
     import asyncio
-    import re
+    from memstara.matcher.catalog import missing_declared_codes
 
     allowed = {r["column"] for r in plan["feature_context"]["features"] if r["column"] != plan["y_column"]}
-    absent_codes = []
-    for concept in contract["predictor_concepts"]:
-        code_match = re.search(r"\bICD[- ]?10\s*[:=]?\s*([A-Z]\d{2}(?:\.[A-Z0-9]+)?)\b", concept, re.I)
-        if code_match:
-            code = code_match.group(1).upper()
-            represented = any(
-                c.startswith("DX__")
-                and (c.split("__")[1] == code or c.split("__")[1].startswith(code if "." in code else code + "."))
-                for c in allowed
-            )
-            if not represented:
-                absent_codes.append(
-                    {
-                        "concept": concept,
-                        "reason": f"Specified ICD-10 code {code} "
-                        "has no exact code or subcode in the frozen predictor catalog.",
-                    }
-                )
+    absent_codes = missing_declared_codes(contract["predictor_concepts"], allowed)
     if absent_codes:
         return {
             "code": "unmapped_predictor_concepts",
