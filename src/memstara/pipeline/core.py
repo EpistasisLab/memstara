@@ -16,6 +16,9 @@ from motoro.runner import (
 )
 from motoro.schemas.agent import ModelConfig
 
+from memstara.agents.hypothesis import HypothesisAgent
+from memstara.agents.workers import CLAIMING_AGENTS
+from memstara.agents.explanation import ExplanationAgent
 from memstara.pipeline.stage_contracts import CONTRACTS, WORKER_KEYS, LEGACY_QUESTION_TOOLS
 from memstara.pipeline.stage_contracts import question_tool_names as question_tool_names
 from memstara.pipeline.prompts import load_prompt
@@ -111,58 +114,17 @@ def hypothesis_agent_names(playbooks: Sequence[str]) -> list[str]:
     The legacy unsuffixed name remains for an empty skill. A nonempty skill must
     keep the same identity when another hypothesis is added or removed.
     """
-    base = BOARD_AGENT_NAMES["hypothesis"]
-    return [f"{base}-{book}" if book else base for book in (playbooks or [""])]
+    return [name for _, (name, _) in HypothesisAgent.worker_definitions(playbooks)]
 
 
-def _sole(books: dict[str, list[str]], stage: str) -> str:
-    """The one playbook a single-agent stage was given, or "" for none.
-
-    Only `hypothesis` runs an agent per standard. Every other stage takes at most
-    one, which `board.main` refuses at argument-parsing time rather than here — this
-    reads the first and would rather be given a list of one.
-    """
-    return (books.get(stage) or [""])[0]
-
-
-# For a worked input to board_workers(), see test_agent_names_are_separate_across_independent_runs
-# in ../../../tests/test_pipeline_workspace.py.
 def board_workers(playbooks: dict[str, list[str]] | None = None, namespace: str = "") -> dict[str, tuple[str, str]]:
-    """Worker key -> (agent name, the playbook that worker carries).
-
-    **The one place that decides what the workers of a run are.** `provision_board_agents`
-    builds its agents from this and `board.run` writes `prompts.json` from it, so the
-    record and the agents cannot describe different runs — which they would the moment
-    two functions each derived the key format from the same rule in their own words.
-
-    The keys are worker keys: the stage name for the first agent of each stage, and
-    `hypothesis#2`, `hypothesis#3`, … for the further hypothesis agents a run with
-    several standards has. Use `stage_of` to get back to something `BOARD_TOOLS` can be
-    keyed by.
-
-    Args:
-        playbooks: Stage -> the standards it was given, in worker order. Only
-            `hypothesis` may hold more than one; `board.main` refuses the others.
-
-    Returns:
-        An ordered mapping, hypothesis workers first. `""` as a playbook means the
-        prompt as written.
-    """
+    """Return the same ordered role assignments for provisioning and frozen prompt records."""
     books = playbooks or {}
-    hypothesis_books = books.get("hypothesis") or [""]
-    out = {
-        ("hypothesis" if k == 0 else f"hypothesis#{k + 1}"): (name, book)
-        for k, (name, book) in enumerate(zip(hypothesis_agent_names(hypothesis_books), hypothesis_books, strict=True))
+    return {
+        key: assignment
+        for role in (HypothesisAgent, *CLAIMING_AGENTS, ExplanationAgent)
+        for key, assignment in role.worker_definitions(books.get(role.stage), namespace)
     }
-    for stage in ("data", "ml", "interpreter", "report"):
-        choices = (books.get(stage) or [""]) if stage == "interpreter" else [_sole(books, stage)]
-        for k, book in enumerate(choices):
-            key = stage if k == 0 else f"{stage}#{k + 1}"
-            name = BOARD_AGENT_NAMES[stage]
-            if stage == "interpreter" and book:
-                name += f"-{book}"
-            out[key] = (name, book)
-    return {key: (f"{name}-{namespace}" if namespace else name, book) for key, (name, book) in out.items()}
 
 
 # For a worked input to provision_board_agents(), see

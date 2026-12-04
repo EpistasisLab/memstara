@@ -115,3 +115,63 @@ def test_sparse_work_rotates_across_all_interpreter_skills():
         finally:
             await workers.close()
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("data_policy", ["legacy", "bound", "manual"])
+def test_board_dispatches_roles_with_their_assigned_identity_and_tools(tmp_path, monkeypatch, data_policy):
+    import json
+    from types import SimpleNamespace
+    from memstara.pipeline import manual_split
+    from memstara.pipeline.data_tool_binding import DataToolRegistry
+
+    tasks = [
+        {"task_id": i, "trial": i, "task_type": kind, "status": "ready"}
+        for i, kind in enumerate(("data", "ml", "ml", "interpret"))
+    ]
+    tasks[-1]["evaluation"] = {"interpretation_branch": {"slot": 2}}
+    monkeypatch.setattr(board, "board_state", AsyncMock(return_value={"tasks": tasks, "count": len(tasks)}))
+    monkeypatch.setattr(board, "_EXECUTION_GATE", None)
+    plan = {"data_worker_binding": "controller_v1"} if data_policy == "bound" else {}
+    registry = object()
+    tools = {stage: [{"tool_name": stage}] for stage in ("data", "ml", "interpreter")}
+    invoked = {}
+
+    async def complete(agent_id, prompt, *, tools, registry, stage):
+        task = json.loads(prompt)
+        row = next(t for t in tasks if t["status"] == "ready" and t["task_type"] == task["task_type"])
+        row["status"] = "done"
+        invoked[stage] = (agent_id, task, tools, registry)
+        return "", {"status": "completed"}
+
+    async def split(run_tag):
+        assert run_tag == "study"
+        tasks[0]["status"] = "done"
+
+    if data_policy == "manual":
+        plan["data_execution_policy"] = manual_split.POLICY
+    manual = AsyncMock(side_effect=split)
+    monkeypatch.setattr(manual_split, "run_next", manual)
+    monkeypatch.setattr(board, "call_agent", complete)
+    args = SimpleNamespace(run_tag="study", trials=4, max_attempts=0,
+                           data_agents=1, ml_agents=2, interpret_agents=2)
+    ids = {"data": "splitter", "ml": "trainer", "interpreter": "first", "interpreter#2": "second"}
+    asyncio.run(board.run_ready_tasks(args, tmp_path, registry, 0, range(4), plan, ids, tools, StageWorkers(), []))
+
+    for slot, agent_id, stage in (("ml#1", "trainer", "ml"), ("ml#2", "trainer", "ml"),
+                                 ("interpret#2", "second", "interpreter")):
+        assert invoked.pop(slot) == (agent_id, {"run_tag": "study", "task_type": slot.split("#")[0],
+                                                "worker": slot}, tools[stage], registry)
+    if data_policy == "manual":
+        manual.assert_awaited_once_with("study")
+    else:
+        manual.assert_not_awaited()
+        agent_id, task, catalogue, bound = invoked.pop("data#1")
+        assert agent_id == "splitter" and catalogue == tools["data"]
+        if data_policy == "bound":
+            assert task == {"run_tag": "study", "task_type": "data"}
+            assert isinstance(bound, DataToolRegistry) and bound.registry is registry
+            assert (bound.worker, bound.run_tag) == ("data#1", "study")
+        else:
+            assert task == {"run_tag": "study", "task_type": "data", "worker": "data#1"}
+            assert bound is registry
+    assert not invoked

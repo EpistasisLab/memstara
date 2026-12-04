@@ -117,7 +117,7 @@ The last column describes Experiment 36, Pipeline 1, Rep 1. Other choices remain
 | A skill's research perspective or model-specific procedure | The role's `skills/` directory | Runs that select the skill. For example, the logistic regression procedure lives in [ml_logistic_regression.md](ml_agent/skills/ml_logistic_regression.md). |
 | A stage's procedure or submission instructions | The role's `instructions/` directory | Calls that use the template. The role tables show when each template applies. |
 | Tool documentation for the ML agent | [ML references](ml_agent/references/) | ML calls configured to use that reference. The hypothesis stage retrieves clinical evidence separately through OKF. |
-| The hypothesis matcher's score threshold or candidate limit per concept | [Experiment policy](../pipeline/experiment_policy.py) and [matching code](../pipeline/concept_feature_matching.py) | Settings saved for new experiments and candidates returned by the matcher. The [final selection code](../pipeline/final_feature_selection.py) builds the input for final selection. |
+| The hypothesis matcher's score threshold or candidate limit per concept | [Experiment policy](../pipeline/experiment_policy.py) and [matching code](../pipeline/concept_feature_matching.py) | Settings saved for new experiments and candidates returned by the matcher. The [candidate query](../pipeline/final_feature_selection.py) supplies ordered column names to [HypothesisAgent](../agents/hypothesis.py). |
 
 ## Follow one ML call
 
@@ -134,7 +134,7 @@ In `matcher_no_feedback`, the hypothesis agent proposes predictor concepts for t
 ## Feature selection
 
 1. **Candidate retrieval.** For each concept, new `matcher_no_feedback` experiments keep up to five eligible columns with the highest cosine similarity scores at or above 0.85. See the [experiment policy](../pipeline/experiment_policy.py) for the settings and the [matcher](../pipeline/concept_feature_matching.py) for their application.
-2. **Final selection.** The final selection code merges column names matched across concepts, removes duplicates, and supplies the candidates in dataset order. The input fields are `objective`, `target`, `hypothesis_skill`, and `candidates`. The hypothesis agent applies its original skill and final selection instructions to choose the columns it needs. The number selected can vary. [Final selection code](../pipeline/final_feature_selection.py) · [Selection instructions](hypothesis_agent/instructions/final_feature_selection.md)
+2. **Final selection.** The final selection code merges column names matched across concepts, removes duplicates, and supplies the candidates in dataset order. The input fields are `objective`, `target`, `hypothesis_skill`, and `candidates`. The hypothesis agent applies its original skill and final selection instructions to choose the columns it needs. The number selected can vary. [Final selection code](../agents/hypothesis.py) · [Selection instructions](hypothesis_agent/instructions/final_feature_selection.md)
 
 ## ML references
 

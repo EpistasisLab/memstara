@@ -59,6 +59,8 @@ import asyncpg  # PostgreSQL async driver. Used only to query the board directly
 from memstara.env import load_env, model_environment_errors
 
 # memstara/blackboard.py — the board table's definition and connection details
+from memstara.agents.explanation import ExplanationAgent
+from memstara.agents.workers import CLAIMING_AGENTS, MLAgent
 from memstara.blackboard import BoardBusy, dsn, run_lock
 from memstara.pipeline.run_ownership import (
     RunOwnershipLost,
@@ -121,7 +123,7 @@ OUT_DIR = DEFAULT_OUTPUT_DIR
 # These workers claim tasks from the shared PostgreSQL queue.
 # Only these roles claim ready rows. Hypothesis seeds the work; Explanation reads results after
 # analysis.
-CLAIMING_STAGES = ("data", "ml", "interpreter")
+CLAIMING_STAGES = tuple(role.stage for role in CLAIMING_AGENTS)
 
 # How long to wait when every remaining task is in progress and none is stale yet.
 # Staring at the board without a pause keeps the computer busy for no gain.
@@ -129,7 +131,7 @@ POLL_SECONDS = 15
 
 # Keys are agent roles. Values are the task types stored in PostgreSQL.
 # The interpreter worker therefore looks for tasks counted under "interpret/ready".
-STAGE_TASK_TYPE = {"data": "data", "ml": "ml", "interpreter": "interpret"}
+STAGE_TASK_TYPE = {role.stage: role.task_type for role in CLAIMING_AGENTS}
 
 
 # --------------------------------------------------------------------------- #
@@ -762,25 +764,7 @@ async def settle_finished_workers(
             )
         # An ML call may exit after training. Let the board check the recorded result before deciding its task status.
         if task["task_type"] == "ml" and task["status"] == "in_progress":
-            finalized = await call_board_tool(
-                registry, "submit_result", {"task_id": task["task_id"], "worker": task.get("claimed_by", "")}
-            )
-            # If the board cannot finalize from the measured ML result, submit an explicit failed
-            # outcome for this claim.
-            if finalized.get("error"):
-                finalized = await call_board_tool(
-                    registry,
-                    "submit_result",
-                    {
-                        "task_id": task["task_id"],
-                        "worker": task.get("claimed_by", ""),
-                        "error": "ML worker ended without a valid measured evaluation. "
-                        "Review the tool trace and rerun this trial.",
-                        "execution_failed": True,
-                    },
-                )
-            if finalized.get("status") == "failed":
-                note(f"ML task {task['task_id']} failed: {finalized.get('reason', 'evaluation failed')}")
+            finalized = await MLAgent.finalize_claim(registry, task, call_board_tool, note)
         if task["status"] == "in_progress" and task["task_type"] in ("data", "ml", "interpret"):
             # An unacknowledged finalization leaves ownership uncertain. Stop before dispatching
             # another worker.
@@ -792,81 +776,21 @@ async def settle_finished_workers(
 # For a worked input to call_report(), see test_report_dispatch_and_saved_status in
 # ../../../tests/test_specialist_explanation.py.
 # region Explanation | Generate and save reports
+def _explanation_agent():
+    from memstara.evaluation import active_plan
+
+    return ExplanationAgent(
+        active_plan() or {}, _CURRENT_LOOP.get(), _TRACE_DIR.parent if _TRACE_DIR else None,
+        call_agent, call_board_tool, save_report, note,
+    )
+
+
 async def call_report(*args, **kwargs) -> tuple[str, dict[str, Any]]:
-    """Run a scoped specialist when frozen; preserve historical report behavior."""
-    from memstara.evaluation import active_plan
-    from memstara.specialist_explanation import execute
-
-    plan = active_plan() or {}
-    # The saved policy selects the reporting path: scoped reports, the default call, or specialist explanation.
-    if not plan.get("specialist_explanation_policy"):
-        if plan.get("run_tag") and _TRACE_DIR is not None:
-            from memstara.report_inputs import execute as execute_scoped_report
-
-            return await execute_scoped_report(
-                plan, _CURRENT_LOOP.get(), _TRACE_DIR.parent, args, kwargs, _call_report_default, call_board_tool
-            )
-        return await _call_report_default(*args, **kwargs)
-    run_dir = _TRACE_DIR.parent if _TRACE_DIR else None
-    text, entry = await execute(plan, _CURRENT_LOOP.get(), run_dir, args, kwargs, _call_report_default, call_board_tool)
-    if entry.get("status") != "completed":
-        if run_dir:
-            save_report(run_dir, text, entry)
-        from memstara.pipeline.failures import stop_execution
-
-        stop_execution(
-            run_dir,
-            "report" if _CURRENT_LOOP.get() is not None else "report_assembly",
-            _CURRENT_LOOP.get(),
-            RuntimeError(entry.get("error", "Specialist Explanation failed")),
-            **(
-                {
-                    "code": "final_report_assembly_failed",
-                    "message": "Final report assembly failed. Completed analyses are retained. "
-                    "Rebuild only the report; "
-                    "do not rerun completed combinations.",
-                }
-                if _CURRENT_LOOP.get() is None
-                else {}
-            ),
-        )
-    return text, entry
+    return await _explanation_agent().generate(*args, **kwargs)
 
 
-# For a worked input to _call_report_default(), see
-# test_report_revision_uses_frozen_target_without_replaying_tools in
-# ../../../tests/test_report_completion.py.
 async def _call_report_default(*args, **kwargs) -> tuple[str, dict[str, Any]]:
-    """Retry the read-only reporting stage once; never replay data/ML writes."""
-    from memstara.evaluation import active_plan
-    from memstara.explanation_length import refine
-
-    words = (active_plan() or {}).get("explanation_words")
-    if words is not None:
-        args = (args[0], json.dumps({"target_words": words, "report_input": args[1]}), *args[2:])
-    for attempt in range(2):
-        try:
-            text, entry = await call_agent(*args, **kwargs)
-        except PipelineExecutionFailure:
-            raise
-        except Exception as exc:
-            text, entry = "", {"status": "failed", "error": type(exc).__name__}
-        # A completed call needs nonempty text before length refinement can produce the report.
-        if entry.get("status") == "completed" and text.strip():
-
-            # A length revision receives the draft and assessment; the revision call below has an empty tool list.
-            async def revise(previous, assessment):
-                prompt = json.dumps({
-                    "report_input": args[1],
-                    "length_assessment": assessment,
-                    "previous_narrative": previous,
-                })
-                return await call_agent(args[0], prompt, **{**kwargs, "tools": []})
-
-            return await refine(text, entry, words, revise)
-        if attempt == 0:
-            note("Report did not complete; retrying the read-only report once using saved results.")
-    return text, entry
+    return await _explanation_agent().generate_default(*args, **kwargs)
 
 
 def save_report(run_dir: Path, text: str, entry: dict[str, Any]) -> bool:
@@ -1585,6 +1509,10 @@ async def run_ready_tasks(
         ),
     )
     step("(5)", "run until the board is empty", "stop it with Ctrl-C and the board is still there")
+    queue_agents = [
+        role(args.run_tag, wave_plan or {}, agents, registry, by_stage[role.stage], call_agent)
+        for role in CLAIMING_AGENTS
+    ]
     polling_laps = 0
     while True:
         # Let active calls settle, but do not poll the board or publish
@@ -1664,63 +1592,11 @@ async def run_ready_tasks(
         # A data worker on one trial can run alongside an ML worker on another.
         # Each worker claims its own row atomically in claim_task().
         worked = False
-        for stage in CLAIMING_STAGES:  # data → ml → interpreter order
-            ttype = STAGE_TASK_TYPE[stage]
-            waiting = counts.get(f"{ttype}/ready", 0)
+        for agent in queue_agents:
+            waiting = counts.get(f"{agent.task_type}/ready", 0)
             if not waiting:
-                continue  # no sheet for this person to take
-
-            # With the manual-split execution policy the backend handles the ready data task directly, without a Motoro call.
-            # region Data | Execute the configured backend manual split
-            if stage == "data" and (wave_plan or {}).get("data_execution_policy") == manual_split.POLICY:
-                await manual_split.run_next(args.run_tag)
-                worked = True
                 continue
-            # endregion
-
-            # Never more workers than there are sheets. An extra worker claims
-            # nothing, is told "nothing to claim", and reaches that conclusion at
-            # the price of a whole model call. The flag is a ceiling on how many
-            # may run, not an instruction to run that many.
-            #
-            # `interpreter` is the stage's name and `interpret` is the name on the
-            # sheet; the flag is spelled --interpret-agents, after the sheet, which
-            # is what STAGE_TASK_TYPE is for.
-            from memstara.interpretation_fanout import pending_slots
-
-            # Interpretation may require a specific specialist slot. Other stages can use any available slot.
-            eligible = pending_slots(state["tasks"]) if stage == "interpreter" else None
-            for k in live_workers.available(stage, getattr(args, f"{ttype}_agents"), waiting, eligible):
-                wid = f"{ttype}#{k}"
-                task_input = {"run_tag": args.run_tag, "task_type": ttype}
-                call_registry, call_tools = registry, by_stage[stage]
-                if stage == "data" and (wave_plan or {}).get("data_worker_binding") == "controller_v1":
-                    from memstara.pipeline.data_tool_binding import DataToolRegistry
-
-                    call_registry = DataToolRegistry(registry, wid, args.run_tag)
-                    # Bind the controller's worker identity to Data tools so the model can submit the task it claimed.
-                    call_tools = call_registry.catalogue(call_tools)
-                else:
-                    task_input["worker"] = wid
-
-                # Shared launch site: stage selects the Data, ML or Interpretation agent;
-                # ttype selects the matching board queue (data, ml or interpret).
-                # region Data, ML and Interpretation | Launch the assigned Motoro worker
-                live_workers.launch(
-                    stage,
-                    k,
-                    call_agent(
-                        agents.get(stage if k == 1 else f"{stage}#{k}", agents[stage]),
-                        json.dumps(task_input),
-                        tools=call_tools,
-                        registry=call_registry,
-                        # Each worker gets its own trace file. Left as `stage`, two
-                        # workers of one type would write trace/NN_data.txt over each
-                        # other and the losing one's record would simply be absent.
-                        stage=wid,
-                    ),
-                )
-                # endregion
+            await agent.dispatch(live_workers, getattr(args, f"{agent.task_type}_agents"), waiting, state["tasks"])
             worked = True
 
         # Reclaim only when no live worker can still own a task. A busy stage

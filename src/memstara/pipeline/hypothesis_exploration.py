@@ -8,17 +8,13 @@ from dataclasses import dataclass, field
 
 import asyncpg
 
-from memstara.combinations import task_books
-from memstara.pipeline import empty_selection
-from memstara.pipeline.exploration_session import ExplorationInterrupted, STRINGS, TEXT, model_turn, tool
-from memstara.knowledge_sources.exploration_sources import discovery_session
+from memstara.agents.hypothesis import FINAL_FEATURE_TOOL as FINAL_FEATURE_TOOL, HypothesisAgent
+from memstara.pipeline.exploration_session import ExplorationInterrupted, model_turn
 from memstara.pipeline.concept_feature_matching import handoff, process_pending, score_concept
-from memstara.pipeline.final_feature_selection import select_final_features
 from memstara.pipeline.hypothesis_storage import open_exploration
 
 
-# Follow one replicate from explore() to session.discover(), process_pending(),
-# select_final_features() and handoff(). Each step reads or writes the same exploration ID.
+# Each step in explore() uses one exploration ID for discovery, matching, selection and handoff.
 # The board receives a per-trial outcome: a data task ID, an interruption,
 # or the reason a completed exploration produced no data task.
 @dataclass
@@ -83,16 +79,6 @@ async def explore_wave(connect, root, plan, wave, trials, *, previous_failures=N
                         )
     return result
 
-# The final selection call receives this tool after concept matching.
-FINAL_FEATURE_TOOL = tool(
-    "submit_final_features",
-    {"columns": STRINGS, "exclusion_reason": TEXT,
-     "excluded_candidate_groups": {"type": "array", "items": {
-         "type": "object", "properties": {"columns": STRINGS, "reason": TEXT,
-             "category": {"type": "string", "enum": list(empty_selection.CATEGORIES)}},
-         "required": ["columns", "reason", "category"]}}}, ["columns"],
-)
-
 # When tracing stored results from explore(), check memstara_hypothesis_concepts,
 # memstara_hypothesis_explorations.
 # For a worked input to explore(), see test_native_model_tool_boundary in
@@ -133,18 +119,10 @@ async def explore(
                 WHERE exploration_id=$1 AND status='pending' AND attempts>=3""",
                 eid,
             )
-        # snapshot.freeze() stores the discovery instruction and assigned skill together
-        # under board/hypothesis_exploration:<skill>. Resume uses the saved conversation.
-        books = task_books(plan, trial).get("hypothesis") or [""]
-        book = books[trial % len(books)]
-        definition = plan["prompts"].get(f"board/hypothesis_exploration:{book}")
-        if not definition:
-            raise ValueError("Missing frozen concept exploration prompt")
-        system = definition["system_prompt"]
-        # Choose the reading implementation after applying the replicate's knowledge condition.
-        session = discovery_session(conn, run, plan, wave, book, system, ask, wait,
-                                    read_source=read_source, registry=registry)
-        incomplete = await session.discover()
+        agent = HypothesisAgent.for_trial(
+            conn, plan, trial, discovery_turn=ask, selection_turn=select_features or model_turn,
+        )
+        incomplete = await agent.propose_concepts(run, wave, wait=wait, read_source=read_source, registry=registry)
         if incomplete:
             reason, detail = incomplete
             if no_task_reasons is not None:
@@ -172,7 +150,7 @@ async def explore(
                 # The hypothesis agent now selects features from one deduplicated list
                 # of candidate columns across all registered concepts.
                 # Hypothesis agent: make the final predictor selection in a separate model call.
-                await select_final_features(conn, eid, plan, book, select_features or model_turn, FINAL_FEATURE_TOOL)
+                await agent.select_features(eid)
             except ValueError as exc:
                 await conn.execute(
                     """UPDATE memstara_hypothesis_explorations SET technical_error=$2,
