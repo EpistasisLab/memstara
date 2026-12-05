@@ -33,7 +33,7 @@ dependencies = [
     # same library, and a resolver that ever drops that edge would break the matcher
     # for a reason with no visible connection to it.
     "pydantic",
-    # Match Motoro v0.15.1's supported SDK range (>=1.29.0,<2.0.0). mcp 2.0.0
+    # Match Motoro v0.16.0's supported SDK range (>=1.29.0,<2.0.0). mcp 2.0.0
     # renames FastMCP and changes ClientSession's shutdown so a connected client hangs
     # on exit. Declaring it unpinned here would let a resolver walk this environment
     # straight into that, past the cap core wrote to prevent it.
@@ -46,10 +46,10 @@ dependencies = [
 # dependency-groups from a path requirement.
 [project.optional-dependencies]
 pilot = ["shap==0.52.0", "lime==0.2.0.1"]
-# Pin the official v0.15.1 release commit, including native Azure Claude effort.
+# Pin the official v0.16.0 release commit, including native Azure Claude effort.
 # A public clone can install this extra without a sibling checkout.
 runtime = [
-    "motoro @ git+https://github.com/EpistasisLab/motoro.git@805fa51455642b01c1fb9aff52fabd28ebfbb6b8",
+    "motoro @ git+https://github.com/EpistasisLab/motoro.git@07d3849f6e6f3fd80590629ca3ca249415a3a27a",
     "litellm==1.97.0",
     "boto3>=1.35,<2",  # Bedrock SigV4 and bearer-token request support.
     "torch==2.13.0",

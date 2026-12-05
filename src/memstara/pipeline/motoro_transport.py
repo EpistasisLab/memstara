@@ -2,7 +2,7 @@
 # For concrete inputs and expected outcomes, see ../../../tests/test_motoro_transport_contract.py.
 """Temporary Motoro transport compatibility boundary, not an execution engine.
 
-Motoro 0.15.1 hard-codes three Tenacity transport attempts. Its public
+Motoro 0.16.0 hard-codes three Tenacity transport attempts. Its public
 max_retries controls structured-output repair instead. Until Motoro exposes a
 per-service transport policy, suppress only those inner attempts here so the
 experiment request loop remains the single retry owner. Never patch Motoro's
