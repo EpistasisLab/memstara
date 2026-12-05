@@ -4,32 +4,32 @@
 # ../../../tests/test_board_ablation.py.
 """Run experiments through the shared Board task queue."""
 
-# How to read this file
-# Role order within one replicate: Hypothesis → Data → ML → Interpretation → Explanation.
-# Start at run() to follow one replicate (trial) of a dataset experiment.
-# A wave groups the trials scheduled together. The six numbers below match
-# the progress messages printed during a run.
+# Dataset execution in board.py
+# run() coordinates the trials in each wave. Step numbers match the console output. Paths below are relative to src/memstara.
 #
-# (1) Prepare the agents. Resolve the selected skills and models for each role.
-# (2) Connect to the MCP servers that provide tools for this experiment.
-# (3) Pick the tools each role can call. See agent_guidance/ for the Markdown
-#     instructions and skills that tell an agent how to carry out its own work.
-# (4) Start hypothesis exploration in explore_matcher_wave(). Follow explore_wave()
-#     in hypothesis_exploration.py for the steps within a trial. The hypothesis agent
-#     registers concepts, using OKF sources when enabled. The controller matches
-#     concepts to candidate columns. The agent's
-#     final feature selection becomes the input to a new data task on the board.
-# (5) Process that task. Data prepares the selected columns and dataset splits.
-#     ML trains and scores the model. The interpreter explains the saved results.
-#     Each successful submit_result() in mcp_servers/blackboard.py updates the row:
-#         data/ready -> ml/ready -> interpret/ready -> done
-#     run_ready_tasks() checks the board and launches workers for ready tasks. This keeps each
-#     trial in order while allowing workers on different trials to run concurrently.
-# (6) check_wave_completion() verifies the saved task states. When the run calls
-#     for a per-wave explanation, write_wave_report() saves it before the final report.
+# (1–3) Setup. prepare_execution() resolves the run settings. provision_run_agents() obtains each role's Motoro ID.
+# setup_tools() connects to the MCP servers, then run() builds the list of tools available to each role.
 #
-# To trace one worker's tool calls, follow call_agent() to Motoro's execute_run().
-# To trace the handoff to the next worker, follow the task's type and status.
+# (4) Hypothesis. explore_matcher_wave() calls explore_wave(), which runs explore() in pipeline/hypothesis_exploration.py.
+# For each trial, HypothesisAgent.propose_concepts() in agents/hypothesis.py runs concept discovery and registration.
+# The controller matches concepts to eligible columns with process_pending(). If candidates exist, the same agent
+# calls select_features() in a separate Motoro turn. handoff() creates a Data task when the agent selects columns.
+# exploration_id links the concepts, matches and decision. matcher_wave.tasks[trial] gives the resulting Data task ID.
+#
+# (5) Queue workers. run_ready_tasks() dispatches the roles in agents/workers.py according to the ready task type.
+#   DataAgent            data/ready      Prepares the selected columns and passes the split information to ML.
+#   MLAgent              ml/ready        Trains and evaluates the model on the prepared data and saves the results.
+#   InterpretationAgent  interpret/ready Interprets the saved evaluation and submits the narrative.
+# Workers claim tasks and submit results through claim_task() and submit_result() in mcp_servers/blackboard.py.
+# A task normally keeps its task_id across stages. Additional interpretation branches refer to it through source_task_id.
+# Workers from different stages can run concurrently on separate trials.
+#
+# (6) Completion and reporting. check_wave_completion() verifies the stored task states.
+# When a wave requires a report, write_wave_report() calls call_report(), which invokes ExplanationAgent.generate().
+# The final report also goes through call_report(). save_report() records its status and publishes the completed text.
+#
+# Hypothesis discovery uses model_turn() in pipeline/exploration_session.py for each model turn.
+# Model calls for queue workers and Explanation follow call_agent() → _call_agent_uncontrolled() → Motoro's execute_run().
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ import asyncpg  # PostgreSQL async driver. Used only to query the board directly
 # first, and that is where the variable is now set. See its docstring.
 from memstara.env import load_env, model_environment_errors
 
-# memstara/blackboard.py — the board table's definition and connection details
+# Agent implementations and the controller's connection to the shared task queue.
 from memstara.agents.explanation import ExplanationAgent
 from memstara.agents.workers import CLAIMING_AGENTS, MLAgent
 from memstara.blackboard import BoardBusy, dsn, run_lock
@@ -390,18 +390,18 @@ async def setup_tools() -> MCPServerRegistry:
 # endregion
 
 
-# Collects the agents called in this run, in the order they were called.
+# Identifiers in the execution records
+# run_tag and trial identify a replicate within a run. task_id identifies a row on the board.
+# When claim_task() succeeds, the board records which worker owns that task_id.
 #
-# Why a list and why not per trial — on the 02 path one trial passes through the four
-# stages in turn, so it groups by `TodoRow.run_ids[stage]` (src/memstara/pipeline/core.py:184). The
-# board path is different. **Which task a single `call_agent(data, ...)` picks up is
-# decided by the board at that moment.** So it cannot be grouped by trial, and keeping
-# the order they were called in is what matches the facts.
+# Motoro assigns agent_id to the role's registered agent and run.id to a single invocation.
+# Calling the same registered agent twice produces two run IDs for one agent ID.
+# _CALLS holds the invocation records. write_traces() uses each run ID to retrieve its tool calls.
 #
-# The run_ids collected here are what the trace files are written from at the end of the
-# run. Those files hold exactly what the agent asked each tool and what came back — which
-# a debugger cannot show. Without collecting them, the records stay in core's DB but
-# **which run was which stage cannot be told.**
+# _CURRENT_LOOP holds the one-based wave number used in reports.
+# _CURRENT_TRIAL_RANGE limits board reads to the current wave's half-open trial range [start, end).
+# _CURRENT_FLAVORS holds the skill assignments for that wave's combination.
+# A recorded stage such as ml#1 identifies both the queue and the worker slot.
 _CURRENT_LOOP: ContextVar[int | None] = ContextVar("memstara_loop", default=None)
 _CURRENT_TRIAL_RANGE: ContextVar[tuple[int, int] | None] = ContextVar("memstara_trial_range", default=None)
 _CALLS: list[dict[str, Any]] = []
@@ -439,11 +439,11 @@ async def _call_agent_uncontrolled(
 ) -> tuple[str, dict[str, Any]]:
     """Run one agent once; stop the execution if the agent fails.
 
-    Call one person, set them to work, and take back what they said.
+    ClaimingAgent.dispatch() schedules this call through call_agent() for a queue worker.
+    ExplanationAgent.generate_default() uses the same path to request report text.
 
-    **This is the only place in this file that calls a model.** It is the only place
-    that costs money and time. Everything else is looking at the board or writing files,
-    which is free.
+    prepare_call() resolves the effective input and tools. create_run() records the invocation,
+    and execute_run() runs the Motoro tool loop. Hypothesis discovery uses model_turn() separately.
 
     Args:
         stage: the label used in the trace file's name ("hypothesis" · "data" ·
@@ -773,8 +773,8 @@ async def settle_finished_workers(
 # endregion
 
 
-# For a worked input to call_report(), see test_report_dispatch_and_saved_status in
-# ../../../tests/test_specialist_explanation.py.
+# call_report() builds the ExplanationAgent in agents/explanation.py with the active plan and current wave.
+# generate() selects the reporting path. generate_default() handles model calls for report text.
 # region Explanation | Generate and save reports
 def _explanation_agent():
     from memstara.evaluation import active_plan
@@ -1449,8 +1449,8 @@ def chosen_playbooks(args: argparse.Namespace) -> dict[str, list[str]]:
 async def explore_matcher_wave(registry, root, plan, wave, trials, previous_failures):
     from memstara.pipeline.hypothesis_exploration import explore_wave
 
-    # Enter hypothesis_exploration.py. Its loop opens a DB connection for each trial
-    # and returns the data task IDs and any interruptions to board.run().
+    # For each trial, explore_wave() calls explore(), which uses the same HypothesisAgent for discovery and selection.
+    # The controller matches concepts and handles the Data handoff. run() receives task IDs and per-trial outcomes.
     return await explore_wave(
         lambda: asyncpg.connect(dsn()), root, plan, wave, trials,
         registry=registry, wait=_EXECUTION_GATE.wait if _EXECUTION_GATE else None,
@@ -1528,8 +1528,8 @@ async def run_ready_tasks(
         # This value labels progress. Ready task counts below determine which workers actually start.
         current_stage = live_workers.progress_stage(current_tasks, seed_done=True)
         write_progress(run_dir, wave + 1, current_stage, current_tasks)
-        # Observe this run only.
-        counts, retried = summarise(state["tasks"])  # status · what came back
+        # The data/ready, ml/ready and interpret/ready counts supply the waiting argument to each role's dispatch().
+        counts, retried = summarise(state["tasks"])
 
         # Collect workers that have returned, then reconcile their claimed tasks before allocating more slots.
         # region Worker recovery | Settle calls that have returned
@@ -1588,9 +1588,9 @@ async def run_ready_tasks(
                 # Go round again so what was closed drops out of the status line.
                 continue
 
-        # (5) Start workers for the task types currently marked ready.
-        # A data worker on one trial can run alongside an ML worker on another.
-        # Each worker claims its own row atomically in claim_task().
+        # In agents/workers.py, DataAgent.dispatch() runs manual_split.run_next() for a manual split or dispatches a worker.
+        # MLAgent inherits ClaimingAgent.dispatch(). Its worker trains the model with train_and_score() in mcp_servers/ml.py.
+        # InterpretationAgent.eligible_slots() restricts dispatch to the slots assigned to ready interpretation branches.
         worked = False
         for agent in queue_agents:
             waiting = counts.get(f"{agent.task_type}/ready", 0)
@@ -1657,9 +1657,9 @@ async def write_wave_report(
     from memstara.pipeline.exploration import record_round, write_progress
 
     write_progress(run_dir, wave + 1, "report")
-    # Save the explanation for this wave before final aggregation.
-    # Explanation agent: call the report worker with this wave's completed analysis.
-    # The checkpoint identifies this wave's report phase so recovery can reuse a completed call.
+    # The checkpoint stores the wave report's return value so a resumed run can reuse a completed report phase.
+    # report_agent is the Motoro ID. call_report() constructs the Python role object and calls ExplanationAgent.generate().
+    # save_report() uses the returned text and call record to write report_status.json and publish a completed report.md.
     text, report_entry = await checkpoint.phase(
         f"{wave}:report",
         lambda: call_report(
@@ -1889,17 +1889,17 @@ async def reconcile_resumed_tasks(registry, run_tag, checkpoint):
 # ================ START OF CONTROLLER | Run the experiment ================
 # region Controller | Run the experiment
 async def run(args: argparse.Namespace, run_dir: Path) -> int:
-    """The body of the run. (1) through (6) of "How to read this file" at the top are
-    here, in that order."""
-    # Execution order within one dataset wave
-    # 1. Hypothesis | Explore concepts and hand selected features to Data
-    #    Input: the wave plan and trial IDs. Return: an ExplorationWave with Data task IDs and per-trial outcomes.
-    # 2. Data, ML and Interpretation | Dispatch ready tasks
-    #    Input: ready board tasks and assigned workers/tools. Return: None. Each stage saves its result for the next.
-    # 3. Wave completion | Verify saved task outcomes
-    #    Input: expected trial IDs and saved board rows. Return: a completion flag and the rows checked.
-    # 4. Explanation | Decide whether to write the wave report
-    #    Input: report policy and wave outcomes. If called, the report function returns None and saves report status.
+    """Coordinate experiment setup, dataset waves and report publication."""
+    # Run setup and recovery
+    # open_run_checkpoint() creates or opens the progress record. On resume, reconcile_resumed_tasks() checks saved tasks
+    # before the wave loop. For a combination run, prepare_loop() updates role assignments for each wave.
+    #
+    # Calls within a dataset wave
+    #   explore_matcher_wave()   returns a Data task ID or an outcome for each trial.
+    #   run_ready_tasks()        dispatches Data, ML and Interpretation workers, whose results persist on the board.
+    #   check_wave_completion()  checks the expected work against the saved task rows.
+    #   write_wave_report()      saves the wave explanation and its status when the reporting policy calls for one.
+    # After the wave loop, the final_report checkpoint manages the run-level report.
     _CURRENT_TRIAL_RANGE.set(None)
     from memstara.control.catalog import ensure_explanation_enabled, ensure_hypothesis_enabled
 
@@ -2086,23 +2086,14 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             # Internal trial IDs start at zero. With two trials per wave, the first wave
             # processes IDs 0 and 1, displayed as Replicates 1 and 2.
             trials = range(base, base + args.trials)
-            # Step into this call to follow concept discovery, controller matching and final
-            # feature selection. On return, matcher_wave.tasks maps trial IDs to data task IDs.
-            # region 1. Hypothesis | Explore concepts and hand selected features to Data
-            # Inputs: registry (connected tools), run_dir (artifacts), wave_plan (frozen settings),
-            # wave (zero-based index), trials (trial IDs), and any checkpointed failures for this wave.
-            # Returns: ExplorationWave.tasks maps trial ID to Data task ID. Its other fields are
-            # failures, no_task_reasons and no_task_details. The selected columns live on the Data task.
-            # To inspect a saved result, open /developer.html?view=generation-review, select its
-            # Pipeline/Replicate and inspect the Concept–Feature Similarity table. The run export is
-            # feature_audit/historical_mappings_core_EN.csv (Requested concept / Actual feature).
-            # For the full discovery record, look up this exploration_id in the hypothesis tables:
-            # memstara_hypothesis_concepts stores registered concepts, including those with no match;
-            # memstara_hypothesis_feature_matches stores candidate rows by concept_id;
-            # memstara_hypothesis_explorations.final_feature_selection stores input.candidates and columns.
-            # Follow one trial in Python: start at explore_matcher_wave() in this file.
-            # It calls hypothesis_exploration.explore_wave(), which calls explore() once per
-            # trial on the normal path. Return here after handoff() produces the Data task ID.
+            # region HypothesisAgent and controller | Discover, match, select and hand off
+            # explore_matcher_wave() → explore_wave() → explore() handles discovery and final selection for each trial.
+            # During discovery the model receives the objective, target and assigned skill. Dataset columns and records stay hidden.
+            # The controller matches each concept to eligible columns. HypothesisAgent.select_features() reuses the discovery skill.
+            # An empty candidate pool skips the final model call. An empty selection ends the trial without a Data task.
+            # matcher_wave.tasks maps trial to Data task ID. final_feature_selection stores the offered and selected columns.
+            # For one exploration_id, join memstara_hypothesis_concepts to memstara_hypothesis_feature_matches by concept_id.
+            # These associations appear in the Concept–Feature Similarity table in Generation Review.
             matcher_wave = await explore_matcher_wave(
                 registry, run_dir, wave_plan, wave, trials,
                 checkpoint.state.get("exploration_failures", {}).get(str(wave)),
@@ -2125,26 +2116,19 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
 
             waves_run += 1
             # Only trials handed to Data have board work that can be checked for analysis completion.
-            # region 2. Data, ML and Interpretation | Dispatch ready tasks
+            # region DataAgent, MLAgent and InterpretationAgent | Dispatch ready tasks
             expected_trials = list(matcher_wave.tasks)
             seeded_total += len(expected_trials)
             step("(4)", "use matcher data tasks", f"{len(expected_trials)} replicate data tasks are ready")
-            # Data → ML → Interpretation: dispatch each stage when its board task becomes ready.
-            # Inputs: args and wave_plan supply settings; run_dir, wave and trials identify the work.
-            # registry, agents, by_stage and live_workers supply tool access, agent IDs and worker slots.
-            # The scheduler reads ready tasks from the board. Data hands its split to ML; ML hands its
-            # evaluation to Interpretation. Returns None; results persist on the board, and the scheduler
-            # can append exhausted trials to the caller's missing_trials list.
+            # The controller dispatches ready tasks to DataAgent, MLAgent and InterpretationAgent through this call.
+            # Each stage saves its result on the board. The updated task_type and status determine which role claims the work next.
             await run_ready_tasks(
                 args, run_dir, registry, wave, trials, wave_plan, agents, by_stage, live_workers, missing_trials,
             )
             # endregion
-            # Controller: verify that the expected analysis tasks reached done.
-            # region 3. Wave completion | Verify saved task outcomes
-            # Inputs: registry and run_tag identify the board; run_dir and wave identify the record.
-            # trials filters the rows; expected_trials contains the trial IDs handed to Data.
-            # Returns: (bool, list of board rows). True requires a nonempty expectation, equal row
-            # counts and every filtered row marked done. Also records analysis_complete or blocked.
+            # region Controller | Verify saved task outcomes
+            # The controller reads this wave's rows again. analysis_complete requires expected work, matching row counts
+            # and a done status for every row. require_analysis() receives those same rows in verified_tasks.
             analysis_complete, verified_tasks = await check_wave_completion(
                 registry, args.run_tag, run_dir, wave, trials, expected_trials,
             )
@@ -2161,7 +2145,7 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             # Apply the analysis requirement to the saved task rows before requesting an explanation.
             require_analysis(verified_tasks, expected_trials, run_dir, wave + 1)
             # endregion
-            # region 4. Explanation | Decide whether to write the wave report
+            # region ExplanationAgent and controller | Decide whether to write the wave report
             scoped_report = bool((active_plan() or {}).get("run_tag")) and not (active_plan() or {}).get(
                 "specialist_explanation_policy"
             )
@@ -2169,12 +2153,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             if matcher_wave.failures:
                 record_round(run_dir, wave + 1, "blocked", "Hypothesis exploration interrupted; see replicate failure stages.")
             elif combination_plan or args.continuous or args.waves > 1 or scoped_report:
-                # Explanation: write the report when this wave requires one.
-                # Inputs: checkpoint, registry, run tag/directory, wave, trials, and the Explanation
-                # agent and tools. seeded_total and waves_run are cumulative; expected_trials and
-                # missing_trials are used to check this wave. The agent receives the interim report
-                # request. The function returns None, writes report_status.json, publishes report.md
-                # on success, and records wave status and progress.
+                # agents["report"] is the Motoro agent ID and by_stage["report"] lists its permitted tools for this wave.
+                # write_wave_report() passes the request through call_report() to ExplanationAgent.generate().
                 await write_wave_report(
                     checkpoint, registry, args.run_tag, run_dir, wave, trials, agents["report"], by_stage["report"],
                     seeded_total, waves_run, expected_trials, missing_trials,
@@ -2266,7 +2246,8 @@ async def run(args: argparse.Namespace, run_dir: Path) -> int:
             if t["status"] != "done"
         ]
         del tasks
-        # region Explanation | Assemble the final report
+        # region ExplanationAgent and controller | Assemble the final report
+        # With loop set to None, per-result reports and specialist combination reports assemble the saved explanations.
         text, report_entry = await checkpoint.phase(
             "final_report",
             lambda: call_report(
