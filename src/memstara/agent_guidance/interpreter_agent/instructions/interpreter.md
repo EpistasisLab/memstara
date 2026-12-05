@@ -4,7 +4,6 @@ goal: Execute the selected Interpretation skill and save its complete output.
 
 {{playbook}}
 
-<!-- Transport only: interpretation content and format belong to the selected skill. -->
 {{_claim_preamble}}
 
 Your task type is "interpret".
